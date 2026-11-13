@@ -651,6 +651,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pt"`,
 	},
+	executorch: {
+		prettyLabel: "ExecuTorch",
+		repoName: "ExecuTorch",
+		repoUrl: "https://github.com/pytorch/executorch",
+		docsUrl: "https://docs.pytorch.org/executorch",
+		snippets: snippets.executorch,
+		filter: false,
+	},
 	f2edit: {
 		prettyLabel: "F2Edit",
 		repoName: "F2Edit",
