@@ -83,6 +83,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: true,
 		countDownloads: `path:"adapter_config.json"`,
 	},
+	akeratos: {
+		prettyLabel: "Akeratos",
+		repoName: "Akeratos",
+		repoUrl: "https://github.com/cogvera-labs/akeratos",
+		snippets: snippets.akeratos,
+		filter: false,
+	},
 	alkove: {
 		prettyLabel: "Alkove",
 		repoName: "Alkove",
@@ -116,6 +123,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"ckpt"`,
 		snippets: snippets.anemoi,
+	},
+	antinet: {
+		prettyLabel: "Antinet",
+		repoName: "anet",
+		repoUrl: "https://github.com/antinet-ai/anet",
+		filter: false,
+		countDownloads: `path_extension:"bin"`,
 	},
 	araclip: {
 		prettyLabel: "AraClip",
@@ -812,6 +826,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		docsUrl: "https://hezarai.github.io/hezar",
 		countDownloads: `path:"model_config.yaml" OR path:"embedding/embedding_config.yaml"`,
 	},
+	"hrx-loom": {
+		prettyLabel: "Loom",
+		repoName: "hrx-system",
+		repoUrl: "https://github.com/ROCm/hrx-system",
+		docsUrl: "https://rocm.github.io/hrx-system/loom/",
+		filter: false,
+		countDownloads: `path:"model.json"`,
+	},
 	htrflow: {
 		prettyLabel: "HTRflow",
 		repoName: "HTRflow",
@@ -1032,6 +1054,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "Lightning IR",
 		repoUrl: "https://github.com/webis-de/lightning-ir",
 		snippets: snippets.lightning_ir,
+	},
+	liteparse: {
+		prettyLabel: "LiteParse",
+		repoName: "LiteParse",
+		repoUrl: "https://github.com/run-llama/liteparse",
+		docsUrl: "https://developers.llamaindex.ai/liteparse/",
+		snippets: snippets.liteparse,
+		filter: false,
+		countDownloads: `path:"det.meta.json"`,
 	},
 	litert: {
 		prettyLabel: "LiteRT",
@@ -1340,6 +1371,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: true,
 		countDownloads: `path_extension:"nemo" OR path:"model_config.yaml" OR path_extension:"json"`,
 	},
+	neurobrix: {
+		prettyLabel: "NeuroBrix",
+		repoName: "NeuroBrix",
+		repoUrl: "https://github.com/NeuroBrix/neurobrix",
+		docsUrl: "https://docs.neurobrix.org",
+		snippets: snippets.neurobrix,
+		filter: false,
+		countDownloads: `path_extension:"nbx"`,
+	},
 	ninfer: {
 		prettyLabel: "NInfer",
 		repoName: "NInfer",
@@ -1613,6 +1653,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "Reverb",
 		repoUrl: "https://github.com/revdotcom/reverb",
 		filter: false,
+	},
+	"reverb-tts": {
+		prettyLabel: "Reverb-TTS",
+		repoName: "Reverb-TTS",
+		repoUrl: "https://github.com/software-mansion-labs/Reverb-TTS",
+		snippets: snippets.reverb_tts,
+		filter: false,
+		countDownloads: `path_filename:"config" AND path_extension:"json"`,
 	},
 	rkllm: {
 		prettyLabel: "RKLLM",
@@ -2240,6 +2288,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/allenai/WildDet3D",
 		filter: false,
 		countDownloads: `path_extension:"pt"`,
+	},
+	yhatmodels: {
+		prettyLabel: "YHatModels",
+		repoName: "yhatmodels",
+		repoUrl: "https://github.com/yhatlabs/yhatmodels",
+		docsUrl: "https://yhatlabs.com/models/docs/open-models",
+		snippets: snippets.yhatmodels,
+		filter: false,
 	},
 	yolov10: {
 		// YOLOv10 is a fork of ultraLytics. Code snippets and download count are the same but the repo is different.
