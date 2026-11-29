@@ -220,7 +220,7 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		aliases: ["NVIDIA RTX 5000 Ada Generation"],
 	},
 	"RTX 5000 Ada Mobile": {
-		tflops: 40.9,
+		tflops: 41.15,
 		memory: [16],
 		computeCapability: 8.9,
 		msrp: 4_000,
@@ -273,6 +273,15 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		releaseYear: 2023,
 		aliases: ["NVIDIA RTX 3500 Ada Generation Laptop GPU"],
 	},
+	"RTX 3000 Ada Mobile": {
+		tflops: 15.62,
+		memory: [8],
+		computeCapability: 8.9,
+		msrp: 990,
+		power: 115,
+		releaseYear: 2023,
+		aliases: ["NVIDIA RTX 3000 Ada Generation Laptop GPU"],
+	},
 	"RTX 2000 Ada": {
 		tflops: 12.0,
 		memory: [16],
@@ -292,7 +301,7 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		aliases: ["NVIDIA RTX 2000 Ada Generation Laptop GPU"],
 	},
 	"RTX 1000 Ada Mobile": {
-		tflops: 10.37,
+		tflops: 8.91,
 		memory: [6],
 		computeCapability: 8.9,
 		msrp: 700,

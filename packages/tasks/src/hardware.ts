@@ -80,7 +80,7 @@ export const SKUS = {
 		INTEL: {
 			"Arc Graphics (Meteor Lake-H)": {
 				tflops: 9.4,
-				memory: [16, 32, 64, 96],
+				memory: [16, 24, 32, 48, 64, 96],
 				msrp: 503,
 				power: 28,
 				releaseYear: 2023,
