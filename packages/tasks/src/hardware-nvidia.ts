@@ -207,6 +207,7 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		msrp: 6_000,
 		power: 285,
 		releaseYear: 2024,
+		aliases: ["NVIDIA RTX 5880 Ada Generation"],
 	},
 	"RTX 5000 Ada": {
 		tflops: 65.3,
