@@ -1285,9 +1285,14 @@ export class Interpreter {
 			}
 			if (operator === "~" && !(left instanceof NullValue || right instanceof NullValue)) {
 				// Special case: Jinja concatenates undefined values as empty strings
-				const lhs = left instanceof UndefinedValue ? "" : (left instanceof IntegerValue ? left : left.value).toString();
+				const lhs =
+					left instanceof UndefinedValue
+						? ""
+						: (left instanceof IntegerValue || left instanceof FloatValue ? left : left.value).toString();
 				const rhs =
-					right instanceof UndefinedValue ? "" : (right instanceof IntegerValue ? right : right.value).toString();
+					right instanceof UndefinedValue
+						? ""
+						: (right instanceof IntegerValue || right instanceof FloatValue ? right : right.value).toString();
 				return new StringValue(lhs + rhs);
 			}
 			throw new Error(`Cannot perform operation ${operator} on undefined values`);
@@ -1296,8 +1301,8 @@ export class Interpreter {
 		} else if (operator === "~") {
 			// toString and concatenation
 			return new StringValue(
-				(left instanceof IntegerValue ? left : left.value).toString() +
-					(right instanceof IntegerValue ? right : right.value).toString(),
+				(left instanceof IntegerValue || left instanceof FloatValue ? left : left.value).toString() +
+					(right instanceof IntegerValue || right instanceof FloatValue ? right : right.value).toString(),
 			);
 		} else if (operator === "**" && isNumericLikeValue(left) && isNumericLikeValue(right)) {
 			// Jinja treats booleans as integers here.
@@ -1477,7 +1482,9 @@ export class Interpreter {
 					}
 					case "join":
 						return new StringValue(
-							operand.value.map((x) => (x instanceof IntegerValue ? x.toString() : x.value)).join(""),
+							operand.value
+								.map((x) => (x instanceof IntegerValue || x instanceof FloatValue ? x.toString() : x.value))
+								.join(""),
 						);
 					case "string":
 						return new StringValue(toJSON(operand, {}, 0, false));
@@ -1647,7 +1654,9 @@ export class Interpreter {
 					// NOTE: string.split('') breaks for unicode characters
 					value = Array.from(operand.value);
 				} else if (operand instanceof ArrayValue) {
-					value = operand.value.map((x) => (x instanceof IntegerValue ? x.toString() : x.value));
+					value = operand.value.map((x) =>
+						x instanceof IntegerValue || x instanceof FloatValue ? x.toString() : x.value,
+					);
 				} else {
 					throw new Error(`Cannot apply filter "${filterName}" to type: ${operand.type}`);
 				}

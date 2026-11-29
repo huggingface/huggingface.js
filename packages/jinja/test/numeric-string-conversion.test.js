@@ -18,6 +18,39 @@ describe("numeric string conversion", () => {
 	});
 
 	it.each([
+		["inf", "inf"],
+		["+Infinity", "inf"],
+		["-INF", "-inf"],
+		["nan", "nan"],
+		["-NaN", "nan"],
+		["1e309", "inf"],
+		["-1e309", "-inf"],
+		["7.0", "7.0"],
+		["-0.0", "-0.0"],
+		["0", "0.0"],
+	])("preserves float formatting in text composition for %j", (value, expected) => {
+		for (const filter of ["float", "float()", "float(7)", "float(default=8)"]) {
+			const template = new Template(
+				`{% set number = value | ${filter} %}` +
+					"{{ number ~ ':' ~ number }}|{{ missing ~ number }}|{{ number ~ missing }}|{{ [number, number] | join }}|{{ [number, number] | join(':') }}",
+			);
+			expect(template.render({ value })).toBe(
+				[`${expected}:${expected}`, expected, expected, expected + expected, `${expected}:${expected}`].join("|"),
+			);
+		}
+	});
+
+	it.each([
+		[Infinity, "inf"],
+		[-Infinity, "-inf"],
+		[NaN, "nan"],
+	])("preserves non-finite context float %j in composition", (value, expected) => {
+		expect(new Template("{{ value ~ '!' }}|{{ [value] | join }}|{{ [value] | join(':') }}").render({ value })).toBe(
+			`${expected}!|${expected}|${expected}`,
+		);
+	});
+
+	it.each([
 		["7.0", "7.0"],
 		["-0.0", "-0.0"],
 		["0", "0.0"],
