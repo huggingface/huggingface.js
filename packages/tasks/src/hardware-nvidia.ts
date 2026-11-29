@@ -198,7 +198,8 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		computeCapability: 8.9,
 		msrp: 6_800,
 		power: 300,
-		releaseYear: 2022,
+		releaseYear: 2023,
+		aliases: ["NVIDIA RTX 6000 Ada Generation"],
 	},
 	"RTX 5880 Ada": {
 		tflops: 69.3,
