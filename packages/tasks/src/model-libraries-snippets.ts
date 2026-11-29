@@ -3854,6 +3854,17 @@ X = zao.transform(["CC(=O)Oc1ccccc1C(=O)O", "c1ccc2[nH]ccc2c1"])
 X.shape  # (2, 2048)`,
 ];
 
+export const zitra_forecast = (model: ModelData): string[] => [
+	`pip install "zitra-forecast @ git+https://github.com/tomascupr/zitra-forecast.git"`,
+	`import numpy as np
+from zitra import ZitraForecaster
+
+model = ZitraForecaster.from_pretrained("${model.id}")
+context = np.random.default_rng(42).standard_normal(512).cumsum()
+forecast = model.forecast(context, prediction_length=96)
+median, q10, q90 = forecast.median, forecast.quantile(0.1), forecast.quantile(0.9)`,
+];
+
 export const zonos = (model: ModelData): string[] => [
 	`# pip install git+https://github.com/Zyphra/Zonos.git
 import torchaudio
