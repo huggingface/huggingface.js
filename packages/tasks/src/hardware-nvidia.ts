@@ -261,6 +261,7 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		msrp: 1_250,
 		power: 70,
 		releaseYear: 2023,
+		aliases: ["NVIDIA RTX 4000 SFF Ada Generation"],
 	},
 	"RTX 3500 Ada Mobile": {
 		tflops: 15.8,
