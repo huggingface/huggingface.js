@@ -37,12 +37,19 @@ describe("resolveProvider with provider='auto'", () => {
 		expect(customFetchMock).toHaveBeenCalledTimes(1);
 		expect(globalFetchMock).not.toHaveBeenCalled();
 	});
-	it("skips the providers the Hub lists that this client no longer supports", async () => {
+	it("skips the providers and tasks the Hub lists that this client no longer supports", async () => {
 		const customFetchMock = vi.fn<Parameters<typeof fetch>, ReturnType<typeof fetch>>(() =>
 			Promise.resolve(
 				new Response(
 					JSON.stringify({
 						inferenceProviderMapping: [
+							{
+								provider: "deepinfra",
+								hfModelId: "my-model",
+								providerId: "my-model",
+								status: "live",
+								task: "text-to-image",
+							},
 							{
 								provider: "together",
 								hfModelId: "my-model",
