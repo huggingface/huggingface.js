@@ -982,6 +982,29 @@ function compareRuntimeValues(a: AnyRuntimeValue, b: AnyRuntimeValue, caseSensit
 	}
 }
 
+/**
+ * Helper function to compare two strings lexicographically by Unicode code point, as Python does.
+ *
+ * NOTE: JavaScript's `<` and `>` operators compare UTF-16 code units, so characters outside the
+ * Basic Multilingual Plane (e.g. emoji, encoded as surrogate pairs) sort before characters in
+ * U+E000..U+FFFF: `"\uFFFD" > "\u{1F600}"` in JS, whereas Python gives `"\uFFFD" < "\u{1F600}"`.
+ * @param a The first string to compare
+ * @param b The second string to compare
+ * @returns -1 if a < b, 1 if a > b, 0 if equal
+ */
+function compareStringsByCodePoint(a: string, b: string): number {
+	const aChars = Array.from(a, (char) => char.codePointAt(0) ?? 0);
+	const bChars = Array.from(b, (char) => char.codePointAt(0) ?? 0);
+	const length = Math.min(aChars.length, bChars.length);
+	for (let i = 0; i < length; ++i) {
+		const difference = aChars[i] - bChars[i];
+		if (difference !== 0) {
+			return difference;
+		}
+	}
+	return aChars.length - bChars.length;
+}
+
 interface ParameterDescriptor {
 	name: string;
 	defaultValue?: Expression;
@@ -1324,15 +1347,15 @@ export class Interpreter {
 					return new BooleanValue(right.value.includes(left.value));
 				case "not in":
 					return new BooleanValue(!right.value.includes(left.value));
-				// Lexicographic comparison, as in Python
+				// Lexicographic comparison by code point, as in Python
 				case "<":
-					return new BooleanValue(left.value < right.value);
+					return new BooleanValue(compareStringsByCodePoint(left.value, right.value) < 0);
 				case ">":
-					return new BooleanValue(left.value > right.value);
+					return new BooleanValue(compareStringsByCodePoint(left.value, right.value) > 0);
 				case ">=":
-					return new BooleanValue(left.value >= right.value);
+					return new BooleanValue(compareStringsByCodePoint(left.value, right.value) >= 0);
 				case "<=":
-					return new BooleanValue(left.value <= right.value);
+					return new BooleanValue(compareStringsByCodePoint(left.value, right.value) <= 0);
 			}
 		}
 

@@ -7164,6 +7164,14 @@ describe("Feature regressions", () => {
 			expect(template.render()).toBe("|true|true|true|false|true|true|true|");
 		});
 
+		it("orders astral-plane characters by code point, like Python", () => {
+			// U+FFFD < U+1F600 by code point, but "\uFFFD" > "\u{1F600}" when compared as UTF-16 code units
+			const template = new Template(
+				`|{{ a < b }}|{{ a > b }}|{{ a <= b }}|{{ a >= b }}|{{ b < a }}|{{ b > a }}|{{ b <= a }}|{{ b >= a }}|`,
+			);
+			expect(template.render({ a: "\uFFFD", b: "\u{1F600}" })).toBe("|true|false|true|false|false|true|false|true|");
+		});
+
 		it("supports string comparisons in conditions", () => {
 			const template = new Template(`{% for x in items %}{% if x >= "m" %}{{ x }}{% endif %}{% endfor %}`);
 			expect(template.render({ items: ["apple", "melon", "zucchini"] })).toBe("melonzucchini");
