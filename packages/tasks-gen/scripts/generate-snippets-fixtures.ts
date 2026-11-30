@@ -56,7 +56,7 @@ const TEST_CASES: {
 			tags: ["conversational"],
 			inference: "",
 		},
-		providers: ["hf-inference", "auto"],
+		providers: ["hf-inference", "deepinfra", "auto"],
 		opts: { streaming: false },
 	},
 	{
@@ -68,7 +68,7 @@ const TEST_CASES: {
 			tags: ["conversational"],
 			inference: "",
 		},
-		providers: ["hf-inference", "auto"],
+		providers: ["hf-inference", "deepinfra", "auto"],
 		opts: { streaming: true },
 	},
 	{
