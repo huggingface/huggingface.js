@@ -9,7 +9,9 @@ interface FeatureExtractionOAICompatInput {
 	dimensions?: number | null;
 }
 
-export type FeatureExtractionArgs = BaseArgs & FeatureExtractionInput & FeatureExtractionOAICompatInput;
+/** `provider` can also be a provider the router serves through OpenRouter */
+export type FeatureExtractionArgs = Omit<BaseArgs, "provider"> & { provider?: string } & FeatureExtractionInput &
+	FeatureExtractionOAICompatInput;
 
 /**
  * Returned values are a multidimensional array of floats (dimension depending on if you sent a string or a list of string, and if the automatic reduction, usually mean_pooling for instance was applied for you or not. This should be explained on the model's README).

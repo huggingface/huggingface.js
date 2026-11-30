@@ -6,7 +6,7 @@ import type { InferenceProvider, InferenceProviderMappingEntry, InferenceTask, M
 import { typedInclude } from "../utils/typedInclude.js";
 import { InferenceClientHubApiError, InferenceClientInputError } from "../errors.js";
 import { getLogger } from "./logger.js";
-import { PROVIDERS } from "./getProviderHelper.js";
+import { AUTO_ROUTER_TASKS, PROVIDERS } from "./getProviderHelper.js";
 
 export const inferenceProviderMappingCache = new Map<ModelId, InferenceProviderMappingEntry[]>();
 
@@ -125,15 +125,17 @@ export async function getInferenceProviderMapping(
 	},
 ): Promise<InferenceProviderMappingEntry | null> {
 	const logger = getLogger();
-	if (params.provider === ("auto" as InferenceProvider) && params.task === "conversational") {
-		// Special case for auto + conversational to avoid extra API calls
-		// Call directly the server-side auto router
+	if (
+		params.provider === ("auto" as InferenceProvider) &&
+		(params.task === "conversational" || params.task in AUTO_ROUTER_TASKS)
+	) {
+		// Special case for the server-side auto router, which resolves the Hub model id itself: no extra API call
 		return {
 			hfModelId: params.modelId,
 			provider: "auto",
 			providerId: params.modelId,
 			status: "live",
-			task: "conversational",
+			task: params.task,
 		};
 	}
 	if (HARDCODED_MODEL_INFERENCE_MAPPING[params.provider][params.modelId]) {
@@ -187,9 +189,16 @@ export async function resolveProvider(
 		}
 		const mappings = await fetchInferenceProviderMappingForModel(modelId, undefined, options);
 		/// The Hub can still list providers, or provider tasks, this client no longer supports
-		provider = mappings.find(
-			(mapping) => PROVIDERS[mapping.provider as InferenceProvider]?.[mapping.task as InferenceTask],
-		)?.provider;
+		const mapping = mappings.find(
+			(mapping) =>
+				PROVIDERS[mapping.provider as InferenceProvider]?.[mapping.task as InferenceTask] ||
+				mapping.task in AUTO_ROUTER_TASKS,
+		);
+		/// Providers without a client helper are served through the router, which then picks the provider
+		provider =
+			mapping && !PROVIDERS[mapping.provider as InferenceProvider]?.[mapping.task as InferenceTask]
+				? "auto"
+				: mapping?.provider;
 		logger.log("Auto selected provider:", provider);
 	}
 	if (!provider) {
