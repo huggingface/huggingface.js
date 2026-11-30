@@ -29,7 +29,7 @@ import type {
 	KeywordSpreadExpression,
 } from "./ast";
 import { Statement } from "./ast";
-import { range, replace, slice, strftime_now, titleCase } from "./utils";
+import { range, replace, slice, strftime_now, stripChars, titleCase } from "./utils";
 
 export type AnyRuntimeValue =
 	| IntegerValue
@@ -128,6 +128,24 @@ export class StringValue extends RuntimeValue<string> {
 		this.type = "StringValue";
 	}
 
+	/**
+	 * Builds Python's `str.strip`, `str.lstrip` or `str.rstrip`: with no argument or `none`,
+	 * whitespace is removed; with a string, the characters it contains are removed.
+	 */
+	private stripMethod(name: string, leading: boolean, trailing: boolean): FunctionValue {
+		return new FunctionValue((args) => {
+			const chars = args[0] ?? new NullValue();
+			if (chars instanceof NullValue) {
+				const value = leading && trailing ? this.value.trim() : leading ? this.value.trimStart() : this.value.trimEnd();
+				return new StringValue(value);
+			}
+			if (!(chars instanceof StringValue)) {
+				throw new Error(`${name} arg must be None or str`);
+			}
+			return new StringValue(stripChars(this.value, chars.value, leading, trailing));
+		});
+	}
+
 	override get builtins(): Map<string, AnyRuntimeValue> {
 		return (this._builtins ??= new Map<string, AnyRuntimeValue>([
 			[
@@ -142,12 +160,7 @@ export class StringValue extends RuntimeValue<string> {
 					return new StringValue(this.value.toLowerCase());
 				}),
 			],
-			[
-				"strip",
-				new FunctionValue(() => {
-					return new StringValue(this.value.trim());
-				}),
-			],
+			["strip", this.stripMethod("strip", true, true)],
 			[
 				"title",
 				new FunctionValue(() => {
@@ -161,18 +174,8 @@ export class StringValue extends RuntimeValue<string> {
 				}),
 			],
 			["length", new IntegerValue(this.value.length)],
-			[
-				"rstrip",
-				new FunctionValue(() => {
-					return new StringValue(this.value.trimEnd());
-				}),
-			],
-			[
-				"lstrip",
-				new FunctionValue(() => {
-					return new StringValue(this.value.trimStart());
-				}),
-			],
+			["rstrip", this.stripMethod("rstrip", false, true)],
+			["lstrip", this.stripMethod("lstrip", true, false)],
 			[
 				"startswith",
 				new FunctionValue((args) => {
