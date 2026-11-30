@@ -1,6 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import type { StdioServerParameters } from "@modelcontextprotocol/sdk/client/stdio.js";
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { getDefaultEnvironment, StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InferenceClient } from "@huggingface/inference";
 import type { InferenceProviderOrPolicy } from "@huggingface/inference";
 import type {
@@ -70,14 +70,14 @@ export class McpClient {
 		if (!("type" in server)) {
 			transport = new StdioClientTransport({
 				...server,
-				env: { ...server.env, PATH: process.env.PATH ?? "" },
+				env: { ...getDefaultEnvironment(), ...server.env, PATH: process.env.PATH ?? "" },
 			});
 		} else {
 			switch (server.type) {
 				case "stdio":
 					transport = new StdioClientTransport({
 						...server.config,
-						env: { ...server.config.env, PATH: process.env.PATH ?? "" },
+						env: { ...getDefaultEnvironment(), ...server.config.env, PATH: process.env.PATH ?? "" },
 					});
 					break;
 				case "sse":
