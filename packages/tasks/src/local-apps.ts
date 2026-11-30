@@ -107,8 +107,58 @@ function isVllmModel(model: ModelData): boolean {
 	);
 }
 
-function isDockerModelRunnerModel(model: ModelData): boolean {
-	return isLlamaCppGgufModel(model) || isVllmModel(model);
+function isSglangModel(model: ModelData): boolean {
+	return (
+		(isAwqModel(model) ||
+			isGptqModel(model) ||
+			isAqlmModel(model) ||
+			isMarlinModel(model) ||
+			isTransformersModel(model)) &&
+		(model.pipeline_tag === "text-generation" || model.pipeline_tag === "image-text-to-text")
+	);
+}
+
+function isGgufModel(model: ModelData): boolean {
+	return model.tags.includes("gguf") || isLlamaCppGgufModel(model);
+}
+
+function hasPipelineTag(model: ModelData, ...pipelineTags: PipelineType[]): boolean {
+	return !!model.pipeline_tag && pipelineTags.includes(model.pipeline_tag);
+}
+
+function isLlmmanDiffusionModel(model: ModelData): boolean {
+	return (
+		(isGgufModel(model) && hasPipelineTag(model, "text-to-image", "text-to-video", "text-to-audio")) ||
+		(model.library_name === "diffusers" && hasPipelineTag(model, "text-to-image", "text-to-video"))
+	);
+}
+
+function isLlmmanTranscriptionModel(model: ModelData): boolean {
+	return isGgufModel(model) && hasPipelineTag(model, "automatic-speech-recognition", "audio-text-to-text");
+}
+
+function isLlmmanTextToSpeechModel(model: ModelData): boolean {
+	return isGgufModel(model) && hasPipelineTag(model, "text-to-speech");
+}
+
+function isLlmmanSpeechModel(model: ModelData): boolean {
+	return isLlmmanTranscriptionModel(model) || isLlmmanTextToSpeechModel(model);
+}
+
+function isLlmmanEmbeddingModel(model: ModelData): boolean {
+	return isGgufModel(model) && hasPipelineTag(model, "feature-extraction", "sentence-similarity");
+}
+
+function isLlmmanModel(model: ModelData): boolean {
+	return (
+		isLlamaCppGgufModel(model) ||
+		isVllmModel(model) ||
+		isSglangModel(model) ||
+		(model.pipeline_tag === "text-generation" && isMlxModel(model)) ||
+		isLlmmanDiffusionModel(model) ||
+		isLlmmanSpeechModel(model) ||
+		isLlmmanEmbeddingModel(model)
+	);
 }
 
 function isAmdRyzenModel(model: ModelData) {
@@ -209,15 +259,10 @@ const snippetLlamacpp = (model: ModelData, filepath?: string): LocalAppSnippet[]
 			].join("\n"),
 			content: commands("./build/bin/llama serve", "./build/bin/llama cli"),
 		},
-		// `docker model run` starts a chat session, which embedding models don't support
-		...(isEmbedding
-			? []
-			: [
-					{
-						title: "Use Docker",
-						content: snippetDockerModelRunner(model, filepath),
-					},
-				]),
+		{
+			title: "Use llmman",
+			content: getLlmmanUsage(model, filepath, true),
+		},
 	];
 };
 
@@ -265,7 +310,7 @@ const snippetLocalAI = (model: ModelData, filepath?: string): LocalAppSnippet[] 
 	];
 };
 
-const snippetVllm = (model: ModelData): LocalAppSnippet[] => {
+const snippetVllm = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
 	const messages = getModelInputSnippet(model) as ChatCompletionInputMessage[];
 
 	const isMistral = model.tags.includes("mistral-common");
@@ -314,8 +359,8 @@ curl -X POST "http://localhost:8000/v1/completions" \\
 			content: [serverCommand, runCommand],
 		},
 		{
-			title: "Use Docker",
-			content: snippetDockerModelRunner(model),
+			title: "Use llmman",
+			content: getLlmmanUsage(model, filepath),
 		},
 	];
 };
@@ -546,10 +591,91 @@ const snippetOpenClaw = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	];
 };
 
-const snippetDockerModelRunner = (model: ModelData, filepath?: string): string => {
+const LLMMAN_SERVER_URL = "http://127.0.0.1:17434";
+const LLMMAN_PROMPT = "A manatee in a sunlit lagoon";
+const LLMMAN_SERVE_COMMAND = ["# Start a local Ollama, OpenAI and Anthropic compatible server:", "llmman serve"].join(
+	"\n",
+);
+
+const getLlmmanUsage = (model: ModelData, filepath?: string, isGguf = isGgufModel(model)): string[] => {
 	// Only add quant tag for GGUF models, not safetensors
-	const quantTag = isLlamaCppGgufModel(model) ? getQuantTag(filepath) : "";
-	return `docker model run hf.co/${model.id}${quantTag}`;
+	const reference = `hf.co/${model.id}${isGguf ? getQuantTag(filepath) : ""}`;
+	const curl = (route: string, args: string[]) =>
+		[`# Call the server using curl:`, `curl -X POST "${LLMMAN_SERVER_URL}${route}" \\`, ...args].join("\n");
+
+	if (isEmbeddingModel(model)) {
+		return [
+			LLMMAN_SERVE_COMMAND,
+			curl("/v1/embeddings", [
+				`	-H "Content-Type: application/json" \\`,
+				`	--data '{`,
+				`		"model": "${reference}",`,
+				`		"input": "The quick brown fox jumps over the lazy dog"`,
+				`	}'`,
+			]),
+		];
+	}
+	if (isLlmmanDiffusionModel(model)) {
+		const mediaFlags =
+			model.pipeline_tag === "text-to-video"
+				? " --video --seconds 2"
+				: model.pipeline_tag === "text-to-audio"
+					? " --audio --seconds 3"
+					: "";
+		return ["# Generate with the model:", `llmman run hf.co/${model.id}${mediaFlags} "${LLMMAN_PROMPT}"`];
+	}
+	if (isLlmmanTranscriptionModel(model)) {
+		return [
+			LLMMAN_SERVE_COMMAND,
+			curl("/v1/audio/transcriptions", [`	-F file=@audio.wav \\`, `	-F model="${reference}"`]),
+		];
+	}
+	if (isLlmmanTextToSpeechModel(model)) {
+		return [
+			LLMMAN_SERVE_COMMAND,
+			curl("/v1/audio/speech", [
+				`	-H "Content-Type: application/json" \\`,
+				`	--data '{`,
+				`		"model": "${reference}",`,
+				`		"input": "Hello from Hugging Face"`,
+				`	}' \\`,
+				`	--output speech.wav`,
+			]),
+		];
+	}
+	return [
+		["# Chat with the model in the terminal:", `llmman run ${reference}`].join("\n"),
+		LLMMAN_SERVE_COMMAND,
+		...(!isGguf && isSglangModel(model)
+			? [
+					[
+						"# Serve safetensors models with SGLang instead of the default engine:",
+						"LLMMAN_SAFETENSORS_ENGINE=sglang llmman serve",
+					].join("\n"),
+				]
+			: []),
+	];
+};
+
+const snippetLlmman = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
+	const content = getLlmmanUsage(model, filepath);
+	return [
+		{
+			title: "Install (macOS, Linux)",
+			setup: "curl -fsSL https://llmmanorg.github.io/install.sh | sh",
+			content,
+		},
+		{
+			title: "Install (Windows)",
+			setup: "irm https://llmmanorg.github.io/install.ps1 | iex",
+			content,
+		},
+		{
+			title: "Install from Homebrew",
+			setup: "brew install llmmanorg/tap/llmman",
+			content,
+		},
+	];
 };
 
 const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
@@ -638,13 +764,7 @@ export const LOCAL_APPS = {
 		prettyLabel: "SGLang",
 		docsUrl: "https://docs.sglang.io",
 		mainTask: "text-generation",
-		displayOnModelPage: (model: ModelData) =>
-			(isAwqModel(model) ||
-				isGptqModel(model) ||
-				isAqlmModel(model) ||
-				isMarlinModel(model) ||
-				isTransformersModel(model)) &&
-			(model.pipeline_tag === "text-generation" || model.pipeline_tag === "image-text-to-text"),
+		displayOnModelPage: isSglangModel,
 		snippet: snippetSglang,
 	},
 	"mlx-lm": {
@@ -784,12 +904,12 @@ export const LOCAL_APPS = {
 			return url;
 		},
 	},
-	"docker-model-runner": {
-		prettyLabel: "Docker Model Runner",
-		docsUrl: "https://docs.docker.com/ai/model-runner/",
+	llmman: {
+		prettyLabel: "llmman",
+		docsUrl: "https://github.com/llmmanorg/llmman",
 		mainTask: "text-generation",
-		displayOnModelPage: isDockerModelRunnerModel,
-		snippet: snippetDockerModelRunner,
+		displayOnModelPage: isLlmmanModel,
+		snippet: snippetLlmman,
 	},
 	lemonade: {
 		prettyLabel: "Lemonade",

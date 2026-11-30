@@ -50,7 +50,18 @@ llama cli -hf mlabonne/gemma-2b-GGUF:{{QUANT_TAG}}`,
 			`# Start a local OpenAI-compatible embeddings server:
 llama serve -hf ggml-org/embeddinggemma-300M-GGUF:{{QUANT_TAG}} --embeddings`,
 		]);
-		expect(snippet.map((s) => s.title)).not.toContain("Use Docker");
+		expect(snippet.map((s) => s.title)).toContain("Use llmman");
+		expect(snippet[snippet.length - 1].content).toEqual([
+			`# Start a local Ollama, OpenAI and Anthropic compatible server:
+llmman serve`,
+			`# Call the server using curl:
+curl -X POST "http://127.0.0.1:17434/v1/embeddings" \\
+	-H "Content-Type: application/json" \\
+	--data '{
+		"model": "hf.co/ggml-org/embeddinggemma-300M-GGUF:{{QUANT_TAG}}",
+		"input": "The quick brown fox jumps over the lazy dog"
+	}'`,
+		]);
 	});
 
 	it("llama.cpp decision model is not treated as an embedding model", async () => {
@@ -89,6 +100,13 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 			}
 		]
 	}'`);
+		expect(snippet.map((s) => s.title)).toEqual(["Install from pip and serve model", "Use llmman"]);
+		expect(snippet[1].content).toEqual([
+			`# Chat with the model in the terminal:
+llmman run hf.co/meta-llama/Llama-3.2-3B-Instruct`,
+			`# Start a local Ollama, OpenAI and Anthropic compatible server:
+llmman serve`,
+		]);
 	});
 
 	it("vLLM non-conversational llm", async () => {
@@ -280,8 +298,8 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(snippet[2].content).toContain('openclaw agent --local --agent main --message "Hello from Hugging Face"');
 	});
 
-	it("docker model runner", async () => {
-		const { snippet: snippetFunc } = LOCAL_APPS["docker-model-runner"];
+	it("llmman GGUF chat", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS.llmman;
 		const model: ModelData = {
 			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
 			tags: ["conversational"],
@@ -290,7 +308,238 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		};
 		const snippet = snippetFunc(model);
 
-		expect(snippet).toEqual(`docker model run hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:{{QUANT_TAG}}`);
+		expect(snippet.map((s) => s.title)).toEqual([
+			"Install (macOS, Linux)",
+			"Install (Windows)",
+			"Install from Homebrew",
+		]);
+		expect(snippet.map((s) => s.setup)).toEqual([
+			"curl -fsSL https://llmmanorg.github.io/install.sh | sh",
+			"irm https://llmmanorg.github.io/install.ps1 | iex",
+			"brew install llmmanorg/tap/llmman",
+		]);
+		for (const s of snippet) {
+			expect(s.content).toEqual([
+				`# Chat with the model in the terminal:
+llmman run hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:{{QUANT_TAG}}`,
+				`# Start a local Ollama, OpenAI and Anthropic compatible server:
+llmman serve`,
+			]);
+		}
+		expect(snippetFunc(model, "Llama-3.2-3B-Instruct-Q4_K_M.gguf")[0].content[0]).toContain(
+			"llmman run hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M",
+		);
+	});
+
+	it("llmman safetensors with vLLM/SGLang option", async () => {
+		const { snippet: snippetFunc, displayOnModelPage } = LOCAL_APPS.llmman;
+		const model: ModelData = {
+			id: "meta-llama/Llama-3.2-3B-Instruct",
+			pipeline_tag: "text-generation",
+			tags: ["conversational", "transformers"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippet[0].content).toEqual([
+			`# Chat with the model in the terminal:
+llmman run hf.co/meta-llama/Llama-3.2-3B-Instruct`,
+			`# Start a local Ollama, OpenAI and Anthropic compatible server:
+llmman serve`,
+			`# Serve safetensors models with SGLang instead of the default engine:
+LLMMAN_SAFETENSORS_ENGINE=sglang llmman serve`,
+		]);
+	});
+
+	it("llmman MLX model has no SGLang option", async () => {
+		const { snippet: snippetFunc, displayOnModelPage } = LOCAL_APPS.llmman;
+		const model: ModelData = {
+			id: "mlx-community/Llama-3.2-3B-Instruct-4bit",
+			pipeline_tag: "text-generation",
+			tags: ["mlx", "conversational"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippet[0].content).toEqual([
+			`# Chat with the model in the terminal:
+llmman run hf.co/mlx-community/Llama-3.2-3B-Instruct-4bit`,
+			`# Start a local Ollama, OpenAI and Anthropic compatible server:
+llmman serve`,
+		]);
+	});
+
+	it("llmman embedding", async () => {
+		const { snippet: snippetFunc, displayOnModelPage } = LOCAL_APPS.llmman;
+		const model: ModelData = {
+			id: "ggml-org/embeddinggemma-300M-GGUF",
+			pipeline_tag: "feature-extraction",
+			tags: ["gguf", "feature-extraction"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippet[0].content).toEqual([
+			`# Start a local Ollama, OpenAI and Anthropic compatible server:
+llmman serve`,
+			`# Call the server using curl:
+curl -X POST "http://127.0.0.1:17434/v1/embeddings" \\
+	-H "Content-Type: application/json" \\
+	--data '{
+		"model": "hf.co/ggml-org/embeddinggemma-300M-GGUF:{{QUANT_TAG}}",
+		"input": "The quick brown fox jumps over the lazy dog"
+	}'`,
+		]);
+		expect(JSON.stringify(snippet)).not.toContain("llmman run");
+	});
+
+	it("llmman text-to-image GGUF", async () => {
+		const { snippet: snippetFunc, displayOnModelPage } = LOCAL_APPS.llmman;
+		const model: ModelData = {
+			id: "unsloth/FLUX.2-klein-9B-GGUF",
+			pipeline_tag: "text-to-image",
+			tags: ["gguf"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippet[0].content).toEqual([
+			"# Generate with the model:",
+			'llmman run hf.co/unsloth/FLUX.2-klein-9B-GGUF "A manatee in a sunlit lagoon"',
+		]);
+	});
+
+	it("llmman text-to-video", async () => {
+		const { snippet: snippetFunc, displayOnModelPage } = LOCAL_APPS.llmman;
+		const model: ModelData = {
+			id: "unsloth/LTX-2.3-GGUF",
+			pipeline_tag: "text-to-video",
+			tags: ["gguf"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippet[0].content).toEqual([
+			"# Generate with the model:",
+			'llmman run hf.co/unsloth/LTX-2.3-GGUF --video --seconds 2 "A manatee in a sunlit lagoon"',
+		]);
+	});
+
+	it("llmman text-to-audio", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS.llmman;
+		const model: ModelData = {
+			id: "unsloth/LTX-2.3-GGUF",
+			pipeline_tag: "text-to-audio",
+			tags: ["gguf"],
+			inference: "",
+		};
+
+		expect(snippetFunc(model)[0].content).toEqual([
+			"# Generate with the model:",
+			'llmman run hf.co/unsloth/LTX-2.3-GGUF --audio --seconds 3 "A manatee in a sunlit lagoon"',
+		]);
+	});
+
+	it("llmman diffusers text-to-image", async () => {
+		const { snippet: snippetFunc, displayOnModelPage } = LOCAL_APPS.llmman;
+		const model: ModelData = {
+			id: "black-forest-labs/FLUX.1-dev",
+			pipeline_tag: "text-to-image",
+			library_name: "diffusers",
+			tags: ["diffusers", "safetensors"],
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippetFunc(model)[0].content).toEqual([
+			"# Generate with the model:",
+			'llmman run hf.co/black-forest-labs/FLUX.1-dev "A manatee in a sunlit lagoon"',
+		]);
+	});
+
+	it("llmman speech-to-text", async () => {
+		const { snippet: snippetFunc, displayOnModelPage } = LOCAL_APPS.llmman;
+		const model: ModelData = {
+			id: "ggml-org/Voxtral-Mini-3B-2507-GGUF",
+			pipeline_tag: "automatic-speech-recognition",
+			tags: ["gguf"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippet[0].content).toEqual([
+			`# Start a local Ollama, OpenAI and Anthropic compatible server:
+llmman serve`,
+			`# Call the server using curl:
+curl -X POST "http://127.0.0.1:17434/v1/audio/transcriptions" \\
+	-F file=@audio.wav \\
+	-F model="hf.co/ggml-org/Voxtral-Mini-3B-2507-GGUF:{{QUANT_TAG}}"`,
+		]);
+	});
+
+	it("llmman text-to-speech", async () => {
+		const { snippet: snippetFunc, displayOnModelPage } = LOCAL_APPS.llmman;
+		const model: ModelData = {
+			id: "ggml-org/Qwen3-TTS-GGUF",
+			pipeline_tag: "text-to-speech",
+			tags: ["gguf"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippet[0].content).toEqual([
+			`# Start a local Ollama, OpenAI and Anthropic compatible server:
+llmman serve`,
+			`# Call the server using curl:
+curl -X POST "http://127.0.0.1:17434/v1/audio/speech" \\
+	-H "Content-Type: application/json" \\
+	--data '{
+		"model": "hf.co/ggml-org/Qwen3-TTS-GGUF:{{QUANT_TAG}}",
+		"input": "Hello from Hugging Face"
+	}' \\
+	--output speech.wav`,
+		]);
+	});
+
+	it("llmman displayOnModelPage", async () => {
+		const { displayOnModelPage } = LOCAL_APPS.llmman;
+		const base = { id: "some-org/some-model", inference: "" };
+
+		expect(displayOnModelPage({ ...base, tags: ["text-classification"], pipeline_tag: "text-classification" })).toBe(
+			false,
+		);
+		expect(displayOnModelPage({ ...base, tags: ["conversational"], pipeline_tag: "text-generation" })).toBe(false);
+		expect(displayOnModelPage({ ...base, tags: ["gguf"], pipeline_tag: "text-classification" })).toBe(false);
+		expect(displayOnModelPage({ ...base, tags: [], pipeline_tag: "automatic-speech-recognition" })).toBe(false);
+		expect(displayOnModelPage({ ...base, tags: [], pipeline_tag: "text-to-image", library_name: "transformers" })).toBe(
+			false,
+		);
+		expect(displayOnModelPage({ ...base, tags: [], pipeline_tag: "text-to-audio", library_name: "diffusers" })).toBe(
+			false,
+		);
+		expect(displayOnModelPage({ ...base, tags: ["gguf"], pipeline_tag: "text-to-image" })).toBe(true);
+		expect(displayOnModelPage({ ...base, tags: [], pipeline_tag: "text-to-video", library_name: "diffusers" })).toBe(
+			true,
+		);
+		expect(displayOnModelPage({ ...base, tags: ["gguf"], pipeline_tag: "automatic-speech-recognition" })).toBe(true);
+		expect(displayOnModelPage({ ...base, tags: ["gguf"], pipeline_tag: "audio-text-to-text" })).toBe(true);
+		expect(displayOnModelPage({ ...base, tags: ["gguf"], pipeline_tag: "text-to-speech" })).toBe(true);
+		expect(displayOnModelPage({ ...base, tags: ["gguf"], pipeline_tag: "sentence-similarity" })).toBe(true);
+		expect(
+			displayOnModelPage({
+				...base,
+				tags: [],
+				pipeline_tag: "text-generation",
+				gguf: { total: 1, context_length: 4096 },
+			}),
+		).toBe(true);
 	});
 
 	it("atomic chat deeplink", async () => {
