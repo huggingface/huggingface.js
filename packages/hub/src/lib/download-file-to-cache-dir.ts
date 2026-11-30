@@ -147,6 +147,6 @@ export async function downloadFileToCacheDir(
 	// rename .incomplete file to expect blob
 	await rename(incomplete, blobPath);
 	// create symlinks in snapshot folder to blob object
-	await createSymlink({ sourcePath: blobPath, finalPath: pointerPath });
+	await createSymlink({ sourcePath: blobPath, finalPath: pointerPath, newBlob: true });
 	return pointerPath;
 }

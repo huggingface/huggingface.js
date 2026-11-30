@@ -222,8 +222,9 @@ describe("downloadFileToCacheDir", () => {
 		expect(lstat).toHaveBeenCalled();
 		expect(vi.mocked(lstat).mock.calls[0][0]).toBe(expectedBlob);
 
-		// symlink should have been created
+		// symlink should have been created, without moving the existing blob
 		expect(createSymlink).toHaveBeenCalledOnce();
+		expect(createSymlink).toHaveBeenCalledWith({ sourcePath: expectedBlob, finalPath: expectPointer });
 		// no download done
 		expect(fetchMock).not.toHaveBeenCalled();
 
@@ -316,6 +317,6 @@ describe("downloadFileToCacheDir", () => {
 		// 2. should rename the incomplete to the blob expected name
 		expect(rename).toHaveBeenCalledWith(incomplete, expectedBlob);
 		// 3. should create symlink pointing to blob
-		expect(createSymlink).toHaveBeenCalledWith({ sourcePath: expectedBlob, finalPath: expectPointer });
+		expect(createSymlink).toHaveBeenCalledWith({ sourcePath: expectedBlob, finalPath: expectPointer, newBlob: true });
 	});
 });
