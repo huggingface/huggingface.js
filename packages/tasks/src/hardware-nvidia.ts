@@ -278,7 +278,7 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		memory: [8],
 		computeCapability: 8.9,
 		msrp: 990,
-		power: 115,
+		power: 140,
 		releaseYear: 2023,
 		aliases: ["NVIDIA RTX 3000 Ada Generation Laptop GPU"],
 	},
