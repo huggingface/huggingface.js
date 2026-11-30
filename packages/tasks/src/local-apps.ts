@@ -593,15 +593,17 @@ const snippetOpenClaw = (model: ModelData, filepath?: string): LocalAppSnippet[]
 
 const LLMMAN_SERVER_URL = "http://127.0.0.1:17434";
 const LLMMAN_PROMPT = "A manatee in a sunlit lagoon";
-const LLMMAN_SERVE_COMMAND = ["# Start a local Ollama, OpenAI and Anthropic compatible server:", "llmman serve"].join(
-	"\n",
+const llmmanBlock = (comment: string, ...lines: string[]): string => [`# ${comment}`, ...lines].join("\n");
+const LLMMAN_SERVE_COMMAND = llmmanBlock(
+	"Start a local Ollama, OpenAI and Anthropic compatible server:",
+	"llmman serve",
 );
 
 const getLlmmanUsage = (model: ModelData, filepath?: string, isGguf = isGgufModel(model)): string[] => {
 	// Only add quant tag for GGUF models, not safetensors
 	const reference = `hf.co/${model.id}${isGguf ? getQuantTag(filepath) : ""}`;
 	const curl = (route: string, args: string[]) =>
-		[`# Call the server using curl:`, `curl -X POST "${LLMMAN_SERVER_URL}${route}" \\`, ...args].join("\n");
+		llmmanBlock("Call the server using curl:", `curl -X POST "${LLMMAN_SERVER_URL}${route}" \\`, ...args);
 
 	if (isEmbeddingModel(model)) {
 		return [
@@ -622,7 +624,7 @@ const getLlmmanUsage = (model: ModelData, filepath?: string, isGguf = isGgufMode
 				: model.pipeline_tag === "text-to-audio"
 					? " --audio --seconds 3"
 					: "";
-		return ["# Generate with the model:", `llmman run hf.co/${model.id}${mediaFlags} "${LLMMAN_PROMPT}"`];
+		return [llmmanBlock("Generate with the model:", `llmman run hf.co/${model.id}${mediaFlags} "${LLMMAN_PROMPT}"`)];
 	}
 	if (isLlmmanTranscriptionModel(model)) {
 		return [
@@ -644,14 +646,14 @@ const getLlmmanUsage = (model: ModelData, filepath?: string, isGguf = isGgufMode
 		];
 	}
 	return [
-		["# Chat with the model in the terminal:", `llmman run ${reference}`].join("\n"),
+		llmmanBlock("Chat with the model in the terminal:", `llmman run ${reference}`),
 		LLMMAN_SERVE_COMMAND,
 		...(!isGguf && isSglangModel(model)
 			? [
-					[
-						"# Serve safetensors models with SGLang instead of the default engine:",
+					llmmanBlock(
+						"Serve safetensors models with SGLang instead of the default engine:",
 						"LLMMAN_SAFETENSORS_ENGINE=sglang llmman serve",
-					].join("\n"),
+					),
 				]
 			: []),
 	];

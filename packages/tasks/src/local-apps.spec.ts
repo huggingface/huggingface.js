@@ -408,8 +408,8 @@ curl -X POST "http://127.0.0.1:17434/v1/embeddings" \\
 
 		expect(displayOnModelPage(model)).toBe(true);
 		expect(snippet[0].content).toEqual([
-			"# Generate with the model:",
-			'llmman run hf.co/unsloth/FLUX.2-klein-9B-GGUF "A manatee in a sunlit lagoon"',
+			`# Generate with the model:
+llmman run hf.co/unsloth/FLUX.2-klein-9B-GGUF "A manatee in a sunlit lagoon"`,
 		]);
 	});
 
@@ -425,8 +425,8 @@ curl -X POST "http://127.0.0.1:17434/v1/embeddings" \\
 
 		expect(displayOnModelPage(model)).toBe(true);
 		expect(snippet[0].content).toEqual([
-			"# Generate with the model:",
-			'llmman run hf.co/unsloth/LTX-2.3-GGUF --video --seconds 2 "A manatee in a sunlit lagoon"',
+			`# Generate with the model:
+llmman run hf.co/unsloth/LTX-2.3-GGUF --video --seconds 2 "A manatee in a sunlit lagoon"`,
 		]);
 	});
 
@@ -440,8 +440,8 @@ curl -X POST "http://127.0.0.1:17434/v1/embeddings" \\
 		};
 
 		expect(snippetFunc(model)[0].content).toEqual([
-			"# Generate with the model:",
-			'llmman run hf.co/unsloth/LTX-2.3-GGUF --audio --seconds 3 "A manatee in a sunlit lagoon"',
+			`# Generate with the model:
+llmman run hf.co/unsloth/LTX-2.3-GGUF --audio --seconds 3 "A manatee in a sunlit lagoon"`,
 		]);
 	});
 
@@ -457,8 +457,8 @@ curl -X POST "http://127.0.0.1:17434/v1/embeddings" \\
 
 		expect(displayOnModelPage(model)).toBe(true);
 		expect(snippetFunc(model)[0].content).toEqual([
-			"# Generate with the model:",
-			'llmman run hf.co/black-forest-labs/FLUX.1-dev "A manatee in a sunlit lagoon"',
+			`# Generate with the model:
+llmman run hf.co/black-forest-labs/FLUX.1-dev "A manatee in a sunlit lagoon"`,
 		]);
 	});
 
