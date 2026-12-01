@@ -1316,6 +1316,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"mlc-chat-config.json"`,
 	},
+	mlpf: {
+		prettyLabel: "MLPF",
+		repoName: "particleflow",
+		repoUrl: "https://github.com/jpata/particleflow",
+		docsUrl: "https://jpata.github.io/particleflow/",
+		filter: false,
+		countDownloads: `path_extension:"pth"`,
+	},
 	model2vec: {
 		prettyLabel: "Model2Vec",
 		repoName: "model2vec",
