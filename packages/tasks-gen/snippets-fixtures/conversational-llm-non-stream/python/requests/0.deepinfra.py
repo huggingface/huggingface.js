@@ -1,9 +1,9 @@
 import os
 import requests
 
-API_URL = "https://api.together.xyz/v1/chat/completions"
+API_URL = "https://router.huggingface.co/v1/chat/completions"
 headers = {
-    "Authorization": f"Bearer {os.environ['TOGETHER_API_KEY']}",
+    "Authorization": f"Bearer {os.environ['HF_TOKEN']}",
 }
 
 def query(payload):
@@ -11,13 +11,13 @@ def query(payload):
     return response.json()
 
 response = query({
-    "model": "<together alias for meta-llama/Llama-3.1-8B-Instruct>",
     "messages": [
         {
             "role": "user",
             "content": "What is the capital of France?"
         }
-    ]
+    ],
+    "model": "meta-llama/Llama-3.1-8B-Instruct:deepinfra"
 })
 
 print(response["choices"][0]["message"])
