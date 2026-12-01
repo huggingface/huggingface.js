@@ -149,5 +149,5 @@ Would you like to learn more about the topic? Awesome! Here you can find some cu
 
 ### Scripts for training
 
-- [Training a CLM in PyTorch](https://github.com/huggingface/transformers/tree/main/examples/pytorch/language-modeling)
-- [Text Generation in PyTorch](https://github.com/huggingface/transformers/tree/main/examples/pytorch/text-generation)
+- [Training a CLM in PyTorch](https://github.com/huggingface/transformers/tree/v4.57.6/examples/pytorch/language-modeling)
+- [Text Generation in PyTorch](https://github.com/huggingface/transformers/tree/v4.57.6/examples/pytorch/text-generation)
