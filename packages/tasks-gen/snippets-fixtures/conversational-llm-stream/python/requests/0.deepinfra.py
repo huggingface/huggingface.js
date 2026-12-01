@@ -20,21 +20,10 @@ chunks = query({
     "messages": [
         {
             "role": "user",
-            "content": [
-                {
-                    "type": "text",
-                    "text": "Describe this image in one sentence."
-                },
-                {
-                    "type": "image_url",
-                    "image_url": {
-                        "url": "https://cdn.britannica.com/61/93061-050-99147DCE/Statue-of-Liberty-Island-New-York-Bay.jpg"
-                    }
-                }
-            ]
+            "content": "What is the capital of France?"
         }
     ],
-    "model": "meta-llama/Llama-3.2-11B-Vision-Instruct:fireworks-ai",
+    "model": "meta-llama/Llama-3.1-8B-Instruct:deepinfra",
     "stream": True,
 })
 
