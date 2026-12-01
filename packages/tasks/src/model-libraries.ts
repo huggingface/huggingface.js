@@ -1298,6 +1298,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/ml-explore/mlx-examples/tree/main",
 		snippets: snippets.mlx,
 		filter: true,
+		countDownloads: `path:"config.json" OR path:"config.yaml" OR path:"hyperparams.yaml" OR path:"params.json" OR path:"meta.yaml" OR (path_filename:"adapter_config" AND path_extension:"json")`,
 	},
 	"mlx-image": {
 		prettyLabel: "mlx-image",
