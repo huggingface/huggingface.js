@@ -5,7 +5,7 @@ const client = new InferenceClient(process.env.HF_TOKEN);
 let out = "";
 
 const stream = client.chatCompletionStream({
-    model: "meta-llama/Llama-3.1-8B-Instruct:together",
+    model: "meta-llama/Llama-3.1-8B-Instruct:deepinfra",
     messages: [
         {
             role: "user",
