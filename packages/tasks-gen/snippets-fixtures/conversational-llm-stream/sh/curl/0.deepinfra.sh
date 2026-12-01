@@ -1,13 +1,13 @@
-curl https://api.together.xyz/v1/chat/completions \
-    -H "Authorization: Bearer $TOGETHER_API_KEY" \
+curl https://router.huggingface.co/v1/chat/completions \
+    -H "Authorization: Bearer $HF_TOKEN" \
     -H 'Content-Type: application/json' \
     -d '{
-        "model": "<together alias for meta-llama/Llama-3.1-8B-Instruct>",
         "messages": [
             {
                 "role": "user",
                 "content": "What is the capital of France?"
             }
         ],
-        "stream": false
+        "model": "meta-llama/Llama-3.1-8B-Instruct:deepinfra",
+        "stream": true
     }'
