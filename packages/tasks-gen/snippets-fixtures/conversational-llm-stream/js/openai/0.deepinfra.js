@@ -6,7 +6,7 @@ const client = new OpenAI({
 });
 
 const stream = await client.chat.completions.create({
-    model: "meta-llama/Llama-3.1-8B-Instruct:together",
+    model: "meta-llama/Llama-3.1-8B-Instruct:deepinfra",
     messages: [
         {
             role: "user",
