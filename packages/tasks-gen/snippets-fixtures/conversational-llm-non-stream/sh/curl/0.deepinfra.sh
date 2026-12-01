@@ -8,6 +8,6 @@ curl https://router.huggingface.co/v1/chat/completions \
                 "content": "What is the capital of France?"
             }
         ],
-        "model": "meta-llama/Llama-3.1-8B-Instruct:together",
-        "stream": true
+        "model": "meta-llama/Llama-3.1-8B-Instruct:deepinfra",
+        "stream": false
     }'
