@@ -271,7 +271,10 @@ export function getProviderHelper(
 	task: InferenceTask | undefined,
 ): TaskProviderHelper {
 	if (task && task in AUTO_ROUTER_TASKS && !PROVIDERS[provider as InferenceProvider]?.[task]) {
-		return new AUTO_ROUTER_TASKS[task as keyof typeof AUTO_ROUTER_TASKS](provider === "auto" ? undefined : provider);
+		/// `openrouter` is how the Hub lists the router's mappings for these tasks
+		return new AUTO_ROUTER_TASKS[task as keyof typeof AUTO_ROUTER_TASKS](
+			["auto", "openrouter"].includes(provider) ? undefined : provider,
+		);
 	}
 	if ((provider === "hf-inference" && !task) || provider === "auto") {
 		return new HFInference.HFInferenceTask();
