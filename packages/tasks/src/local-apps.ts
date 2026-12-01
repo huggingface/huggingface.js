@@ -819,6 +819,20 @@ export const LOCAL_APPS = {
 		displayOnModelPage: isToolCallingLocalAgentModel,
 		snippet: snippetOpenClaw,
 	},
+	hasso: {
+		prettyLabel: "hassō",
+		docsUrl: "https://hasso.studio/local-ai?v=hf1",
+		mainTask: "text-generation",
+		displayOnModelPage: isToolCallingLocalAgentModel,
+		deeplink: (model, filepath) => {
+			const url = new URL("hasso://model");
+			url.searchParams.set("repo", model.id);
+			if (filepath) {
+				url.searchParams.set("file", filepath);
+			}
+			return url;
+		},
+	},
 } satisfies Record<string, LocalApp>;
 
 export type LocalAppKey = keyof typeof LOCAL_APPS;
