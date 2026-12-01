@@ -188,17 +188,11 @@ export async function resolveProvider(
 			throw new InferenceClientInputError("Specifying a model is required when provider is 'auto'");
 		}
 		const mappings = await fetchInferenceProviderMappingForModel(modelId, undefined, options);
-		/// The Hub can still list providers, or provider tasks, this client no longer supports
-		const mapping = mappings.find(
-			(mapping) =>
-				PROVIDERS[mapping.provider as InferenceProvider]?.[mapping.task as InferenceTask] ||
-				mapping.task in AUTO_ROUTER_TASKS,
-		);
-		/// Providers without a client helper are served through the router, which then picks the provider
-		provider =
-			mapping && !PROVIDERS[mapping.provider as InferenceProvider]?.[mapping.task as InferenceTask]
-				? "auto"
-				: mapping?.provider;
+		/// OpenRouter first, through the router, else the first provider this client supports
+		const mapping =
+			mappings.find((mapping) => mapping.provider === "openrouter" && mapping.task in AUTO_ROUTER_TASKS) ??
+			mappings.find((mapping) => PROVIDERS[mapping.provider as InferenceProvider]?.[mapping.task as InferenceTask]);
+		provider = mapping?.provider === "openrouter" ? "auto" : mapping?.provider;
 		logger.log("Auto selected provider:", provider);
 	}
 	if (!provider) {
