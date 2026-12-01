@@ -357,6 +357,14 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		};
 
 		expect(displayOnModelPage(model)).toBe(true);
+		expect(
+			displayOnModelPage({
+				id: "mlx-community/Llama-3.2-3B-Instruct-4bit",
+				tags: ["mlx", "conversational"],
+				config: { tokenizer_config: { chat_template: "{% if tools %}" } },
+				inference: "",
+			} as ModelData),
+		).toBe(false);
 		expect(deeplink(model).href).toBe("hasso://model?repo=bartowski%2FLlama-3.2-3B-Instruct-GGUF");
 		expect(deeplink(model, "Llama-3.2-3B-Instruct-Q4_K_M.gguf").href).toBe(
 			"hasso://model?repo=bartowski%2FLlama-3.2-3B-Instruct-GGUF&file=Llama-3.2-3B-Instruct-Q4_K_M.gguf",

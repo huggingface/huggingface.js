@@ -823,8 +823,9 @@ export const LOCAL_APPS = {
 		prettyLabel: "hassō",
 		docsUrl: "https://hasso.studio/local-ai?v=hf1",
 		mainTask: "text-generation",
-		displayOnModelPage: isToolCallingLocalAgentModel,
-		deeplink: (model, filepath) => {
+		// hassō runs GGUF files with llama.cpp, so MLX-only repos are left out
+		displayOnModelPage: (model) => isLlamaCppGgufModel(model) && isToolCallingLocalAgentModel(model),
+		deeplink: (model: ModelData, filepath?: string) => {
 			const url = new URL("hasso://model");
 			url.searchParams.set("repo", model.id);
 			if (filepath) {
