@@ -14,6 +14,7 @@ import type { InferenceProviderMappingEntry, InferenceProviderOrPolicy, Inferenc
 import { templates } from "./templates.exported.js";
 import { getLogger } from "../lib/logger.js";
 import { HF_ROUTER_AUTO_ENDPOINT } from "../config.js";
+import { AutoRouterConversationalTask } from "../providers/providerHelper.js";
 
 export type InferenceSnippetOptions = {
 	streaming?: boolean;
@@ -162,7 +163,16 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 		}
 		let providerHelper: ReturnType<typeof getProviderHelper>;
 		try {
-			providerHelper = getProviderHelper(provider, task);
+			/// Same routing as chatCompletion: the router resolves `model:provider` for providers without a client helper
+			providerHelper =
+				task === "conversational" &&
+				!opts?.endpointUrl &&
+				!opts?.directRequest &&
+				provider !== "auto" &&
+				provider !== "hf-inference" &&
+				provider !== "openai"
+					? new AutoRouterConversationalTask()
+					: getProviderHelper(provider, task);
 		} catch (e) {
 			logger.error(`Failed to get provider helper for ${provider} (${task})`, e);
 			return [];
