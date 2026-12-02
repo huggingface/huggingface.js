@@ -546,6 +546,34 @@ const snippetOpenClaw = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	];
 };
 
+const snippetSonge = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
+	const isMLX = isMlxModel(model);
+	const upstream = isMLX ? "mlx" : "llamacpp";
+	// Songe lists the served model as songe/<name>, ":" becoming "-"
+	const songeModel = `songe/${model.id.split("/").pop()}${isMLX ? "" : getQuantTag(filepath).replace(":", "-")}`;
+	const serverStep = getLocalServerStep(model, filepath);
+
+	return [
+		serverStep,
+		{
+			title: "Connect Songe",
+			setup: "# Install Songe:\nuv tool install songe",
+			content: [
+				"# Put Songe in front of the local server:",
+				`songe init --upstream ${upstream} --upstream-url http://127.0.0.1:${getLocalServerPort(model)}/v1 --yes`,
+			].join("\n"),
+		},
+		{
+			title: "Use it",
+			content: [
+				`# Point your agent at http://127.0.0.1:7613/v1 (OpenAI-compatible), model ${songeModel}`,
+				"# See what Songe is doing:",
+				"songe status",
+			].join("\n"),
+		},
+	];
+};
+
 const snippetDockerModelRunner = (model: ModelData, filepath?: string): string => {
 	// Only add quant tag for GGUF models, not safetensors
 	const quantTag = isLlamaCppGgufModel(model) ? getQuantTag(filepath) : "";
@@ -818,6 +846,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: isToolCallingLocalAgentModel,
 		snippet: snippetOpenClaw,
+	},
+	songe: {
+		prettyLabel: "Songe",
+		docsUrl: "https://github.com/sous-labs/songe",
+		mainTask: "text-generation",
+		displayOnModelPage: isToolCallingLocalAgentModel,
+		snippet: snippetSonge,
 	},
 } satisfies Record<string, LocalApp>;
 
