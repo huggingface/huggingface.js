@@ -713,6 +713,35 @@ describe("parseSafetensorsMetadata", () => {
 
 			assert.deepStrictEqual(parameterCount, { F32: 12 });
 		});
+
+		it("counts mxfp4 U8 weights whatever the tensors are named", () => {
+			const parameterCount = computeNumOfParamsByDtypeSingleFile(
+				header({
+					"layers.0.mlp.up_proj": tensor("U8", [8, 64, 32]),
+					"layers.0.mlp.up_proj_scale": tensor("U8", [8, 64, 2]),
+					"layers.0.mlp.down_proj_blocks": tensor("U8", [8, 64, 32]),
+					"layers.0.mlp.down_proj_scales": tensor("U8", [8, 64, 2]),
+					"layers.0.mlp.gate_proj.weight_packed": tensor("U8", [8, 64, 32]),
+					"layers.0.mlp.gate_proj.weight_scale": tensor("U8", [8, 64, 2]),
+					"layers.0.mlp.output_scale": tensor("F32", [64]),
+					"layers.0.attn.weight": tensor("BF16", [64, 64]),
+				}),
+				{ quant_method: "mxfp4" },
+			);
+
+			assert.deepStrictEqual(parameterCount, { U8: 98_304, F32: 64, BF16: 4_096 });
+		});
+
+		it("leaves the same tensors at face value without an mxfp4 config", () => {
+			const parameterCount = computeNumOfParamsByDtypeSingleFile(
+				header({
+					"layers.0.mlp.up_proj": tensor("U8", [4, 4]),
+					"layers.0.mlp.up_proj_scale": tensor("U8", [4, 1]),
+				}),
+			);
+
+			assert.deepStrictEqual(parameterCount, { U8: 20 });
+		});
 	});
 
 	describe("MLX packed weights", () => {
@@ -918,6 +947,29 @@ describe("parseSafetensorsMetadata", () => {
 			U8: 114_661_785_600, // 57_330_892_800 packed bytes x 2, scales excluded
 		});
 		assert.strictEqual(sum(Object.values(parse.parameterCount)), 116_829_156_672);
+	});
+
+	it("counts mxfp4 weights named `up_proj` / `up_proj_scale` (Amazon-FMR/Ergo)", async () => {
+		// face value reported 598_207_921_920
+		const parse = await parseSafetensorsMetadata({
+			repo: "Amazon-FMR/Ergo",
+			revision: "5700ec7df58ec686f71aff5705e640c03aa530f9",
+			computeParametersCount: true,
+		});
+
+		assert(parse.sharded);
+		assert.strictEqual(Object.keys(parse.headers).length, 65);
+		assert.deepStrictEqual(
+			parse.headers["model-00003-of-00065.safetensors"]["layers.1.feed_forward.up_proj"].shape,
+			[256, 4096, 4096],
+		);
+		assert.deepStrictEqual(parse.parameterCount, {
+			F32: 2_283_306_752,
+			BF16: 20_935_868_416,
+			U8: 1_082_331_758_592, // 541_165_879_296 packed bytes x 2, scales excluded
+		});
+		// exactly the Amazon-FMR/Ergo-bf16 parameter count
+		assert.strictEqual(sum(Object.values(parse.parameterCount)), 1_105_550_933_760);
 	});
 
 	it("excludes bitsandbytes double-quantization state (unsloth/Meta-Llama-3.1-8B-Instruct-bnb-4bit)", async () => {
