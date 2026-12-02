@@ -136,9 +136,15 @@ export async function scanCachedRepo(repoPath: string): Promise<CachedRepoInfo> 
 	}
 
 	// Check if the refs directory exists and scan it
+	// (it is missing when only `downloadFileToCacheDir` has written to the repo)
 	const refsByHash: Map<string, string[]> = new Map();
-	const refsStat = await stat(refsPath);
-	if (refsStat.isDirectory()) {
+	const refsStat = await stat(refsPath).catch((err: unknown) => {
+		if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+			return undefined;
+		}
+		throw err;
+	});
+	if (refsStat?.isDirectory()) {
 		await scanRefsDir(refsPath, refsByHash);
 	}
 
@@ -207,16 +213,22 @@ export async function scanCachedRepo(repoPath: string): Promise<CachedRepoInfo> 
 	};
 }
 
-export async function scanRefsDir(refsPath: string, refsByHash: Map<string, string[]>): Promise<void> {
+export async function scanRefsDir(refsPath: string, refsByHash: Map<string, string[]>, refPrefix = ""): Promise<void> {
 	const refFiles = await readdir(refsPath, { withFileTypes: true });
 	for (const refFile of refFiles) {
+		if (FILES_TO_IGNORE.includes(refFile.name)) {
+			continue;
+		}
+
 		const refFilePath = join(refsPath, refFile.name);
+		const refName = refPrefix + refFile.name;
 		if (refFile.isDirectory()) {
-			continue; // Skip directories
+			// Refs such as `refs/pr/1` are stored in subfolders
+			await scanRefsDir(refFilePath, refsByHash, `${refName}/`);
+			continue;
 		}
 
 		const commitHash = await readFile(refFilePath, "utf-8");
-		const refName = refFile.name;
 		if (!refsByHash.has(commitHash)) {
 			refsByHash.set(commitHash, []);
 		}
@@ -231,11 +243,13 @@ export async function scanSnapshotDir(
 ): Promise<void> {
 	const files = await readdir(revisionPath, { withFileTypes: true });
 	for (const file of files) {
+		const filePath = join(revisionPath, file.name);
 		if (file.isDirectory()) {
-			continue; // Skip directories
+			// Files in subfolders, e.g. `1_Pooling/config.json`
+			await scanSnapshotDir(filePath, cachedFiles, blobStats);
+			continue;
 		}
 
-		const filePath = join(revisionPath, file.name);
 		const blobPath = await realpath(filePath);
 		const blobStat = await getBlobStat(blobPath, blobStats);
 
