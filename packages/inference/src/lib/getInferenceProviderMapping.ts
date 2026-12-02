@@ -190,8 +190,9 @@ export async function resolveProvider(
 		const mappings = await fetchInferenceProviderMappingForModel(modelId, undefined, options);
 		const isDirect = (mapping: InferenceProviderMappingEntry) =>
 			!!PROVIDERS[mapping.provider as InferenceProvider]?.[mapping.task as InferenceTask];
-		const mapping = mappings.find((mapping) => isDirect(mapping) || mapping.task in AUTO_ROUTER_TASKS);
-		/// The other providers are OpenRouter's: the router picks one
+		/// The providers this client doesn't call are OpenRouter's: when the model has some, the router picks one
+		const mapping =
+			mappings.find((mapping) => !isDirect(mapping) && mapping.task in AUTO_ROUTER_TASKS) ?? mappings.find(isDirect);
 		provider = mapping && !isDirect(mapping) ? "auto" : mapping?.provider;
 		logger.log("Auto selected provider:", provider);
 	}
