@@ -1,6 +1,7 @@
 import type { FeatureExtractionInput } from "@huggingface/tasks";
 import { resolveProvider } from "../../lib/getInferenceProviderMapping.js";
 import { getProviderHelper } from "../../lib/getProviderHelper.js";
+import { AutoRouterFeatureExtractionTask } from "../../providers/providerHelper.js";
 import type { BaseArgs, Options } from "../../types.js";
 import { innerRequest } from "../../utils/request.js";
 
@@ -31,5 +32,9 @@ export async function featureExtraction(
 		...options,
 		task: "feature-extraction",
 	});
-	return providerHelper.getResponse(res);
+	const output = await providerHelper.getResponse(res);
+	/// The router returns a list of embeddings, also for a single string
+	return typeof args.inputs === "string" && providerHelper instanceof AutoRouterFeatureExtractionTask
+		? (output[0] as number[])
+		: output;
 }
