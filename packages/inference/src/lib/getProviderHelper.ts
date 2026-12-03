@@ -1,7 +1,11 @@
-import * as DeepInfra from "../providers/deepinfra.js";
 import * as FalAI from "../providers/fal-ai.js";
 import * as HFInference from "../providers/hf-inference.js";
 import * as OpenAI from "../providers/openai.js";
+import {
+	AutoRouterAutomaticSpeechRecognitionTask,
+	AutoRouterFeatureExtractionTask,
+	AutoRouterTextToSpeechTask,
+} from "../providers/providerHelper.js";
 import type {
 	AudioClassificationTaskHelper,
 	AudioToAudioTaskHelper,
@@ -44,11 +48,6 @@ import type { InferenceProvider, InferenceProviderOrPolicy, InferenceTask } from
 import { InferenceClientInputError } from "../errors.js";
 
 export const PROVIDERS: Record<InferenceProvider, Partial<Record<InferenceTask, TaskProviderHelper>>> = {
-	deepinfra: {
-		"automatic-speech-recognition": new DeepInfra.DeepInfraAutomaticSpeechRecognitionTask(),
-		"feature-extraction": new DeepInfra.DeepInfraFeatureExtractionTask(),
-		"text-to-speech": new DeepInfra.DeepInfraTextToSpeechTask(),
-	},
 	"fal-ai": {
 		"audio-to-audio": new FalAI.FalAIAudioToAudioTask(),
 		"automatic-speech-recognition": new FalAI.FalAIAutomaticSpeechRecognitionTask(),
@@ -112,6 +111,15 @@ export const PROVIDERS: Record<InferenceProvider, Partial<Record<InferenceTask, 
 		"image-text-to-video": new Wavespeed.WavespeedAIImageTextToVideoTask(),
 	},
 };
+
+/**
+ * Tasks the router serves through OpenRouter, like chat, for the providers this client doesn't call directly
+ */
+export const AUTO_ROUTER_TASKS = {
+	"automatic-speech-recognition": AutoRouterAutomaticSpeechRecognitionTask,
+	"feature-extraction": AutoRouterFeatureExtractionTask,
+	"text-to-speech": AutoRouterTextToSpeechTask,
+} satisfies Partial<Record<InferenceTask, new (pinnedProvider?: string) => TaskProviderHelper>>;
 
 /**
  * Get provider helper instance by name and task
@@ -256,6 +264,9 @@ export function getProviderHelper(
 	provider: InferenceProviderOrPolicy,
 	task: InferenceTask | undefined,
 ): TaskProviderHelper {
+	if (task && task in AUTO_ROUTER_TASKS && !PROVIDERS[provider as InferenceProvider]?.[task]) {
+		return new AUTO_ROUTER_TASKS[task as keyof typeof AUTO_ROUTER_TASKS](provider === "auto" ? undefined : provider);
+	}
 	if ((provider === "hf-inference" && !task) || provider === "auto") {
 		return new HFInference.HFInferenceTask();
 	}
