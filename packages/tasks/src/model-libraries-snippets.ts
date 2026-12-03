@@ -855,6 +855,16 @@ for text in model.generate(
 `,
 ];
 
+export const easydetect = (model: ModelData): string[] => [
+	`# pip install easydetect
+from easydetect import Detector
+
+# an .onnx (or OpenVINO .xml) file of this repository: class names and threshold inside
+model = Detector("https://huggingface.co/${model.id}/resolve/main/<file>.onnx")
+result = model("photo.jpg")[0]
+print(result.summary())`,
+];
+
 export const edsnlp = (model: ModelData): string[] => {
 	const packageName = nameWithoutNamespace(model.id).replaceAll("-", "_");
 	return [

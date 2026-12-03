@@ -563,6 +563,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"realization/dcp/.metadata" OR path:"realization/diffusion_pytorch_model.safetensors.index.json"`,
 	},
+	easydetect: {
+		prettyLabel: "easydetect",
+		repoName: "easydetect",
+		repoUrl: "https://github.com/themakerrobot/easydetect",
+		snippets: snippets.easydetect,
+		filter: false,
+		countDownloads: `path_extension:"onnx" OR path_extension:"xml"`,
+	},
 	edsnlp: {
 		prettyLabel: "EDS-NLP",
 		repoName: "edsnlp",
