@@ -870,7 +870,7 @@ from easydetect import Detector
 
 # the model this repository's config.json names (or hf:${model.id}/<file>.onnx)
 model = Detector("hf:${model.id}")
-result = model("${picture}")[0]
+result = model("${escapeStringForJson(picture)}")[0]
 result.save("result.jpg")
 print(result.summary())`,
 	];
