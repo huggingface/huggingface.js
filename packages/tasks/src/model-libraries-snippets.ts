@@ -1,5 +1,9 @@
 import type { ModelData, TransformersInfo } from "./model-data.js";
-import type { WidgetExampleTextInput, WidgetExampleSentenceSimilarityInput } from "./widget-example.js";
+import type {
+	WidgetExampleAssetInput,
+	WidgetExampleTextInput,
+	WidgetExampleSentenceSimilarityInput,
+} from "./widget-example.js";
 import { LIBRARY_TASK_MAPPING, REMOVED_IN_V5_TRANSFORMERS_PIPELINES } from "./library-to-tasks.js";
 import { getModelInputSnippet } from "./snippets/inputs.js";
 import type { ChatCompletionInputMessage } from "./tasks/index.js";
@@ -855,15 +859,22 @@ for text in model.generate(
 `,
 ];
 
-export const easydetect = (model: ModelData): string[] => [
-	`# pip install easydetect
+export const easydetect = (model: ModelData): string[] => {
+	// the picture of the model card's widget, or one of the Hub's sample pictures
+	const picture =
+		(model.widgetData?.[0] as WidgetExampleAssetInput | undefined)?.src ??
+		"https://huggingface.co/datasets/mishig/sample_images/resolve/main/savanna.jpg";
+	return [
+		`# pip install -U easydetect
 from easydetect import Detector
 
-# an .onnx (or OpenVINO .xml) file of this repository: class names and threshold inside
-model = Detector("https://huggingface.co/${model.id}/resolve/main/<file>.onnx")
-result = model("photo.jpg")[0]
+# the model this repository's config.json names (or hf:${model.id}/<file>.onnx)
+model = Detector("hf:${model.id}")
+result = model("${picture}")[0]
+result.save("result.jpg")
 print(result.summary())`,
-];
+	];
+};
 
 export const edsnlp = (model: ModelData): string[] => {
 	const packageName = nameWithoutNamespace(model.id).replaceAll("-", "_");

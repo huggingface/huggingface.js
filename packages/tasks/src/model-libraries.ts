@@ -569,7 +569,6 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/themakerrobot/easydetect",
 		snippets: snippets.easydetect,
 		filter: false,
-		countDownloads: `path_extension:"onnx" OR path_extension:"xml"`,
 	},
 	edsnlp: {
 		prettyLabel: "EDS-NLP",
