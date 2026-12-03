@@ -819,6 +819,21 @@ export const LOCAL_APPS = {
 		displayOnModelPage: isToolCallingLocalAgentModel,
 		snippet: snippetOpenClaw,
 	},
+	hasso: {
+		prettyLabel: "hassō",
+		docsUrl: "https://hasso.studio/local-ai?v=hf1",
+		mainTask: "text-generation",
+		// hassō runs GGUF files with llama.cpp, so MLX-only repos are left out
+		displayOnModelPage: (model) => isLlamaCppGgufModel(model) && isToolCallingLocalAgentModel(model),
+		deeplink: (model: ModelData, filepath?: string) => {
+			const url = new URL("hasso://model");
+			url.searchParams.set("repo", model.id);
+			if (filepath) {
+				url.searchParams.set("file", filepath);
+			}
+			return url;
+		},
+	},
 } satisfies Record<string, LocalApp>;
 
 export type LocalAppKey = keyof typeof LOCAL_APPS;
