@@ -546,6 +546,27 @@ const snippetOpenClaw = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	];
 };
 
+const snippetOmlx = (model: ModelData): LocalAppSnippet[] => [
+	{
+		title: "Install oMLX",
+		setup: [
+			"# macOS app:",
+			"# Download and install: https://github.com/jundot/omlx/releases",
+			"",
+			"# Or use Homebrew:",
+			"brew tap jundot/omlx https://github.com/jundot/omlx",
+			"brew install jundot/omlx/omlx",
+		].join("\n"),
+		content: [
+			"# Download the model:",
+			`hf download ${model.id} --local-dir ~/.omlx/models/${model.id}`,
+			"",
+			"# Start oMLX:",
+			"omlx start",
+		].join("\n"),
+	},
+];
+
 const snippetDockerModelRunner = (model: ModelData, filepath?: string): string => {
 	// Only add quant tag for GGUF models, not safetensors
 	const quantTag = isLlamaCppGgufModel(model) ? getQuantTag(filepath) : "";
@@ -722,6 +743,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: isLlamaCppGgufModel,
 		deeplink: (model) => new URL(`msty://models/search/hf/${model.id}`),
+	},
+	oMLX: {
+		prettyLabel: "oMLX",
+		docsUrl: "https://omlx.ai",
+		mainTask: "text-generation",
+		displayOnModelPage: isMlxModel,
+		deeplink: (model) => new URL(`oMLX://models/search/hf/${model.id}`),
 	},
 	recursechat: {
 		prettyLabel: "RecurseChat",
