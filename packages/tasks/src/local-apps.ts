@@ -748,7 +748,9 @@ export const LOCAL_APPS = {
 		prettyLabel: "oMLX",
 		docsUrl: "https://omlx.ai",
 		mainTask: "text-generation",
+		macOSOnly: true,
 		displayOnModelPage: isMlxModel,
+		snippet: snippetOmlx,
 		deeplink: (model) => new URL(`oMLX://models/search/hf/${model.id}`),
 	},
 	recursechat: {
