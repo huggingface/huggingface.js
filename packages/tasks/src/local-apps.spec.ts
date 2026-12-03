@@ -107,7 +107,7 @@ curl -X POST "http://localhost:8000/v1/completions" \\
 	-H "Content-Type: application/json" \\
 	--data '{
 		"model": "meta-llama/Llama-3.2-3B",
-		"prompt": "Once upon a time,",
+		"prompt": "Once upon a time",
 		"max_tokens": 512,
 		"temperature": 0.5
 	}'`);
@@ -329,6 +329,48 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		};
 
 		expect(displayOnModelPage(model)).toBe(false);
+	});
+
+	it("oMLX deeplink", async () => {
+		const { displayOnModelPage, deeplink } = LOCAL_APPS.omlx;
+		const model: ModelData = {
+			id: "mlx-community/Llama-3.2-3B-Instruct-4bit",
+			tags: ["mlx", "conversational"],
+			pipeline_tag: "text-generation",
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(deeplink(model).href).toBe("omlx://models/search/hf/mlx-community/Llama-3.2-3B-Instruct-4bit");
+	});
+
+	it("oMLX not shown for unrelated model", async () => {
+		const { displayOnModelPage } = LOCAL_APPS.omlx;
+		const model: ModelData = {
+			id: "meta-llama/Llama-3.2-3B-Instruct",
+			tags: ["conversational"],
+			pipeline_tag: "text-generation",
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(false);
+	});
+
+	it("oMLX snippet", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS.omlx;
+		const model: ModelData = {
+			id: "mlx-community/Llama-3.2-3B-Instruct-4bit",
+			tags: ["mlx", "conversational"],
+			pipeline_tag: "text-generation",
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(snippet[0].title).toBe("Install oMLX");
+		expect(snippet[0].setup).toContain("brew tap jundot/omlx");
+		expect(snippet[0].setup).toContain("brew install jundot/omlx/omlx");
+		expect(snippet[0].content).toContain("hf download mlx-community/Llama-3.2-3B-Instruct-4bit");
+		expect(snippet[0].content).toContain("omlx start");
 	});
 
 	it("llama deeplink", async () => {
