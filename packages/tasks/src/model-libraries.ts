@@ -1834,6 +1834,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.sentenceTransformers,
 		filter: true,
 	},
+	"seq-drifting": {
+		prettyLabel: "Seq-Drifting",
+		repoName: "Seq-Drifting",
+		repoUrl: "https://github.com/jyliu-ai/Seq-Drifting",
+		filter: false,
+		countDownloads: `path_extension:"pt"`,
+	},
 	setfit: {
 		prettyLabel: "setfit",
 		repoName: "setfit",
