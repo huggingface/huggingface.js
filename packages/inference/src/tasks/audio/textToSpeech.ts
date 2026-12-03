@@ -3,7 +3,8 @@ import { resolveProvider } from "../../lib/getInferenceProviderMapping.js";
 import { getProviderHelper } from "../../lib/getProviderHelper.js";
 import type { BaseArgs, Options } from "../../types.js";
 import { innerRequest } from "../../utils/request.js";
-type TextToSpeechArgs = BaseArgs & TextToSpeechInput;
+/** `provider` can also be a provider the router serves through OpenRouter */
+type TextToSpeechArgs = Omit<BaseArgs, "provider"> & { provider?: string } & TextToSpeechInput;
 
 interface OutputUrlTextToSpeechGeneration {
 	output: string | string[];
