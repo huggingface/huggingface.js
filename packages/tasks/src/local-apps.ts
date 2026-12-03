@@ -744,7 +744,7 @@ export const LOCAL_APPS = {
 		displayOnModelPage: isLlamaCppGgufModel,
 		deeplink: (model) => new URL(`msty://models/search/hf/${model.id}`),
 	},
-	oMLX: {
+	omlx: {
 		prettyLabel: "oMLX",
 		docsUrl: "https://omlx.ai",
 		mainTask: "text-generation",
