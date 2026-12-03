@@ -5,7 +5,11 @@ import type { BaseArgs, Options } from "../../types.js";
 import { innerRequest } from "../../utils/request.js";
 import type { LegacyAudioInput } from "./utils.js";
 
-export type AutomaticSpeechRecognitionArgs = BaseArgs & (AutomaticSpeechRecognitionInput | LegacyAudioInput);
+/** `provider` can also be a provider the router serves through OpenRouter */
+export type AutomaticSpeechRecognitionArgs = Omit<BaseArgs, "provider"> & { provider?: string } & (
+		| AutomaticSpeechRecognitionInput
+		| LegacyAudioInput
+	);
 /**
  * This task reads some audio input and outputs the said words within the audio files.
  * Recommended model (english language): facebook/wav2vec2-large-960h-lv60-self
