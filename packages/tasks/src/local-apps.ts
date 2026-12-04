@@ -690,6 +690,15 @@ export const LOCAL_APPS = {
 		displayOnModelPage: (model) => isLlamaCppGgufModel(model) || isMlxModel(model),
 		deeplink: (model) => new URL(`atomic-chat://models/huggingface/${model.id}`),
 	},
+	loomstar: {
+		prettyLabel: "Loomstar",
+		docsUrl: "https://loomstar.app",
+		mainTask: "text-generation",
+		macOSOnly: true,
+		displayOnModelPage: isLlamaCppGgufModel,
+		deeplink: (model, filepath?: string) =>
+			new URL(`loomstar://open_from_hf?model=${model.id}${filepath ? `&file=${filepath}` : ""}`),
+	},
 	backyard: {
 		prettyLabel: "Backyard AI",
 		docsUrl: "https://backyard.ai",
