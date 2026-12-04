@@ -1856,6 +1856,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"shdw"`,
 	},
+	simons: {
+		prettyLabel: "Simons",
+		repoName: "Simons",
+		repoUrl: "https://github.com/Abel-ai-lab/Simons",
+		docsUrl: "https://github.com/Abel-ai-lab/Simons/blob/main/docs/GETTING_STARTED.md",
+		snippets: snippets.simons,
+		filter: false,
+	},
 	sklearn: {
 		prettyLabel: "Scikit-learn",
 		repoName: "Scikit-learn",
