@@ -2399,6 +2399,17 @@ model = load(hf_hub_download("${model.id}", "${escapeStringForJson(modelFile)}")
 	];
 };
 
+export const simons = (model: ModelData): string[] => [
+	`pip install simons-forecasting`,
+	`from simons import Simons
+
+model = Simons.from_pretrained("${model.id}")  # device="cuda" to run on a GPU`,
+	`import torch
+
+history = torch.randn(8, 2000).cumsum(-1)  # [batch, time]; NaN marks missing values
+quantiles = model.forecast(history, horizon=96)  # [batch, 96, 9]: quantiles 0.1 to 0.9`,
+];
+
 export const sklearn = (model: ModelData): string[] => {
 	const declaredFile = model.config?.sklearn?.model?.file;
 	if (model.tags.includes("skops")) {
