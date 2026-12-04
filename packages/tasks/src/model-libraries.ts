@@ -607,6 +607,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `(path_filename:"ensomi-package" AND path_extension:"json") OR path:"checkpoint.pt"`,
 	},
+	epicl: {
+		prettyLabel: "EpICL",
+		repoName: "EpICL",
+		repoUrl: "https://github.com/ElSacho/EpICL",
+		filter: false,
+		countDownloads: `path_filename:"config" AND path_extension:"json"`,
+	},
 	espnet: {
 		prettyLabel: "ESPnet",
 		repoName: "ESPnet",
