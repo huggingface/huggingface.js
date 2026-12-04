@@ -71,14 +71,14 @@ text2text_generator("translate from English to French: I'm very happy")
 [{'generated_text': 'Je suis très heureux'}]
 ```
 
-You can use [huggingface.js](https://github.com/huggingface/huggingface.js) to infer text-to-text generation models on Hugging Face Hub.
+You can use [huggingface.js](https://github.com/huggingface/huggingface.js) to infer text generation models on Hugging Face Hub.
 
 ```javascript
 import { InferenceClient } from "@huggingface/inference";
 
 const inference = new InferenceClient(HF_TOKEN);
 await inference.textGeneration({
-	model: "google/flan-t5-base",
+	model: "HuggingFaceH4/zephyr-7b-beta",
 	inputs: "translate from English to French: I'm very happy",
 });
 ```
