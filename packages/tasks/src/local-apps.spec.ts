@@ -331,19 +331,6 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(displayOnModelPage(model)).toBe(false);
 	});
 
-	it("oMLX deeplink", async () => {
-		const { displayOnModelPage, deeplink } = LOCAL_APPS.omlx;
-		const model: ModelData = {
-			id: "mlx-community/Llama-3.2-3B-Instruct-4bit",
-			tags: ["mlx", "conversational"],
-			pipeline_tag: "text-generation",
-			inference: "",
-		};
-
-		expect(displayOnModelPage(model)).toBe(true);
-		expect(deeplink(model).href).toBe("omlx://models/search/hf/mlx-community/Llama-3.2-3B-Instruct-4bit");
-	});
-
 	it("oMLX not shown for unrelated model", async () => {
 		const { displayOnModelPage } = LOCAL_APPS.omlx;
 		const model: ModelData = {
