@@ -14,6 +14,7 @@ import type { InferenceProviderMappingEntry, InferenceProviderOrPolicy, Inferenc
 import { templates } from "./templates.exported.js";
 import { getLogger } from "../lib/logger.js";
 import { HF_ROUTER_AUTO_ENDPOINT } from "../config.js";
+import { AutoRouterConversationalTask } from "../providers/providerHelper.js";
 
 export type InferenceSnippetOptions = {
 	streaming?: boolean;
@@ -53,7 +54,7 @@ interface TemplateParams {
 	providerInputs?: object;
 	autoInputs?: object;
 	model?: ModelDataMinimal;
-	provider?: InferenceProviderOrPolicy;
+	provider?: InferenceProviderOrPolicy | (string & Record<never, never>);
 	providerModelId?: string;
 	billTo?: string;
 	methodName?: string; // specific to snippetBasic
@@ -128,6 +129,7 @@ const HF_JS_METHODS: Partial<Record<WidgetType, string>> = {
 	"image-classification": "imageClassification",
 	"question-answering": "questionAnswering",
 	"sentence-similarity": "sentenceSimilarity",
+	"text-ranking": "textRanking",
 	summarization: "summarization",
 	"table-question-answering": "tableQuestionAnswering",
 	"text-classification": "textClassification",
@@ -146,7 +148,7 @@ const ACCESS_TOKEN_DIRECT_REQUEST_PLACEHOLDER = "not_hf_token_placeholder";
 const snippetGenerator = (templateName: string, inputPreparationFn?: InputPreparationFn) => {
 	return (
 		model: ModelDataMinimal,
-		provider: InferenceProviderOrPolicy,
+		provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 		inferenceProviderMapping?: InferenceProviderMappingEntry,
 		opts?: InferenceSnippetOptions,
 	): InferenceSnippet[] => {
@@ -161,7 +163,16 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 		}
 		let providerHelper: ReturnType<typeof getProviderHelper>;
 		try {
-			providerHelper = getProviderHelper(provider, task);
+			/// Same routing as chatCompletion: the router resolves `model:provider` for providers without a client helper
+			providerHelper =
+				task === "conversational" &&
+				!opts?.endpointUrl &&
+				!opts?.directRequest &&
+				provider !== "auto" &&
+				provider !== "hf-inference" &&
+				provider !== "openai"
+					? new AutoRouterConversationalTask()
+					: getProviderHelper(provider, task);
 		} catch (e) {
 			logger.error(`Failed to get provider helper for ${provider} (${task})`, e);
 			return [];
@@ -375,7 +386,7 @@ const snippets: Partial<
 		PipelineType,
 		(
 			model: ModelDataMinimal,
-			provider: InferenceProviderOrPolicy,
+			provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 			inferenceProviderMapping?: InferenceProviderMappingEntry,
 			opts?: InferenceSnippetOptions,
 		) => InferenceSnippet[]
@@ -398,6 +409,7 @@ const snippets: Partial<
 	"object-detection": snippetGenerator("basicImage"),
 	"question-answering": snippetGenerator("questionAnswering", prepareQuestionAnsweringInput),
 	"sentence-similarity": snippetGenerator("basic"),
+	"text-ranking": snippetGenerator("basic"),
 	summarization: snippetGenerator("basic"),
 	"tabular-classification": snippetGenerator("tabular"),
 	"tabular-regression": snippetGenerator("tabular"),
@@ -416,7 +428,7 @@ const snippets: Partial<
 
 export function getInferenceSnippets(
 	model: ModelDataMinimal,
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	inferenceProviderMapping?: InferenceProviderMappingEntry,
 	opts?: Record<string, unknown>,
 ): InferenceSnippet[] {
@@ -502,7 +514,7 @@ function replaceAccessTokenPlaceholder(
 	placeholder: string,
 	snippet: string,
 	language: InferenceSnippetLanguage,
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	endpointUrl?: string,
 ): string {
 	// If "opts.accessToken" is not set, the snippets are generated with a placeholder.
