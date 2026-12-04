@@ -697,7 +697,7 @@ export const LOCAL_APPS = {
 			model.library_name === "mflux" ||
 			// Music studio: audio.cpp packages of the families it runs.
 			(model.tags.includes("audio.cpp") &&
-				/yue[-_.]?2|ace[-_.]?step|heartmula|stable[-_.]?audio|minimax[-_.]?music|midashenglm[-_.]?gen/i.test(
+				/yue[-_.]?2|ace[-_.]?step|heartmula|stable[-_.]?audio|minimax[-_.]?music|midashenglm[-_.]?gen|magenta[-_.]?(?:real[-_.]?time|rt)/i.test(
 					model.id.split("/").pop() ?? "",
 				)),
 		deeplink: (model, filepath) => {

@@ -379,6 +379,12 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 				pipeline_tag: "text-to-audio",
 				inference: "",
 			},
+			{
+				id: "audio-cpp/Magenta-RealTime-2-GGUF",
+				tags: ["audio.cpp", "gguf"],
+				pipeline_tag: "text-to-audio",
+				inference: "",
+			},
 		];
 
 		for (const model of models) {
@@ -396,14 +402,8 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 				inference: "",
 			},
 			{ id: "black-forest-labs/FLUX.2-klein-4B", tags: [], pipeline_tag: "text-to-image", inference: "" },
-			// audio.cpp also packages speech models and music families Chaty does not run.
+			// audio.cpp also packages speech models, which Chaty does not run.
 			{ id: "audio-cpp/VibeVoice-7B-GGUF", tags: ["audio.cpp", "gguf"], pipeline_tag: "text-to-speech", inference: "" },
-			{
-				id: "audio-cpp/Magenta-RealTime-2-GGUF",
-				tags: ["audio.cpp", "gguf"],
-				pipeline_tag: "text-to-audio",
-				inference: "",
-			},
 			{ id: "yue-user/Kitten-TTS-GGUF", tags: ["audio.cpp", "gguf"], pipeline_tag: "text-to-speech", inference: "" },
 		];
 
