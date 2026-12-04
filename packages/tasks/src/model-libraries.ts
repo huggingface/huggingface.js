@@ -622,6 +622,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.espnet,
 		filter: true,
 	},
+	"ethiopic-voice-studio": {
+		prettyLabel: "Ethiopic Voice Studio",
+		repoName: "EthiopicVoiceStudio",
+		repoUrl: "https://github.com/ethiopicai/EthiopicVoiceStudio",
+		docsUrl: "https://github.com/ethiopicai/EthiopicVoiceStudio/blob/main/docs/MODEL_INTEGRATION.md",
+		filter: false,
+		countDownloads:
+			'path:amharic-asr-*-model-*.tar.gz OR path_extension:"onnx" OR path_extension:"safetensors" OR path_extension:"pt" OR path_extension:"bin"',
+	},
 	eupe: {
 		prettyLabel: "EUPE",
 		repoName: "EUPE",
