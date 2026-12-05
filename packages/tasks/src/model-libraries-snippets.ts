@@ -1022,6 +1022,24 @@ print(f'Accuracy {accuracy_score(y_test, predictions):.2%}')
 	return [installSnippet, classificationSnippet, regressionsSnippet, matchingSnippet];
 };
 
+export const flide = (model: ModelData): string[] => [
+	`# Install Flide and serve the model on localhost:8000
+pip install flide torchvision
+flide serve --model ${model.id}`,
+	`# Ask a yes/no question and a choice question about one support ticket
+curl http://localhost:8000/v1/systemone \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "state": {"ticket": "I was charged twice for order 4471 and the refund page shows an error."},
+    "questions": {
+      "refund": {"type": "noul", "instructions": "The customer wants money back"},
+      "team": {"type": "choice", "instructions": "Which team should handle this ticket?",
+               "criteria": {"billing": "billing", "tech": "technical support", "shipping": "shipping"}}
+    }
+  }'
+# answers.refund.noul is the probability of yes, answers.team.probabilities has one per option`,
+];
+
 export const fse = (model: ModelData): string[] => {
 	if (model.config?.model_type === "fse") {
 		return [
