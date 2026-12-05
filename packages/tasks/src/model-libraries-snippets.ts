@@ -1023,9 +1023,8 @@ print(f'Accuracy {accuracy_score(y_test, predictions):.2%}')
 };
 
 export const flide = (model: ModelData): string[] => [
-	`# Install Flide in a new virtual environment and serve the model on localhost:8000
-uv venv && source .venv/bin/activate
-uv pip install flide torchvision
+	`# Install Flide and serve the model on localhost:8000
+pip install flide torchvision
 flide serve --model ${model.id}`,
 	`# Ask a yes/no question and a choice question about one support ticket
 curl http://localhost:8000/v1/systemone \\
