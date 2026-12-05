@@ -2365,6 +2365,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"tar"`,
 	},
+	"zitra-forecast": {
+		prettyLabel: "Zitra",
+		repoName: "zitra-forecast",
+		repoUrl: "https://github.com/tomascupr/zitra-forecast",
+		snippets: snippets.zitra_forecast,
+		filter: false,
+		countDownloads: `path:"config.json" OR path:"model.safetensors"`,
+	},
 	zonos: {
 		prettyLabel: "Zonos",
 		repoName: "Zonos",
