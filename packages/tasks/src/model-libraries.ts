@@ -697,6 +697,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		countDownloads: `path_extension:"pt"`,
 		snippets: snippets.flextab,
 	},
+	flide: {
+		prettyLabel: "Flide",
+		repoName: "Flide",
+		repoUrl: "https://github.com/OmniJev/Flide",
+		docsUrl: "https://docs.flide.org",
+		snippets: snippets.flide,
+		filter: false,
+	},
 	fme: {
 		prettyLabel: "Full Model Emulation",
 		repoName: "Full Model Emulation",
