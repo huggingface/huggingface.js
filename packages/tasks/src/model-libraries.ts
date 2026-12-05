@@ -1082,7 +1082,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		prettyLabel: "LiteRT",
 		repoName: "LiteRT",
 		repoUrl: "https://github.com/google-ai-edge/LiteRT",
-		filter: false,
+		filter: true,
 		countDownloads: `path_extension:"tflite"`,
 	},
 	"litert-lm": {
@@ -1090,7 +1090,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "LiteRT-LM",
 		repoUrl: "https://github.com/google-ai-edge/LiteRT-LM",
 		snippets: snippets.litert_lm,
-		filter: false,
+		filter: true,
 		countDownloads: `path_extension:"litertlm" OR path_extension:"task"`,
 	},
 	lerobot: {
