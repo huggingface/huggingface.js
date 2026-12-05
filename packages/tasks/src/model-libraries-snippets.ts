@@ -1022,6 +1022,29 @@ print(f'Accuracy {accuracy_score(y_test, predictions):.2%}')
 	return [installSnippet, classificationSnippet, regressionsSnippet, matchingSnippet];
 };
 
+export const flide = (model: ModelData): string[] => [
+	`# pip install flide
+# then start a server: flide serve --model ${model.id}
+import requests
+
+r = requests.post(
+    "http://localhost:8000/v1/systemone",
+    json={
+        "state": {"ticket": "I was charged twice for order 4471 and the refund page shows an error."},
+        "questions": {
+            "refund": {"type": "noul", "instructions": "The customer wants money back"},
+            "team": {
+                "type": "choice",
+                "instructions": "Which team should handle this ticket?",
+                "criteria": {"billing": "billing", "tech": "technical support", "shipping": "shipping"},
+            },
+        },
+    },
+)
+answers = r.json()["answers"]
+print(answers["refund"]["noul"], answers["team"]["probabilities"])`,
+];
+
 export const fse = (model: ModelData): string[] => {
 	if (model.config?.model_type === "fse") {
 		return [
