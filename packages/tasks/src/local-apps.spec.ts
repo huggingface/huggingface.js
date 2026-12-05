@@ -280,6 +280,64 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(snippet[2].content).toContain('openclaw agent --local --agent main --message "Hello from Hugging Face"');
 	});
 
+	it("songe", async () => {
+		const { snippet: snippetFunc, displayOnModelPage } = LOCAL_APPS.songe;
+		const model: ModelData = {
+			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
+			tags: ["conversational"],
+			gguf: { total: 1, context_length: 4096, chat_template: "{% if tools %}" },
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippet[0].content).toContain(`llama serve -hf bartowski/Llama-3.2-3B-Instruct-GGUF:{{QUANT_TAG}}`);
+		expect(snippet[1].setup).toContain("uv tool install songe");
+		expect(snippet[1].content).toContain(
+			"songe init --upstream llamacpp --upstream-url http://127.0.0.1:9931/v1 --yes",
+		);
+		expect(snippet[2].content).toContain("http://127.0.0.1:7613/v1");
+		expect(snippet[2].content).toContain("model songe/Llama-3.2-3B-Instruct-GGUF-{{QUANT_TAG}}");
+		expect(snippet[2].content).toContain("songe status");
+
+		const withFile = snippetFunc(model, "Llama-3.2-3B-Instruct-Q4_K_M.gguf");
+		expect(withFile[0].content).toContain("llama serve -hf bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M");
+		expect(withFile[2].content).toContain("model songe/Llama-3.2-3B-Instruct-GGUF-Q4_K_M");
+	});
+
+	it("songe - mlx", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS.songe;
+		const model: ModelData = {
+			id: "mlx-community/Llama-3.2-3B-Instruct-mlx",
+			tags: ["mlx", "conversational"],
+			pipeline_tag: "text-generation",
+			config: {
+				tokenizer_config: {
+					chat_template: "{% if tools %}...{% endif %}",
+				},
+			},
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(snippet[0].content).toContain('mlx_lm.server --model "mlx-community/Llama-3.2-3B-Instruct-mlx"');
+		expect(snippet[1].content).toContain("songe init --upstream mlx --upstream-url http://127.0.0.1:8080/v1 --yes");
+		expect(snippet[2].content).toContain("http://127.0.0.1:7613/v1");
+		expect(snippet[2].content).toContain("model songe/Llama-3.2-3B-Instruct-mlx");
+	});
+
+	it("songe not shown without tool calling", async () => {
+		const { displayOnModelPage } = LOCAL_APPS.songe;
+		const model: ModelData = {
+			id: "mlabonne/gemma-2b-GGUF",
+			tags: ["conversational"],
+			gguf: { total: 1, context_length: 4096, chat_template: "{{ messages }}" },
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(false);
+	});
+
 	it("docker model runner", async () => {
 		const { snippet: snippetFunc } = LOCAL_APPS["docker-model-runner"];
 		const model: ModelData = {
