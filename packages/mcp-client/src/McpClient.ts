@@ -190,7 +190,15 @@ export class McpClient {
 			content: message.content,
 		};
 
-		const finalToolCallValues = Object.values(finalToolCalls);
+		const finalToolCallValues = Object.values(finalToolCalls).map((toolCall) => {
+			// The id comes from the first streamed piece of the call, and the tool result needs it.
+			if (!toolCall.id) {
+				throw new Error(
+					`The streamed tool call at index ${toolCall.index} has no id, so its result can't be sent back to the model.`,
+				);
+			}
+			return { ...toolCall, id: toolCall.id };
+		});
 
 		if (finalToolCallValues.length > 0) {
 			assistantMessage.tool_calls = finalToolCallValues.map((toolCall) => ({
