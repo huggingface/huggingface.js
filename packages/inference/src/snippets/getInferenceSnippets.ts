@@ -54,7 +54,7 @@ interface TemplateParams {
 	providerInputs?: object;
 	autoInputs?: object;
 	model?: ModelDataMinimal;
-	provider?: InferenceProviderOrPolicy;
+	provider?: InferenceProviderOrPolicy | (string & Record<never, never>);
 	providerModelId?: string;
 	billTo?: string;
 	methodName?: string; // specific to snippetBasic
@@ -148,7 +148,7 @@ const ACCESS_TOKEN_DIRECT_REQUEST_PLACEHOLDER = "not_hf_token_placeholder";
 const snippetGenerator = (templateName: string, inputPreparationFn?: InputPreparationFn) => {
 	return (
 		model: ModelDataMinimal,
-		provider: InferenceProviderOrPolicy,
+		provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 		inferenceProviderMapping?: InferenceProviderMappingEntry,
 		opts?: InferenceSnippetOptions,
 	): InferenceSnippet[] => {
@@ -386,7 +386,7 @@ const snippets: Partial<
 		PipelineType,
 		(
 			model: ModelDataMinimal,
-			provider: InferenceProviderOrPolicy,
+			provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 			inferenceProviderMapping?: InferenceProviderMappingEntry,
 			opts?: InferenceSnippetOptions,
 		) => InferenceSnippet[]
@@ -428,7 +428,7 @@ const snippets: Partial<
 
 export function getInferenceSnippets(
 	model: ModelDataMinimal,
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	inferenceProviderMapping?: InferenceProviderMappingEntry,
 	opts?: Record<string, unknown>,
 ): InferenceSnippet[] {
@@ -514,7 +514,7 @@ function replaceAccessTokenPlaceholder(
 	placeholder: string,
 	snippet: string,
 	language: InferenceSnippetLanguage,
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	endpointUrl?: string,
 ): string {
 	// If "opts.accessToken" is not set, the snippets are generated with a placeholder.
