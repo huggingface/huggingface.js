@@ -61,11 +61,14 @@ export class LeRobotDataset {
 		return resolveUrl(this.endpoint, this.repoId, this.revision, path);
 	}
 
-	/** Parsed `meta/info.json`. Memoized for the lifetime of this instance. */
+	/** Parsed `meta/info.json`. Successful reads are memoized for the lifetime of this instance. */
 	info(): Promise<LeRobotInfo> {
-		this.infoPromise ??= fetchTextPrefix(this.fileUrl("meta/info.json"), MAX_INFO_BYTES, this.fetchOptions).then(
-			({ text }) => parseInfo(text),
-		);
+		this.infoPromise ??= fetchTextPrefix(this.fileUrl("meta/info.json"), MAX_INFO_BYTES, this.fetchOptions)
+			.then(({ text }) => parseInfo(text))
+			.catch((error: unknown) => {
+				this.infoPromise = undefined;
+				throw error;
+			});
 		return this.infoPromise;
 	}
 
