@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { scanCacheDir } from "./cache-management";
 
 const MAIN_HASH = "1111111111111111111111111111111111111111";
 const PR_HASH = "2222222222222222222222222222222222222222";
+const BLOB_HASH = "3333333333333333333333333333333333333333";
 
 let cacheDir: string;
 let repoPath: string;
@@ -13,6 +15,25 @@ let repoPath: string;
 async function writeCacheFile(path: string, content: string): Promise<void> {
 	await mkdir(dirname(join(repoPath, path)), { recursive: true });
 	await writeFile(join(repoPath, path), content);
+}
+
+async function linkCacheFile(path: string, target: string): Promise<void> {
+	await mkdir(dirname(join(repoPath, path)), { recursive: true });
+	await symlink(target, join(repoPath, path));
+}
+
+// Creating symlinks needs extra rights on Windows
+function canSymlink(): boolean {
+	const dir = mkdtempSync(join(tmpdir(), "hf-cache-symlink-"));
+	try {
+		writeFileSync(join(dir, "target"), "");
+		symlinkSync("target", join(dir, "link"));
+		return true;
+	} catch {
+		return false;
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
 }
 
 beforeEach(async () => {
@@ -73,5 +94,26 @@ describe("scanCacheDir on disk", () => {
 			[MAIN_HASH]: ["main"],
 			[PR_HASH]: ["refs/pr/1"],
 		});
+	});
+
+	test.skipIf(!canSymlink())("should count a blob once when several snapshot files link to it", async () => {
+		// Layout written by the cache downloader: snapshot files are symlinks to blobs
+		await writeCacheFile(`refs/main`, MAIN_HASH);
+		await writeCacheFile(`blobs/${BLOB_HASH}`, "0123456789");
+		await linkCacheFile(`snapshots/${MAIN_HASH}/config.json`, `../../blobs/${BLOB_HASH}`);
+		await linkCacheFile(`snapshots/${MAIN_HASH}/1_Pooling/config.json`, `../../../blobs/${BLOB_HASH}`);
+
+		const result = await scanCacheDir(cacheDir);
+
+		expect(result.warnings).toEqual([]);
+		const [repo] = result.repos;
+		expect(repo.filesCount).toBe(1);
+		expect(repo.size).toBe(10);
+		const [revision] = repo.revisions;
+		expect(revision.files.map((file) => file.path).sort()).toEqual([
+			join(revision.path, "1_Pooling", "config.json"),
+			join(revision.path, "config.json"),
+		]);
+		expect(revision.size).toBe(10);
 	});
 });

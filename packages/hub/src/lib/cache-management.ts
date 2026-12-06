@@ -176,7 +176,11 @@ export async function scanCachedRepo(repoPath: string): Promise<CachedRepoInfo> 
 			commitOid: dir,
 			files: cachedFiles,
 			refs: refsByHash.get(dir) || [],
-			size: [...cachedFiles].reduce((sum, file) => sum + file.blob.size, 0),
+			// Two files of a revision can link to the same blob: count it once
+			size: [...new Map(cachedFiles.map((file) => [file.blob.path, file.blob.size])).values()].reduce(
+				(sum, size) => sum + size,
+				0,
+			),
 			path: revisionPath,
 			lastModifiedAt: new Date(revisionLastModified),
 		});
