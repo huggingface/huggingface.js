@@ -607,6 +607,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `(path_filename:"ensomi-package" AND path_extension:"json") OR path:"checkpoint.pt"`,
 	},
+	epicl: {
+		prettyLabel: "EpICL",
+		repoName: "EpICL",
+		repoUrl: "https://github.com/ElSacho/EpICL",
+		filter: false,
+		countDownloads: `path_filename:"config" AND path_extension:"json"`,
+	},
 	espnet: {
 		prettyLabel: "ESPnet",
 		repoName: "ESPnet",
@@ -689,6 +696,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/SAP-samples/flextab",
 		countDownloads: `path_extension:"pt"`,
 		snippets: snippets.flextab,
+	},
+	flide: {
+		prettyLabel: "Flide",
+		repoName: "Flide",
+		repoUrl: "https://github.com/OmniJev/Flide",
+		docsUrl: "https://docs.flide.org",
+		snippets: snippets.flide,
+		filter: false,
 	},
 	fme: {
 		prettyLabel: "Full Model Emulation",
@@ -1075,7 +1090,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		prettyLabel: "LiteRT",
 		repoName: "LiteRT",
 		repoUrl: "https://github.com/google-ai-edge/LiteRT",
-		filter: false,
+		filter: true,
 		countDownloads: `path_extension:"tflite"`,
 	},
 	"litert-lm": {
@@ -1083,7 +1098,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "LiteRT-LM",
 		repoUrl: "https://github.com/google-ai-edge/LiteRT-LM",
 		snippets: snippets.litert_lm,
-		filter: false,
+		filter: true,
 		countDownloads: `path_extension:"litertlm" OR path_extension:"task"`,
 	},
 	lerobot: {
@@ -1834,6 +1849,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.sentenceTransformers,
 		filter: true,
 	},
+	"seq-drifting": {
+		prettyLabel: "Seq-Drifting",
+		repoName: "Seq-Drifting",
+		repoUrl: "https://github.com/jyliu-ai/Seq-Drifting",
+		filter: false,
+		countDownloads: `path_extension:"pt"`,
+	},
 	setfit: {
 		prettyLabel: "setfit",
 		repoName: "setfit",
@@ -1848,6 +1870,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/QLNI/SHADOW-250M-Instruct",
 		filter: false,
 		countDownloads: `path_extension:"shdw"`,
+	},
+	simons: {
+		prettyLabel: "Simons",
+		repoName: "Simons",
+		repoUrl: "https://github.com/Abel-ai-lab/Simons",
+		docsUrl: "https://github.com/Abel-ai-lab/Simons/blob/main/docs/GETTING_STARTED.md",
+		snippets: snippets.simons,
+		filter: false,
 	},
 	sklearn: {
 		prettyLabel: "Scikit-learn",
