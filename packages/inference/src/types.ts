@@ -107,8 +107,9 @@ export interface BaseArgs {
 	 * Set an Inference provider to run this model on.
 	 *
 	 * Defaults to "auto" i.e. the first of the providers available for the model, sorted by the user's order in https://hf.co/settings/inference-providers.
+	 * Other providers go through the router for chat, speech and embeddings, e.g. "together".
 	 */
-	provider?: InferenceProviderOrPolicy;
+	provider?: InferenceProviderOrPolicy | (string & Record<never, never>);
 }
 
 export type RequestArgs = Omit<BaseArgs, "provider"> & { provider?: string } & (
