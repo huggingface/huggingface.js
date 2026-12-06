@@ -1196,6 +1196,12 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/magenta/magenta-realtime",
 		countDownloads: `path:"models/mrt2_base/mrt2_base.mlxfn" OR path:"models/mrt2_small/mrt2_small.mlxfn" OR path:"checkpoints/mrt2_base.safetensors" OR path:"checkpoints/mrt2_small.safetensors"`,
 	},
+	"magenta-realtime-3": {
+		prettyLabel: "Magenta RT 3",
+		repoName: "Magenta RT 3",
+		repoUrl: "https://github.com/magenta/magenta-realtime",
+		countDownloads: `path:"models/mrt3_base/mrt3_base.mlxfn" OR path:"models/mrt3_small/mrt3_small.mlxfn" OR path:"checkpoints/mrt3_base.safetensors" OR path:"checkpoints/mrt3_small.safetensors"`,
+	},
 	"mamba-ssm": {
 		prettyLabel: "MambaSSM",
 		repoName: "MambaSSM",
