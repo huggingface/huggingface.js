@@ -125,143 +125,143 @@ export const AUTO_ROUTER_TASKS = {
  * Get provider helper instance by name and task
  */
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-to-image",
 ): TextToImageTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "conversational",
 ): ConversationalTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-generation",
 ): TextGenerationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-to-speech",
 ): TextToSpeechTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-to-audio",
 ): TextToAudioTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "automatic-speech-recognition",
 ): AutomaticSpeechRecognitionTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-to-video",
 ): TextToVideoTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-classification",
 ): TextClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "question-answering",
 ): QuestionAnsweringTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "audio-classification",
 ): AudioClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "audio-to-audio",
 ): AudioToAudioTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "fill-mask",
 ): FillMaskTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "feature-extraction",
 ): FeatureExtractionTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-classification",
 ): ImageClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-segmentation",
 ): ImageSegmentationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "document-question-answering",
 ): DocumentQuestionAnsweringTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-to-text",
 ): ImageToTextTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "object-detection",
 ): ObjectDetectionTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "zero-shot-image-classification",
 ): ZeroShotImageClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "zero-shot-classification",
 ): ZeroShotClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-to-image",
 ): ImageToImageTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-to-video",
 ): ImageToVideoTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-text-to-image",
 ): ImageTextToImageTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "image-text-to-video",
 ): ImageTextToVideoTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "text-ranking",
 ): TextRankingTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "sentence-similarity",
 ): SentenceSimilarityTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "table-question-answering",
 ): TableQuestionAnsweringTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "tabular-classification",
 ): TabularClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "tabular-regression",
 ): TabularRegressionTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "token-classification",
 ): TokenClassificationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "translation",
 ): TranslationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "summarization",
 ): SummarizationTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: "visual-question-answering",
 ): VisualQuestionAnsweringTaskHelper & TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: InferenceTask | undefined,
 ): TaskProviderHelper;
 export function getProviderHelper(
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	task: InferenceTask | undefined,
 ): TaskProviderHelper {
 	if (task && task in AUTO_ROUTER_TASKS && !PROVIDERS[provider as InferenceProvider]?.[task]) {
@@ -280,7 +280,7 @@ export function getProviderHelper(
 			`Provider '${provider}' not supported. Available providers: ${Object.keys(PROVIDERS)}`,
 		);
 	}
-	const providerTasks = PROVIDERS[provider];
+	const providerTasks = PROVIDERS[provider as InferenceProvider];
 	if (!providerTasks || !(task in providerTasks)) {
 		throw new InferenceClientInputError(
 			`Task '${task}' not supported for provider '${provider}'. Available tasks: ${Object.keys(providerTasks ?? {})}`,
