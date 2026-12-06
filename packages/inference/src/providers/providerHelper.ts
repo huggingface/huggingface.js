@@ -647,6 +647,8 @@ export class BaseFeatureExtractionTask extends TaskProviderHelper implements Fea
 	preparePayload(params: BodyParams): Record<string, unknown> {
 		// `model` is applied last so caller parameters cannot override the mapped provider model.
 		return {
+			// Required by some providers (e.g. Perplexity), ignored by the others
+			input_type: "query",
 			...omit(params.args, ["inputs", "parameters"]),
 			...(params.args.parameters as Record<string, unknown> | undefined),
 			input: params.args.inputs,
