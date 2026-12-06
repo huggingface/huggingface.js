@@ -654,6 +654,18 @@ export const LOCAL_APPS = {
 		displayOnModelPage: (model) => model.pipeline_tag === "text-generation" && isMlxModel(model),
 		snippet: snippetMlxLm,
 	},
+	mtplx: {
+		prettyLabel: "MTPLX",
+		docsUrl: "https://github.com/youssofal/MTPLX",
+		mainTask: "text-generation",
+		macOSOnly: true,
+		displayOnModelPage: (model) => model.library_name === "mtplx" || model.tags.includes("mtplx"),
+		snippet: (model) => ({
+			title: "Serve this model locally with MTPLX",
+			setup: "Install MTPLX: https://github.com/youssofal/MTPLX#get-it",
+			content: `mtplx serve --model "${model.id}"`,
+		}),
+	},
 	tgi: {
 		prettyLabel: "TGI",
 		docsUrl: "https://huggingface.co/docs/text-generation-inference/",
