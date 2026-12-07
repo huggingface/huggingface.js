@@ -3180,8 +3180,19 @@ IWorker engine = WorkerFactory.CreateWorker(BackendType.GPUCompute, model);
 `,
 ];
 
-export const sana = (model: ModelData): string[] => [
-	`
+export const sana = (model: ModelData): string[] => {
+	if (model.id.includes("SANA-Video_2.5")) {
+		return [
+			`# git clone https://github.com/NVlabs/Sana && cd Sana && ./environment_setup.sh sana
+# Text to 768p video with synchronized stereo audio, 8-step few-step model
+python inference_video_scripts/inference_sana_video25.py \\
+    --config configs/sana_video25/SanaVideo25_768p.yaml \\
+    --prompt "A chef tastes a sauce in a busy kitchen and says it needs a pinch more salt." \\
+    --fewstep`,
+		];
+	}
+	return [
+		`
 # Load the model and infer image from text
 import torch
 from app.sana_pipeline import SanaPipeline
@@ -3198,7 +3209,8 @@ image = sana(
     pag_guidance_scale=2.0,
     num_inference_steps=18,
 ) `,
-];
+	];
+};
 
 export const vibevoice = (model: ModelData): string[] => [
 	`import torch, soundfile as sf, librosa, numpy as np
