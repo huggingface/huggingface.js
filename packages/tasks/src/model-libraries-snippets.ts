@@ -3408,6 +3408,14 @@ processor.cutout(image, alpha).save("output.png")`;
 	return [installSnippet, predictSnippet, manualSnippet];
 };
 
+export const subcut = (model: ModelData): string[] => [
+	`# pip install git+https://github.com/deepak-raven/SubCut.git
+from subcut import SubCutPipeline
+
+pipe = SubCutPipeline.from_pretrained("${model.id}")
+alpha = pipe("wallpaper.jpg")`,
+];
+
 export const supertonic = (): string[] => [
 	`from supertonic import TTS
 
