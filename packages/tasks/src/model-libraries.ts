@@ -901,6 +901,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"safetensors"`,
 	},
+	imrnns: {
+		prettyLabel: "IMRNNs",
+		repoName: "IMRNNs",
+		repoUrl: "https://github.com/YashSaxena21/IMRNNs",
+		snippets: snippets.imrnns,
+		filter: false,
+	},
 	imstoucan: {
 		prettyLabel: "IMS Toucan",
 		repoName: "IMS-Toucan",
