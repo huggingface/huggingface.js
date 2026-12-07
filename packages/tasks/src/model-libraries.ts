@@ -2004,6 +2004,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"strands_decider_config.json" OR path:"hobson_config.json" OR path:"decision_config.json"`,
 	},
+	subcut: {
+		prettyLabel: "SubCut",
+		repoName: "SubCut",
+		repoUrl: "https://github.com/deepak-raven/SubCut",
+		snippets: snippets.subcut,
+		filter: false,
+		countDownloads: `path_extension:"onnx" OR path_extension:"pt"`,
+	},
 	supertonic: {
 		prettyLabel: "Supertonic",
 		repoName: "Supertonic",
