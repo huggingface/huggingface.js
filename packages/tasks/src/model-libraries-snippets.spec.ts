@@ -8,6 +8,7 @@ import {
 	diffusers,
 	diffusionkit,
 	gliner2,
+	imrnns,
 	indextts,
 	keras_hub,
 	kernels,
@@ -35,6 +36,22 @@ import {
 } from "./model-libraries-snippets.js";
 
 describe("model-libraries-snippets", () => {
+	describe("imrnns", () => {
+		it("loads the canonical SciFact checkpoint on CPU", () => {
+			const snippets = imrnns({ id: "yashsaxena21/IMRNNs", tags: [], inference: "" });
+
+			expect(snippets).toHaveLength(1);
+			expect(snippets[0]).toContain('repo_id="yashsaxena21/IMRNNs"');
+			expect(snippets[0]).toContain('encoder="minilm"');
+			expect(snippets[0]).toContain('dataset="scifact"');
+			expect(snippets[0]).toContain('device="cpu"');
+		});
+
+		it("does not assume the SciFact layout for community checkpoints", () => {
+			expect(imrnns({ id: "community/adapter", tags: [], inference: "" })).toEqual([]);
+		});
+	});
+
 	it("llama_cpp_python conversational", async () => {
 		const model: ModelData = {
 			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
