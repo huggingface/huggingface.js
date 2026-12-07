@@ -1,5 +1,6 @@
 import type { MetadataValue, Version, GGUFMetadata, GGUFTypedMetadata, GGUFTensorInfo, GGUFParseOutput } from "./types";
 import { GGUFValueType } from "./types";
+import { GGML_QUANT_TYPE_SIZES } from "./quant-descriptions";
 import { isBackend } from "./utils/isBackend";
 import { promisesQueue } from "./utils/promisesQueue";
 
@@ -59,6 +60,70 @@ const MAX_ARRAY_RECURSION_DEPTH = 4; // nested ARRAY-of-ARRAY depth limit (CWE-6
 const MAX_CHUNK_FETCHES_PER_VALUE = 30; // prevent infinite fetch loop (CWE-835)
 const GGML_PAD = (x: number, n: number) => (x + n - 1) & ~(n - 1); // defined in ggml.h
 const PARALLEL_DOWNLOADS = 20;
+
+function padToAlignment(value: bigint, alignment: bigint): bigint {
+	const zero = BigInt(0);
+	const remainder = value % alignment;
+	return remainder === zero ? value : value + (alignment - remainder);
+}
+
+/**
+ * Validates tensor metadata against GGUF / ggml structural invariants when `validate` is enabled:
+ * known GGML types, row-length divisibility by block size, sequential aligned data offsets, and file bounds.
+ */
+function validateTensorStructure(
+	tensorInfos: GGUFTensorInfo[],
+	alignment: bigint,
+	tensorInfoEndBeforePadOffset: bigint,
+	tensorDataOffset: bigint,
+	fileSize: number | undefined,
+): void {
+	const zero = BigInt(0);
+	const one = BigInt(1);
+
+	if (fileSize !== undefined && tensorInfoEndBeforePadOffset > BigInt(fileSize)) {
+		throw new Error(
+			`GGUF header and tensor info extend past end of file (${tensorInfoEndBeforePadOffset} > ${fileSize})`,
+		);
+	}
+
+	let expectedOffset = zero;
+	const tensorByteSizes: bigint[] = [];
+
+	for (const tensor of tensorInfos) {
+		if (!Object.hasOwn(GGML_QUANT_TYPE_SIZES, tensor.dtype)) {
+			throw new Error(`Tensor "${tensor.name}" has invalid ggml type ${tensor.dtype}`);
+		}
+		const { blockSize, typeSize } = GGML_QUANT_TYPE_SIZES[tensor.dtype];
+		const blockSizeBig = BigInt(blockSize);
+		const rowElements = tensor.shape[0] ?? one;
+		if (rowElements % blockSizeBig !== zero) {
+			throw new Error(`Tensor "${tensor.name}" row length ${rowElements} is not a multiple of block size ${blockSize}`);
+		}
+		if (tensor.offset !== expectedOffset) {
+			throw new Error(`Tensor "${tensor.name}" has offset ${tensor.offset}, expected ${expectedOffset}`);
+		}
+
+		const numElements = tensor.shape.reduce((acc, dim) => acc * dim, one);
+		const byteSize = (numElements / blockSizeBig) * BigInt(typeSize);
+		tensorByteSizes.push(byteSize);
+		expectedOffset += padToAlignment(byteSize, alignment);
+	}
+
+	if (fileSize !== undefined) {
+		const totalFileBytes = BigInt(fileSize);
+		if (tensorInfos.length > 0 && tensorDataOffset > totalFileBytes) {
+			throw new Error(`Tensor data offset ${tensorDataOffset} extends past end of file (${fileSize})`);
+		}
+		for (let i = 0; i < tensorInfos.length; i++) {
+			const tensor = tensorInfos[i];
+			const endOffset = tensorDataOffset + tensor.offset + tensorByteSizes[i];
+			if (endOffset > totalFileBytes) {
+				throw new Error(`Tensor "${tensor.name}" data extends past end of file (${endOffset} > ${fileSize})`);
+			}
+		}
+	}
+}
 
 /**
  * GGUF magic number: "GGUF" in bytes
@@ -346,6 +411,7 @@ export async function gguf(
 		additionalFetchHeaders?: Record<string, string>;
 		typedMetadata: true;
 		allowLocalFile?: boolean;
+		validate?: boolean;
 	},
 ): Promise<GGUFParseOutput & { typedMetadata: GGUFTypedMetadata }>;
 export async function gguf(
@@ -356,6 +422,7 @@ export async function gguf(
 		typedMetadata: true;
 		computeParametersCount: true;
 		allowLocalFile?: boolean;
+		validate?: boolean;
 	},
 ): Promise<GGUFParseOutput & { parameterCount: number; typedMetadata: GGUFTypedMetadata }>;
 export async function gguf(
@@ -365,6 +432,7 @@ export async function gguf(
 		additionalFetchHeaders?: Record<string, string>;
 		computeParametersCount: true;
 		allowLocalFile?: boolean;
+		validate?: boolean;
 	},
 ): Promise<GGUFParseOutput & { parameterCount: number }>;
 export async function gguf(
@@ -373,6 +441,7 @@ export async function gguf(
 		fetch?: typeof fetch;
 		additionalFetchHeaders?: Record<string, string>;
 		allowLocalFile?: boolean;
+		validate?: boolean;
 	},
 ): Promise<GGUFParseOutput>;
 export async function gguf(
@@ -386,6 +455,12 @@ export async function gguf(
 		typedMetadata?: boolean;
 		computeParametersCount?: boolean;
 		allowLocalFile?: boolean;
+		/**
+		 * Validate structural integrity matching ggml/llama.cpp: reject duplicate keys or tensor names,
+		 * NUL bytes in keys/names, non-power-of-two alignment, unknown tensor types, and invalid tensor offsets.
+		 * @default false
+		 */
+		validate?: boolean;
 	},
 ): Promise<GGUFParseOutput & { parameterCount?: number; typedMetadata?: GGUFTypedMetadata }> {
 	let r: RangeView;
@@ -468,12 +543,28 @@ export async function gguf(
 		};
 	}
 
+	const validate = params?.validate ?? false;
+	const seenKeys = validate ? new Set<string>() : undefined;
+	let alignmentValueType: GGUFValueType | undefined;
+
 	for (let i = 0; i < numKv.value; i++) {
 		await r.fetchChunkIfNeeded(offset);
 
 		// read key
 		const keyResult = readString(r.view, offset, version, littleEndian);
 		offset += keyResult.length;
+		if (seenKeys) {
+			if (keyResult.value.length === 0) {
+				throw new Error(`Metadata key at index ${i} is empty`);
+			}
+			if (keyResult.value.includes("\0")) {
+				throw new Error(`Metadata key at index ${i} contains a NUL byte`);
+			}
+			if (seenKeys.has(keyResult.value)) {
+				throw new Error(`Duplicate metadata key "${keyResult.value}"`);
+			}
+			seenKeys.add(keyResult.value);
+		}
 
 		// read value type
 		const valueType = r.view.getUint32(offset, littleEndian);
@@ -481,6 +572,9 @@ export async function gguf(
 
 		if (!isGGUFValueType(valueType)) {
 			throw new Error("Unsupported metadata type: " + valueType);
+		}
+		if (validate && keyResult.value === "general.alignment") {
+			alignmentValueType = valueType;
 		}
 
 		let valueResult: ReturnType<typeof readMetadataValue> | undefined;
@@ -531,6 +625,7 @@ export async function gguf(
 
 	const tensorInfoStartOffset = offset;
 	const tensorInfos: GGUFTensorInfo[] = [];
+	const seenTensorNames = validate ? new Set<string>() : undefined;
 
 	for (let i = 0; i < tensorCount.value; i++) {
 		await r.fetchChunkIfNeeded(offset);
@@ -538,6 +633,15 @@ export async function gguf(
 		// read tensor name
 		const keyResult = readString(r.view, offset, version, littleEndian);
 		offset += keyResult.length;
+		if (seenTensorNames) {
+			if (keyResult.value.includes("\0")) {
+				throw new Error(`Tensor name at index ${i} contains a NUL byte`);
+			}
+			if (seenTensorNames.has(keyResult.value)) {
+				throw new Error(`Duplicate tensor name "${keyResult.value}"`);
+			}
+			seenTensorNames.add(keyResult.value);
+		}
 
 		const nDims = r.view.getUint32(offset, littleEndian);
 		if (nDims > MAX_TENSOR_NDIMS) {
@@ -573,6 +677,11 @@ export async function gguf(
 
 	// calculate absolute offset of tensor data
 	const rawAlignment = metadata["general.alignment"] ?? GGUF_DEFAULT_ALIGNMENT;
+	if (validate && alignmentValueType !== undefined && alignmentValueType !== GGUFValueType.UINT32) {
+		throw new Error(
+			`general.alignment must be of type UINT32, got ${GGUFValueType[alignmentValueType] ?? alignmentValueType}`,
+		);
+	}
 	if (typeof rawAlignment === "bigint" && rawAlignment > BigInt(Number.MAX_SAFE_INTEGER)) {
 		throw new Error(`general.alignment value ${rawAlignment} exceeds safe integer range`);
 	}
@@ -580,8 +689,23 @@ export async function gguf(
 	if (alignment <= 0 || !Number.isInteger(alignment)) {
 		throw new Error(`general.alignment must be a positive integer, got ${rawAlignment}`);
 	}
+	const bigAlignment = BigInt(alignment);
+	if (validate && (bigAlignment & (bigAlignment - BigInt(1))) !== BigInt(0)) {
+		throw new Error(`general.alignment ${alignment} is not a power of 2`);
+	}
 	const tensorInfoEndBeforePadOffset = offset;
-	const tensorDataOffset = BigInt(GGML_PAD(offset, alignment));
+	const tensorDataOffset = validate
+		? padToAlignment(BigInt(offset), bigAlignment)
+		: BigInt(GGML_PAD(offset, alignment));
+	if (validate) {
+		validateTensorStructure(
+			tensorInfos,
+			bigAlignment,
+			BigInt(tensorInfoEndBeforePadOffset),
+			tensorDataOffset,
+			r.fileSize,
+		);
+	}
 
 	const baseResult = {
 		metadata,
@@ -893,6 +1017,7 @@ export async function ggufAllShards(
 		additionalFetchHeaders?: Record<string, string>;
 		parallelDownloads?: number;
 		allowLocalFile?: boolean;
+		validate?: boolean;
 	},
 ): Promise<{
 	shards: GGUFParseOutput[];
