@@ -834,6 +834,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"ckpt/hermes_final.pth"`,
 	},
+	holobrain: {
+		prettyLabel: "HoloBrain",
+		repoName: "HoloBrain",
+		repoUrl: "https://github.com/HorizonRobotics/HoloBrain",
+		filter: false,
+		countDownloads: `path:"model.config.json"`,
+	},
 	holomotion: {
 		prettyLabel: "HoloMotion",
 		repoName: "HoloMotion",
