@@ -25,7 +25,7 @@ Image editing with text-to-image models involves modifying an image following ed
 - **Synthetic image editing**: Adjusting images that were initially created using an input prompt while preserving the overall meaning or context of the original image.
 
   ![Examples](https://huggingface.co/datasets/diffusers/diffusers-images-docs/resolve/main/edit_p2p.png)
-  _Figure taken from ["InstructPix2Pix: Learning to Follow Image Editing Instructions"](https://www.timothybrooks.com/instruct-pix2pix)_
+  _Figure taken from ["InstructPix2Pix: Learning to Follow Image Editing Instructions"](https://arxiv.org/abs/2211.09800)_
 
 - **Real image editing**: Similar to synthetic image editing, except we're using real photos/images. This task is usually more complex.
 
