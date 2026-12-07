@@ -3409,7 +3409,8 @@ processor.cutout(image, alpha).save("output.png")`;
 };
 
 export const subcut = (model: ModelData): string[] => [
-	`from subcut import SubCutPipeline
+	`# pip install git+https://github.com/deepak-raven/SubCut.git
+from subcut import SubCutPipeline
 
 pipe = SubCutPipeline.from_pretrained("${model.id}")
 alpha = pipe("wallpaper.jpg")`,
