@@ -2247,7 +2247,6 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/software-mansion-labs/versorMT-EU10",
 		snippets: snippets.versormt,
 		filter: false,
-		countDownloads: `path:"config.json"`,
 	},
 	videoprism: {
 		prettyLabel: "VideoPrism",
