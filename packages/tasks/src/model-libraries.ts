@@ -202,6 +202,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"model.safetensors"`,
 	},
+	basicx: {
+		prettyLabel: "BasicX",
+		repoName: "Lumine2-SPX-Edition",
+		repoUrl: "https://github.com/Stellaria-Studio/Lumine2-SPX-Edition",
+		filter: false,
+		countDownloads: `path:"Lumine2-SPX-MP-3.5a.zip"`,
+	},
 	bboxmaskpose: {
 		prettyLabel: "BBoxMaskPose",
 		repoName: "BBoxMaskPose",
