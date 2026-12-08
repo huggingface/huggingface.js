@@ -86,18 +86,70 @@ describe("WebBlob", () => {
 		expect(streamText).toBe(expectedText);
 	});
 
-	it("should download the whole resource when the content length is unknown", async () => {
+	describe("when the HEAD response has no content length", () => {
 		const body = "some content";
-		const mockFetch: typeof fetch = async (_input, init) =>
-			init?.method === "HEAD"
-				? new Response(null, { headers: { "accept-ranges": "bytes", "content-type": "text/plain" } })
-				: new Response(body, { headers: { "content-type": "text/plain" } });
+		const headWithoutLength = (extraHeaders: Record<string, string> = {}) =>
+			new Response(null, { headers: { "accept-ranges": "bytes", "content-type": "text/plain", ...extraHeaders } });
 
-		const blob = await WebBlob.create(resourceUrl, { cacheBelow: 0, fetch: mockFetch });
+		it("should use the X-Linked-Size header", async () => {
+			const requests: RequestInit[] = [];
+			const mockFetch: typeof fetch = async (_input, init) => {
+				requests.push(init ?? {});
+				return headWithoutLength({ "x-linked-size": "5000000" });
+			};
 
-		expect(blob).not.toBeInstanceOf(WebBlob);
-		expect(blob.size).toBe(body.length);
-		expect(await blob.text()).toBe(body);
+			const blob = await WebBlob.create(resourceUrl, { cacheBelow: 0, fetch: mockFetch });
+
+			expect(blob).toBeInstanceOf(WebBlob);
+			expect(blob.size).toBe(5_000_000);
+			expect(requests).toHaveLength(1);
+		});
+
+		it("should get the size from a range request", async () => {
+			const mockFetch: typeof fetch = async (_input, init) =>
+				init?.method === "HEAD"
+					? headWithoutLength()
+					: new Response(body[0], {
+							status: 206,
+							headers: { "content-range": `bytes 0-0/${body.length}`, "content-type": "text/plain" },
+						});
+
+			const blob = await WebBlob.create(resourceUrl, { cacheBelow: 0, fetch: mockFetch });
+
+			expect(blob).toBeInstanceOf(WebBlob);
+			expect(blob.size).toBe(body.length);
+		});
+
+		it("should use the whole resource when the range is ignored", async () => {
+			let getRequests = 0;
+			const mockFetch: typeof fetch = async (_input, init) => {
+				if (init?.method === "HEAD") {
+					return headWithoutLength();
+				}
+				getRequests++;
+				return new Response(body, { headers: { "content-type": "text/plain" } });
+			};
+
+			const blob = await WebBlob.create(resourceUrl, { cacheBelow: 0, fetch: mockFetch });
+
+			expect(blob).not.toBeInstanceOf(WebBlob);
+			expect(await blob.text()).toBe(body);
+			expect(getRequests).toBe(1);
+		});
+
+		it("should download the whole resource when the size stays unknown", async () => {
+			const mockFetch: typeof fetch = async (_input, init) =>
+				init?.method === "HEAD"
+					? headWithoutLength()
+					: (init?.headers as Record<string, string> | undefined)?.Range
+						? new Response(body[0], { status: 206, headers: { "content-range": "bytes 0-0/*" } })
+						: new Response(body, { headers: { "content-type": "text/plain" } });
+
+			const blob = await WebBlob.create(resourceUrl, { cacheBelow: 0, fetch: mockFetch });
+
+			expect(blob).not.toBeInstanceOf(WebBlob);
+			expect(await blob.text()).toBe(body);
+		});
 	});
 
 	it("should throw a TypeError on negative start/end", () => {

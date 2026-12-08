@@ -16,19 +16,38 @@ interface WebBlobCreateOptions {
 	fetch?: typeof fetch;
 }
 
+function parseSize(value: string | null | undefined): number | undefined {
+	if (!value) {
+		return undefined;
+	}
+	const size = Number(value);
+	return Number.isSafeInteger(size) && size >= 0 ? size : undefined;
+}
+
 export class WebBlob extends Blob {
 	static async create(url: URL, opts?: WebBlobCreateOptions): Promise<Blob> {
 		const customFetch = opts?.fetch ?? fetch;
 		const response = await customFetch(url, { method: "HEAD" });
 
-		const contentLength = response.headers.get("content-length");
-		const size = Number(contentLength);
 		const contentType = response.headers.get("content-type") || "";
 		const supportRange = response.headers.get("accept-ranges") === "bytes";
+		// A CDN compressing the response on the fly drops the content length, the Hub also sends the size in X-Linked-Size
+		let size = parseSize(response.headers.get("content-length")) ?? parseSize(response.headers.get("x-linked-size"));
 
-		// Without a content length (eg a response compressed on the fly by a CDN), the size is unknown:
-		// download the whole resource instead of creating an empty blob
-		if (!supportRange || !contentLength || size < (opts?.cacheBelow ?? 1_000_000)) {
+		if (size === undefined && supportRange) {
+			// Range responses are not compressed, and give the total size in Content-Range
+			const rangeResponse = await customFetch(url, { headers: { Range: "bytes=0-0" } });
+			if (rangeResponse.status === 206) {
+				size = parseSize(rangeResponse.headers.get("content-range")?.split("/")[1]);
+				await rangeResponse.body?.cancel();
+			} else if (rangeResponse.ok) {
+				// The range was ignored and we got the whole resource
+				return await rangeResponse.blob();
+			}
+		}
+
+		// If the size is still unknown, download the whole resource instead of creating an empty blob
+		if (!supportRange || size === undefined || size < (opts?.cacheBelow ?? 1_000_000)) {
 			return await (await customFetch(url)).blob();
 		}
 
