@@ -484,6 +484,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.describe_anything,
 		filter: false,
 	},
+	"detars-pii": {
+		prettyLabel: "DeTars PII",
+		repoName: "detars-pii",
+		repoUrl: "https://huggingface.co/DeTars/DeTars-PII-v3.1-Multilingual/tree/main/packages/runtime",
+		filter: false,
+		countDownloads: `path:"manifest.json"`,
+	},
 	dewml: {
 		prettyLabel: "Dew",
 		repoName: "Dew",
