@@ -2249,6 +2249,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		countDownloads: `path_extension:"pth"`,
 		snippets: snippets.sana,
 	},
+	versormt: {
+		prettyLabel: "versorMT",
+		repoName: "versorMT",
+		repoUrl: "https://github.com/software-mansion-labs/versorMT-EU10",
+		snippets: snippets.versormt,
+		filter: false,
+	},
 	videoprism: {
 		prettyLabel: "VideoPrism",
 		repoName: "VideoPrism",
