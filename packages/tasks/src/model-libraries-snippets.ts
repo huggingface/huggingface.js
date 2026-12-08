@@ -3220,6 +3220,14 @@ image = sana(
 ) `,
 ];
 
+export const versormt = (model: ModelData): string[] => [
+	`# pip install versormt
+from versormt import Translator
+
+translator = Translator.from_pretrained("${model.id}")
+translator.translate("Where is the train station?", src="en", tgt="pl")`,
+];
+
 export const vibevoice = (model: ModelData): string[] => [
 	`import torch, soundfile as sf, librosa, numpy as np
 from vibevoice.processor.vibevoice_processor import VibeVoiceProcessor
