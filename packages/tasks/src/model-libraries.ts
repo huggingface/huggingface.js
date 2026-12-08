@@ -107,6 +107,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.allennlp,
 		filter: true,
 	},
+	amafloat: {
+		prettyLabel: "AmaFloat",
+		repoName: "AmaFloat",
+		repoUrl: "https://github.com/AmaLS367/AmaFloat",
+		filter: false,
+		countDownloads: `path:"config.json"`,
+	},
 	aneforge: {
 		prettyLabel: "ANEForge",
 		repoName: "ANEForge",
