@@ -562,6 +562,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_filename:"source-identity" AND path_extension:"json"`,
 	},
+	"dudz-kestrel": {
+		prettyLabel: "DudZ Kestrel",
+		repoName: "Kestrel",
+		repoUrl: "https://github.com/skidneydudz/Kestrel",
+		docsUrl: "https://github.com/skidneydudz/Kestrel/tree/main/integration",
+		filter: false,
+		countDownloads: `path_extension:"kz" OR path_extension:"dosm"`,
+	},
 	"duo-world-model": {
 		prettyLabel: "Duo",
 		repoName: "Duo",
