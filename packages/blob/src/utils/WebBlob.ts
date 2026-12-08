@@ -21,11 +21,14 @@ export class WebBlob extends Blob {
 		const customFetch = opts?.fetch ?? fetch;
 		const response = await customFetch(url, { method: "HEAD" });
 
-		const size = Number(response.headers.get("content-length"));
+		const contentLength = response.headers.get("content-length");
+		const size = Number(contentLength);
 		const contentType = response.headers.get("content-type") || "";
 		const supportRange = response.headers.get("accept-ranges") === "bytes";
 
-		if (!supportRange || size < (opts?.cacheBelow ?? 1_000_000)) {
+		// Without a content length (eg a response compressed on the fly by a CDN), the size is unknown:
+		// download the whole resource instead of creating an empty blob
+		if (!supportRange || !contentLength || size < (opts?.cacheBelow ?? 1_000_000)) {
 			return await (await customFetch(url)).blob();
 		}
 

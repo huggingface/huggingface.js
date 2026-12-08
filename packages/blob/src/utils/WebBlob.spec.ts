@@ -6,16 +6,21 @@ describe("WebBlob", () => {
 	let fullText: string;
 	let size: number;
 	let contentType: string;
+	/**
+	 * CDN caches can serve the resource compressed on the fly, without a content length, in which case
+	 * WebBlob falls back to downloading it. Bypass them for the tests that check range requests.
+	 */
+	const noStoreFetch: typeof fetch = (input, init) => fetch(input, { ...init, cache: "no-store" });
 
 	beforeAll(async () => {
-		const response = await fetch(resourceUrl, { method: "HEAD" });
+		const response = await noStoreFetch(resourceUrl, { method: "HEAD" });
 		size = Number(response.headers.get("content-length"));
 		contentType = response.headers.get("content-type") || "";
 		fullText = await (await fetch(resourceUrl)).text();
 	});
 
 	it("should create a WebBlob with a slice on the entire resource", async () => {
-		const webBlob = await WebBlob.create(resourceUrl, { cacheBelow: 0 });
+		const webBlob = await WebBlob.create(resourceUrl, { cacheBelow: 0, fetch: noStoreFetch });
 
 		expect(webBlob).toMatchObject({
 			url: resourceUrl,
@@ -63,7 +68,7 @@ describe("WebBlob", () => {
 	it("should create a slice on the file", async () => {
 		const expectedText = fullText.slice(10, 20);
 
-		const slice = (await WebBlob.create(resourceUrl, { cacheBelow: 0 })).slice(10, 20);
+		const slice = (await WebBlob.create(resourceUrl, { cacheBelow: 0, fetch: noStoreFetch })).slice(10, 20);
 
 		expect(slice).toMatchObject({
 			url: resourceUrl,
@@ -79,6 +84,20 @@ describe("WebBlob", () => {
 
 		const streamText = await new Response(slice.stream()).text();
 		expect(streamText).toBe(expectedText);
+	});
+
+	it("should download the whole resource when the content length is unknown", async () => {
+		const body = "some content";
+		const mockFetch: typeof fetch = async (_input, init) =>
+			init?.method === "HEAD"
+				? new Response(null, { headers: { "accept-ranges": "bytes", "content-type": "text/plain" } })
+				: new Response(body, { headers: { "content-type": "text/plain" } });
+
+		const blob = await WebBlob.create(resourceUrl, { cacheBelow: 0, fetch: mockFetch });
+
+		expect(blob).not.toBeInstanceOf(WebBlob);
+		expect(blob.size).toBe(body.length);
+		expect(await blob.text()).toBe(body);
 	});
 
 	it("should throw a TypeError on negative start/end", () => {
