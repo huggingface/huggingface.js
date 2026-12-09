@@ -99,7 +99,7 @@ packages:
     engines: {node: '>= 0.6.0'}
 
   quicktype-core@https://github.com/huggingface/quicktype/raw/pack-18.0.17/packages/quicktype-core/quicktype-core-18.0.17.tgz:
-    resolution: {tarball: https://github.com/huggingface/quicktype/raw/pack-18.0.17/packages/quicktype-core/quicktype-core-18.0.17.tgz}
+    resolution: {integrity: sha512-V1Iy4K3BxsKU8XeWGXQpvajU88KUBnUtRJ7zi3wAZUnJW+X7pJZ0EeZBszThDXAC2ish1fRX7v5O6wpjqawd4w==, tarball: https://github.com/huggingface/quicktype/raw/pack-18.0.17/packages/quicktype-core/quicktype-core-18.0.17.tgz}
     version: 18.0.17
 
   readable-stream@4.4.2:
