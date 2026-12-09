@@ -1655,8 +1655,8 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		docsUrl: "https://py-feat.org/",
 		filter: false,
 	},
-	"py123d-garage": {
-		prettyLabel: "py123d-garage",
+	py123d_garage: {
+		prettyLabel: "py123d_garage",
 		repoName: "py123d_garage",
 		repoUrl: "https://github.com/kesai-labs/py123d_garage",
 		countDownloads: `path_filename:"config" AND (path_extension:"yaml" OR path_extension:"json")`,
