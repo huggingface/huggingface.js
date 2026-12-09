@@ -628,6 +628,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_filename:"config" AND path_extension:"json"`,
 	},
+	erallm: {
+		prettyLabel: "EraLLM",
+		repoName: "EraLLM",
+		repoUrl: "https://github.com/erallm/erallm",
+		docsUrl: "https://erallm.dev",
+		filter: false,
+		countDownloads: `path:"manifest.json"`,
+	},
 	espnet: {
 		prettyLabel: "ESPnet",
 		repoName: "ESPnet",
