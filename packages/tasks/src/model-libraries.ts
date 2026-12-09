@@ -2453,6 +2453,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		countDownloads: `path:"model_vae_fp16.pt"`,
 		snippets: snippets.threedtopia_xl,
 	},
+	pretrain: {
+	    prettyLabel: "Pretrain",
+	    repoName: "Pretrain",
+	    repoUrl: "https://github.com/pretrain-lib/pretrain",
+	    docsUrl: "https://pretrain-lib.github.io/pretrain/documentation",
+	    filter: false,
+	},
 } satisfies Record<string, LibraryUiElement>;
 
 export type ModelLibraryKey = keyof typeof MODEL_LIBRARIES_UI_ELEMENTS;
