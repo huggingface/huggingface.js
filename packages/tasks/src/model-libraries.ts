@@ -2458,7 +2458,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "Pretrain",
 		repoUrl: "https://github.com/pretrain-lib/pretrain",
 		docsUrl: "https://pretrain-lib.github.io/pretrain/documentation",
-		filter: false,
+		filter: true,
 	},
 } satisfies Record<string, LibraryUiElement>;
 
