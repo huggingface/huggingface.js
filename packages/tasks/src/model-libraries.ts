@@ -630,7 +630,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 	},
 	erallm: {
 		prettyLabel: "EraLLM",
-		repoName: "erallm",
+		repoName: "EraLLM",
 		repoUrl: "https://github.com/erallm/erallm",
 		docsUrl: "https://erallm.dev",
 		filter: false,
