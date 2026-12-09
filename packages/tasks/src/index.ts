@@ -62,6 +62,19 @@ export { SKUS, DEFAULT_MEMORY_OPTIONS } from "./hardware.js";
 export type { HardwareSpec, SkuType } from "./hardware.js";
 export type { AmdGpuHardwareSpec } from "./hardware-amd.js";
 export type { NvidiaHardwareSpec } from "./hardware-nvidia.js";
+export { MEMORY_PART_TYPES, memoryFit, memoryNeeds, minimumVram, parameterBreakdown } from "./memory.js";
+export type {
+	MemoryCompatibility,
+	MemoryFile,
+	MemoryFit,
+	MemoryHardware,
+	MemoryNeeds,
+	MemoryPart,
+	MemoryPartType,
+	MemoryPlacement,
+	ModelMemory,
+	ParameterBreakdown,
+} from "./memory.js";
 export { LOCAL_APPS } from "./local-apps.js";
 export type { LocalApp, LocalAppKey, LocalAppSnippet } from "./local-apps.js";
 
