@@ -107,6 +107,12 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.allennlp,
 		filter: true,
 	},
+	amafloat: {
+		prettyLabel: "AmaFloat",
+		repoName: "AmaFloat",
+		repoUrl: "https://github.com/AmaLS367/AmaFloat",
+		filter: false,
+	},
 	aneforge: {
 		prettyLabel: "ANEForge",
 		repoName: "ANEForge",
@@ -556,6 +562,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_filename:"source-identity" AND path_extension:"json"`,
 	},
+	"dudz-kestrel": {
+		prettyLabel: "DudZ Kestrel",
+		repoName: "Kestrel",
+		repoUrl: "https://github.com/skidneydudz/Kestrel",
+		docsUrl: "https://github.com/skidneydudz/Kestrel/tree/main/integration",
+		filter: false,
+		countDownloads: `path_extension:"kz" OR path_extension:"dosm"`,
+	},
 	"duo-world-model": {
 		prettyLabel: "Duo",
 		repoName: "Duo",
@@ -834,6 +848,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"ckpt/hermes_final.pth"`,
 	},
+	holobrain: {
+		prettyLabel: "HoloBrain",
+		repoName: "HoloBrain",
+		repoUrl: "https://github.com/HorizonRobotics/HoloBrain",
+		filter: false,
+		countDownloads: `path:"model.config.json"`,
+	},
 	holomotion: {
 		prettyLabel: "HoloMotion",
 		repoName: "HoloMotion",
@@ -900,6 +921,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/alexstoken/image-matching-models",
 		filter: false,
 		countDownloads: `path_extension:"safetensors"`,
+	},
+	imrnns: {
+		prettyLabel: "IMRNNs",
+		repoName: "IMRNNs",
+		repoUrl: "https://github.com/YashSaxena21/IMRNNs",
+		snippets: snippets.imrnns,
+		filter: false,
 	},
 	imstoucan: {
 		prettyLabel: "IMS Toucan",
@@ -1195,6 +1223,12 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "Magenta RT 2",
 		repoUrl: "https://github.com/magenta/magenta-realtime",
 		countDownloads: `path:"models/mrt2_base/mrt2_base.mlxfn" OR path:"models/mrt2_small/mrt2_small.mlxfn" OR path:"checkpoints/mrt2_base.safetensors" OR path:"checkpoints/mrt2_small.safetensors"`,
+	},
+	"magenta-realtime-3": {
+		prettyLabel: "Magenta RT 3",
+		repoName: "Magenta RT 3",
+		repoUrl: "https://github.com/magenta/magenta-realtime",
+		countDownloads: `path:"models/mrt3_base/mrt3_base.mlxfn" OR path:"models/mrt3_small/mrt3_small.mlxfn" OR path:"checkpoints/mrt3_base.safetensors" OR path:"checkpoints/mrt3_small.safetensors"`,
 	},
 	"mamba-ssm": {
 		prettyLabel: "MambaSSM",
@@ -2004,6 +2038,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"strands_decider_config.json" OR path:"hobson_config.json" OR path:"decision_config.json"`,
 	},
+	subcut: {
+		prettyLabel: "SubCut",
+		repoName: "SubCut",
+		repoUrl: "https://github.com/deepak-raven/SubCut",
+		snippets: snippets.subcut,
+		filter: false,
+		countDownloads: `path_extension:"onnx" OR path_extension:"pt"`,
+	},
 	supertonic: {
 		prettyLabel: "Supertonic",
 		repoName: "Supertonic",
@@ -2219,6 +2261,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/NVlabs/Sana",
 		countDownloads: `path_extension:"pth"`,
 		snippets: snippets.sana,
+	},
+	versormt: {
+		prettyLabel: "versorMT",
+		repoName: "versorMT",
+		repoUrl: "https://github.com/software-mansion-labs/versorMT-EU10",
+		snippets: snippets.versormt,
+		filter: false,
 	},
 	videoprism: {
 		prettyLabel: "VideoPrism",
