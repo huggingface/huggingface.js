@@ -408,6 +408,26 @@ cxr_client = make_hugging_face_client('cxr_model')
 print(cxr_client.get_image_embeddings_from_images([img]))`,
 ];
 
+export const imrnns = (model: ModelData): string[] => {
+	// Other IMRNNs repositories may not use the canonical checkpoint layout.
+	if (model.id.toLowerCase() !== "yashsaxena21/imrnns") {
+		return [];
+	}
+
+	return [
+		`# pip install imrnns
+
+from imrnns import IMRNNAdapter
+
+adapter = IMRNNAdapter.from_pretrained(
+    repo_id="yashsaxena21/IMRNNs",
+    encoder="minilm",
+    dataset="scifact",
+    device="cpu",
+)`,
+	];
+};
+
 export const depth_anything_v2 = (model: ModelData): string[] => {
 	let encoder: string;
 	let features: string;
@@ -3200,6 +3220,14 @@ image = sana(
 ) `,
 ];
 
+export const versormt = (model: ModelData): string[] => [
+	`# pip install versormt
+from versormt import Translator
+
+translator = Translator.from_pretrained("${model.id}")
+translator.translate("Where is the train station?", src="en", tgt="pl")`,
+];
+
 export const vibevoice = (model: ModelData): string[] => [
 	`import torch, soundfile as sf, librosa, numpy as np
 from vibevoice.processor.vibevoice_processor import VibeVoiceProcessor
@@ -3407,6 +3435,14 @@ processor.cutout(image, alpha).save("output.png")`;
 
 	return [installSnippet, predictSnippet, manualSnippet];
 };
+
+export const subcut = (model: ModelData): string[] => [
+	`# pip install git+https://github.com/deepak-raven/SubCut.git
+from subcut import SubCutPipeline
+
+pipe = SubCutPipeline.from_pretrained("${model.id}")
+alpha = pipe("wallpaper.jpg")`,
+];
 
 export const supertonic = (): string[] => [
 	`from supertonic import TTS
