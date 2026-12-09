@@ -280,6 +280,23 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(snippet[2].content).toContain('openclaw agent --local --agent main --message "Hello from Hugging Face"');
 	});
 
+	it("omega", async () => {
+		const { snippet: snippetFunc, displayOnModelPage } = LOCAL_APPS.omega;
+		const model: ModelData = {
+			id: "google/gemma-4-26B-A4B-it",
+			tags: ["transformers"],
+			pipeline_tag: "image-text-to-text",
+			inference: "",
+		};
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(displayOnModelPage({ ...model, tags: [] })).toBe(false);
+
+		const snippet = snippetFunc(model);
+		expect(snippet[0].content).toBe("npx omega-harness run hf:google/gemma-4-26B-A4B-it");
+		expect(snippet[1].content).toBe("npx omega-harness run hf:google/gemma-4-26B-A4B-it --ui");
+		expect(snippet[2].content).toBe("HF_TOKEN=hf_... npx omega-harness run hf:google/gemma-4-26B-A4B-it --cloud");
+	});
+
 	it("docker model runner", async () => {
 		const { snippet: snippetFunc } = LOCAL_APPS["docker-model-runner"];
 		const model: ModelData = {
