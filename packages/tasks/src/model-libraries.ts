@@ -2454,11 +2454,11 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.threedtopia_xl,
 	},
 	pretrain: {
-	    prettyLabel: "Pretrain",
-	    repoName: "Pretrain",
-	    repoUrl: "https://github.com/pretrain-lib/pretrain",
-	    docsUrl: "https://pretrain-lib.github.io/pretrain/documentation",
-	    filter: false,
+		prettyLabel: "Pretrain",
+		repoName: "Pretrain",
+		repoUrl: "https://github.com/pretrain-lib/pretrain",
+		docsUrl: "https://pretrain-lib.github.io/pretrain/documentation",
+		filter: false,
 	},
 } satisfies Record<string, LibraryUiElement>;
 
