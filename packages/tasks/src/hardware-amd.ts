@@ -382,6 +382,14 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		releaseYear: 2018,
 		aliases: ["Radeon Pro V340L"],
 	},
+	"Radeon Pro WX 3100": {
+		tflops: 1.25,
+		memory: [4],
+		gfxVersion: "gfx804",
+		msrp: 199,
+		power: 50,
+		releaseYear: 2017,
+	},
 	"Radeon Pro WX 2100": {
 		tflops: 1.25,
 		memory: [2],
