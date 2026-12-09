@@ -412,6 +412,11 @@ async function parseHeaderFromBlob(path: string, blob: Blob | null): Promise<Saf
 
 	// Read the length and (usually) the whole header in a single request
 	const prefix = new Uint8Array(await blob.slice(0, HEADER_SPECULATIVE_READ_LENGTH).arrayBuffer());
+	if (prefix.byteLength < 8) {
+		throw new SafetensorParseError(
+			`Failed to parse file ${path}: file is ${prefix.byteLength} bytes, too short for a safetensors header.`,
+		);
+	}
 	const lengthOfHeader = new DataView(prefix.buffer).getBigUint64(0, true);
 	// ^little-endian
 	if (lengthOfHeader <= 0) {
