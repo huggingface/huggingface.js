@@ -138,6 +138,12 @@ function findFile(memory: ModelMemory[], path: string): { item: ModelMemory; fil
 	return undefined;
 }
 
+/** Whether the engine loads some of the file by default, unlike a speculator it only loads when asked */
+function loadsByDefault(item: ModelMemory, file: MemoryFile): boolean {
+	const placements = new Map(item.parts.map((part) => [part.type, part.placement]));
+	return Object.keys(file.sizes).some((type) => (placements.get(type) ?? "gpu") !== "skipped");
+}
+
 function fileNeeds(item: ModelMemory, file: MemoryFile, contextLength: number): MemoryNeeds {
 	const needs: MemoryNeeds = { gpu: 0, gpu_or_cpu: 0, cpu: 0, disk: 0, skipped: 0 };
 	const placements = new Map(item.parts.map((part) => [part.type, part.placement]));
@@ -157,7 +163,13 @@ function fileNeeds(item: ModelMemory, file: MemoryFile, contextLength: number): 
 	const points = [...(file.measured ?? [])].sort((a, b) => a.context_length - b.context_length);
 	/// The engine's totals include the weights it offloads, and catch what doesn't grow in a straight line
 	const context = points.length ? interpolate(points, contextLength, perToken) - needs.gpu - needs.gpu_or_cpu : modeled;
-	needs.gpu += Math.max(0, context);
+	if (loadsByDefault(item, file)) {
+		needs.gpu += Math.max(0, context);
+	} else if (!item.parts.some((part) => part.placement !== "skipped")) {
+		/// A draft model of its own architecture (Gemma 4's MTP assistant, a DSpark model) has its own KV cache
+		needs.skipped += Math.max(0, context);
+	}
+	/// else a head split out of the model (an MTP-only GGUF) shares the model's buffers
 	return needs;
 }
 
@@ -193,15 +205,18 @@ export function memoryNeeds(memory: ModelMemory[], path: string, contextLength: 
 }
 
 /**
- * GPU bytes the smallest file needs with everything offloaded at 4096 tokens, llama.cpp's smallest default context.
- * Files that are only loaded with another one (an mmproj) don't count on their own.
+ * GPU bytes the smallest model file needs with everything offloaded at 4096 tokens, llama.cpp's smallest default
+ * context. Files loaded with another one, projectors and speculators don't count on their own: none of them runs alone.
  */
 export function minimumVram(memory: ModelMemory[]): number | undefined {
 	const auxiliary = new Set(memory.flatMap((item) => item.files.flatMap((file) => file.auxiliary ?? [])));
 	let minimum: number | undefined;
 	for (const item of memory) {
+		if (item.parts.every((part) => part.type === "vision" || part.type === "audio")) {
+			continue;
+		}
 		for (const file of item.files) {
-			if (auxiliary.has(file.path)) {
+			if (auxiliary.has(file.path) || !loadsByDefault(item, file)) {
 				continue;
 			}
 			const needs = memoryNeeds(memory, file.path, MIN_CONTEXT);

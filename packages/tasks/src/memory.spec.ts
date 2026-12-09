@@ -156,3 +156,94 @@ describe("memoryFit", () => {
 		});
 	});
 });
+
+describe("speculators, as unsloth ships them", () => {
+	/** unsloth/Qwen3.8-Flash-Next-GGUF: trunk-only quants, a root MTP-only GGUF paired by `--spec-type mtp`, more in MTP/ */
+	const flashNext: ModelMemory = {
+		engine: "llama.cpp",
+		engine_version: "b7123",
+		context_length: 262_144,
+		parts: [
+			{ type: "dense", parameters: 3e9, placement: "gpu" },
+			{ type: "experts", parameters: 75e9, placement: "gpu_or_cpu", num_experts: 512, num_experts_per_tok: 10 },
+			{ type: "mtp", parameters: 1e9, placement: "skipped" },
+		],
+		kv_cache: { size_per_token: 30_000 },
+		compute_buffer: { size: 0.1 * GB, size_per_token: 1000 },
+		files: [
+			{
+				path: "UD-Q4_K_XL/Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf",
+				sizes: { dense: 2 * GB, experts: 45 * GB },
+				auxiliary: ["mtp-Flash-Next-Q8_0.gguf"],
+			},
+			{ path: "mtp-Flash-Next-Q8_0.gguf", sizes: { mtp: 1.1 * GB } },
+			{ path: "MTP/mtp-Flash-Next-shared-Q4_K_M.gguf", sizes: { mtp: 0.3 * GB } },
+		],
+	};
+	const quant = "UD-Q4_K_XL/Flash-Next-UD-Q4_K_XL-00001-of-00004.gguf";
+
+	it("counts a paired MTP-only file as skipped, without the model's buffers again", () => {
+		const needs = memoryNeeds([flashNext], quant, 4096);
+		const trunkOnly = memoryNeeds(
+			[{ ...flashNext, files: [{ path: quant, sizes: { dense: 2 * GB, experts: 45 * GB } }] }],
+			quant,
+			4096,
+		);
+		expect(needs?.skipped).toBe(1.1 * GB);
+		expect(needs?.gpu).toBe(trunkOnly?.gpu);
+	});
+
+	it("doesn't take a speculator file for the smallest model", () => {
+		const needs = memoryNeeds([flashNext], quant, 4096);
+		expect(minimumVram([flashNext])).toBeCloseTo((needs?.gpu ?? 0) + (needs?.gpu_or_cpu ?? 0) + 150 * 2 ** 20);
+	});
+
+	/** unsloth/gemma-4-E4B-it-GGUF: a separate MTP assistant model and an mmproj with vision and audio encoders */
+	const gemma4: ModelMemory[] = [
+		{
+			engine: "llama.cpp",
+			engine_version: "b7123",
+			context_length: 131_072,
+			parts: [
+				{ type: "dense", parameters: 4e9, placement: "gpu" },
+				{ type: "ple", parameters: 2.8e9, placement: "disk" },
+			],
+			kv_cache: { size_per_token: 20_000 },
+			files: [
+				{
+					path: "gemma-4-E4B-it-Q4_K_M.gguf",
+					sizes: { dense: 2.5 * GB, ple: 2.8 * GB },
+					auxiliary: ["mmproj-F16.gguf", "mtp-gemma-4-E4B-it.gguf"],
+				},
+			],
+		},
+		{
+			engine: "llama.cpp",
+			engine_version: "b7123",
+			parts: [{ type: "mtp", parameters: 0.2e9, placement: "skipped" }],
+			kv_cache: { size_per_token: 8192 },
+			files: [{ path: "mtp-gemma-4-E4B-it.gguf", sizes: { mtp: 0.4 * GB } }],
+		},
+		{
+			engine: "llama.cpp",
+			engine_version: "b7123",
+			parts: [
+				{ type: "vision", parameters: 0.15e9, placement: "gpu" },
+				{ type: "audio", parameters: 0.3e9, placement: "gpu" },
+			],
+			files: [{ path: "mmproj-F16.gguf", sizes: { vision: 0.3 * GB, audio: 0.6 * GB } }],
+		},
+	];
+
+	it("counts a draft model's own KV cache as skipped, and the mmproj on the GPU", () => {
+		const needs = memoryNeeds(gemma4, "gemma-4-E4B-it-Q4_K_M.gguf", 4096);
+		expect(needs?.skipped).toBe(0.4 * GB + 8192 * 4096);
+		expect(needs?.gpu).toBe(2.5 * GB + 0.9 * GB + 20_000 * 4096);
+		expect(needs?.disk).toBe(2.8 * GB);
+	});
+
+	it("only counts the model in the minimum VRAM", () => {
+		const needs = memoryNeeds(gemma4, "gemma-4-E4B-it-Q4_K_M.gguf", 4096);
+		expect(minimumVram(gemma4)).toBeCloseTo((needs?.gpu ?? 0) + (needs?.gpu_or_cpu ?? 0) + 150 * 2 ** 20);
+	});
+});
