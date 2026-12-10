@@ -496,4 +496,12 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		releaseYear: 2026,
 		aliases: ["Gorgon Halo", "Radeon 8065S"],
 	},
+	"RX 460": {
+		tflops: 2.15,
+		memory: [2, 4],
+		gfxVersion: "gfx803",
+		msrp: 109,
+		power: 75,
+		releaseYear: 2016,
+	},
 };
