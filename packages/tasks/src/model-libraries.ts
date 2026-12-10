@@ -2363,6 +2363,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"safetensors"`,
 	},
+	"vidu-s3": {
+		prettyLabel: "Vidu S3",
+		repoName: "Vidu-S3",
+		repoUrl: "https://github.com/shengshu-ai/Vidu-S3",
+		filter: false,
+		countDownloads: `path_extension:"safetensors" OR path_filename:"model_index" OR path_filename:"config"`,
+	},
 	"wan2.2": {
 		prettyLabel: "Wan2.2",
 		repoName: "Wan2.2",
