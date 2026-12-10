@@ -628,6 +628,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_filename:"config" AND path_extension:"json"`,
 	},
+	erallm: {
+		prettyLabel: "EraLLM",
+		repoName: "EraLLM",
+		repoUrl: "https://github.com/erallm/erallm",
+		docsUrl: "https://erallm.dev",
+		filter: false,
+		countDownloads: `path:"manifest.json"`,
+	},
 	espnet: {
 		prettyLabel: "ESPnet",
 		repoName: "ESPnet",
@@ -1653,6 +1661,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "Py-Feat",
 		repoUrl: "https://github.com/cosanlab/py-feat",
 		docsUrl: "https://py-feat.org/",
+		filter: false,
+	},
+	py123d_garage: {
+		prettyLabel: "py123d_garage",
+		repoName: "py123d_garage",
+		repoUrl: "https://github.com/kesai-labs/py123d_garage",
+		countDownloads: `path_filename:"config" AND (path_extension:"yaml" OR path_extension:"json")`,
 		filter: false,
 	},
 	pythae: {
