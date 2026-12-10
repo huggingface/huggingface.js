@@ -117,6 +117,11 @@ export class FloatValue extends RuntimeValue<number> {
 		this.type = "FloatValue";
 	}
 
+	override __bool__(): BooleanValue {
+		// Python treats NaN as truthy; only positive and negative zero are false.
+		return new BooleanValue(this.value !== 0);
+	}
+
 	override toString(): string {
 		if (Number.isNaN(this.value)) {
 			return "nan";
@@ -1552,7 +1557,7 @@ export class Interpreter {
 							? new IntegerValue(Math.abs(operand.value))
 							: new FloatValue(Math.abs(operand.value));
 					case "int":
-						return new IntegerValue(Math.trunc(operand.value) + 0);
+						return new IntegerValue(Number.isFinite(operand.value) ? Math.trunc(operand.value) + 0 : 0);
 					case "float":
 						return new FloatValue(operand.value);
 					case "string":
@@ -1680,6 +1685,9 @@ export class Interpreter {
 					}
 					return filterName === "int" ? new IntegerValue(Math.trunc(val) + 0) : new FloatValue(val);
 				} else if (operand instanceof IntegerValue || operand instanceof FloatValue) {
+					if (filterName === "int" && !Number.isFinite(operand.value)) {
+						return defaultValue;
+					}
 					return filterName === "int" ? new IntegerValue(Math.trunc(operand.value) + 0) : new FloatValue(operand.value);
 				} else if (operand instanceof BooleanValue) {
 					return filterName === "int"

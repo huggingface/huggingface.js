@@ -95,4 +95,44 @@ describe("numeric string conversion", () => {
 	it.each(["nan", "-NaN"])("accepts NaN for float %j", (value) => {
 		expect(new Template("{% set number = value | float(7) %}{{ number != number }}").render({ value })).toBe("true");
 	});
+
+	it.each([
+		["NaN", NaN],
+		["Infinity", Infinity],
+		["-Infinity", -Infinity],
+	])("uses integer defaults for %s numeric context", (_name, value) => {
+		const template = new Template(
+			"{{ value | int }}|{{ value | int() }}|{{ value | int(7) }}|{{ value | int(default=8) }}|{{ value | int('fallback') }}",
+		);
+		expect(template.render({ value })).toBe("0|0|7|8|fallback");
+	});
+
+	it.each(["nan", "inf", "-inf", "1e309", "-1e309"])("uses integer defaults after float conversion of %j", (value) => {
+		const template = new Template(
+			"{% set number = value | float %}{{ number | int }}|{{ number | int() }}|{{ number | int(7) }}|{{ number | int(default=8) }}",
+		);
+		expect(template.render({ value })).toBe("0|0|7|8");
+	});
+
+	it.each([
+		["nan", "true|false|and|nan|nan|yes"],
+		["-NaN", "true|false|and|nan|nan|yes"],
+		["inf", "true|false|and|inf|inf|yes"],
+		["-inf", "true|false|and|-inf|-inf|yes"],
+		["0.0", "false|true|0.0|or|fallback|no"],
+		["-0.0", "false|true|-0.0|or|fallback|no"],
+		["1.5", "true|false|and|1.5|1.5|yes"],
+	])("uses Python float truthiness for %j", (value, expected) => {
+		const template = new Template(
+			"{% set number = value | float %}{% if number %}true{% else %}false{% endif %}|{{ not number }}|{{ number and 'and' }}|{{ number or 'or' }}|{{ number | default('fallback', true) }}|{{ 'yes' if number else 'no' }}",
+		);
+		expect(template.render({ value })).toBe(expected);
+	});
+
+	it("preserves truthiness of a NaN passed directly in context", () => {
+		const template = new Template(
+			"{% if number %}yes{% else %}no{% endif %}|{{ number and 'and' }}|{{ number or 'or' }}|{{ number | default('fallback', true) }}",
+		);
+		expect(template.render({ number: NaN })).toBe("yes|and|nan|nan");
+	});
 });
