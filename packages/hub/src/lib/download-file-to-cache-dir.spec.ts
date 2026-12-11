@@ -141,6 +141,67 @@ describe("downloadFileToCacheDir", () => {
 		expect(output).toBe(expectPointer);
 	});
 
+	test("existing symlinked and blob for a sha256 commit should not re-download it", async () => {
+		const revision = "a".repeat(64);
+		const expectPointer = _getSnapshotFile({
+			repo: DUMMY_REPO,
+			path: "README.md",
+			revision,
+		});
+		vi.mocked(stat).mockResolvedValue({} as Stats);
+
+		const output = await downloadFileToCacheDir({
+			repo: DUMMY_REPO,
+			path: "README.md",
+			fetch: fetchMock,
+			revision,
+		});
+
+		expect(stat).toHaveBeenCalledOnce();
+		expect(vi.mocked(stat).mock.calls[0][0]).toBe(expectPointer);
+		expect(pathsInfo).not.toHaveBeenCalled();
+		expect(fetchMock).not.toHaveBeenCalled();
+		expect(output).toBe(expectPointer);
+	});
+
+	test("uncached sha256 commit should symlink under the requested commit instead of lastCommit", async () => {
+		const revision = "b".repeat(64);
+		const expectPointer = _getSnapshotFile({
+			repo: DUMMY_REPO,
+			path: "README.md",
+			revision,
+		});
+		const expectedBlob = _getBlobFile({
+			repo: DUMMY_REPO,
+			etag: DUMMY_ETAG,
+		});
+
+		vi.mocked(lstat).mockResolvedValue({} as Stats);
+		vi.mocked(pathsInfo).mockResolvedValue([
+			{
+				oid: DUMMY_ETAG,
+				size: 55,
+				path: "README.md",
+				type: "file",
+				lastCommit: {
+					date: new Date(),
+					id: "c".repeat(64),
+					title: "Earlier commit",
+				},
+			},
+		]);
+
+		const output = await downloadFileToCacheDir({
+			repo: DUMMY_REPO,
+			path: "README.md",
+			fetch: fetchMock,
+			revision,
+		});
+
+		expect(createSymlink).toHaveBeenCalledWith({ sourcePath: expectedBlob, finalPath: expectPointer });
+		expect(output).toBe(expectPointer);
+	});
+
 	test("existing symlinked and blob with default revision should not re-download it", async () => {
 		// <cache>/<repo>/<revision>/snapshots/README.md
 		const expectPointer = _getSnapshotFile({

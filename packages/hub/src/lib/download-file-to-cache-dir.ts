@@ -13,7 +13,7 @@ import type { ReadableStream } from "node:stream/web";
 import { pipeline } from "node:stream/promises";
 import { createWriteStream } from "node:fs";
 
-export const REGEX_COMMIT_HASH: RegExp = new RegExp("^[0-9a-f]{40}$");
+export const REGEX_COMMIT_HASH: RegExp = new RegExp("^(?:[0-9a-f]{40}|[0-9a-f]{64})$");
 
 function getFilePointer(storageFolder: string, revision: string, relativeFilename: string): string {
 	const snapshotPath = join(storageFolder, "snapshots");
