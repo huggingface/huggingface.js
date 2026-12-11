@@ -414,8 +414,8 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		]);
 	});
 
-	it("litert-cli transformers llm", async () => {
-		const { displayOnModelPage, snippet: snippetFunc } = LOCAL_APPS["litert-cli"];
+	it("litert-lm transformers llm", async () => {
+		const { displayOnModelPage, snippet: snippetFunc } = LOCAL_APPS["litert-lm"];
 		const model: ModelData = {
 			id: "Qwen/Qwen3-0.6B",
 			pipeline_tag: "text-generation",
@@ -427,14 +427,16 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		const snippet = snippetFunc(model);
 
 		expect(displayOnModelPage(model)).toBe(true);
-		expect(snippet[0].setup).toEqual(`# Install LiteRT CLI from pip:
-pip install -U litert-cli-nightly`);
-		expect(snippet[0].content).toEqual(`# Run the model (the first run converts it to LiteRT and caches it):
-litert lm run Qwen/Qwen3-0.6B --prompt "What is the capital of France?"`);
+		expect(snippet[0].setup).toEqual(`# Install the converter and LiteRT-LM from pip:
+pip install -U "litert-torch>=0.11.1" litert-lm`);
+		expect(snippet[0].content).toEqual(`# Convert the checkpoint to a .litertlm file (once):
+litert-torch export_hf --model=Qwen/Qwen3-0.6B --output_dir=Qwen3-0.6B-litertlm --prefill_lengths='[256]' --cache_length=4096
+# Run the model:
+litert-lm run Qwen3-0.6B-litertlm/model.litertlm --prompt="What is the capital of France?"`);
 	});
 
-	it("litert-cli shown for each listed architecture", async () => {
-		const { displayOnModelPage } = LOCAL_APPS["litert-cli"];
+	it("litert-lm shown for each listed architecture", async () => {
+		const { displayOnModelPage } = LOCAL_APPS["litert-lm"];
 		// The checkpoints the snippet was run on, one per architecture.
 		const models: ModelData[] = [
 			{
@@ -484,8 +486,8 @@ litert lm run Qwen/Qwen3-0.6B --prompt "What is the capital of France?"`);
 		}
 	});
 
-	it("litert-cli not shown for litert-lm, quantized, gguf-only, mlx, adapter-only, base, large, vision or other-architecture models", async () => {
-		const { displayOnModelPage } = LOCAL_APPS["litert-cli"];
+	it("litert-lm not shown for litert-lm, quantized, gguf-only, mlx, adapter-only, base, large, vision or other-architecture models", async () => {
+		const { displayOnModelPage } = LOCAL_APPS["litert-lm"];
 		// Each model passes every check but the one it is named for (the vision model's architecture is not listed either).
 		const models: ModelData[] = [
 			{
@@ -542,6 +544,15 @@ litert lm run Qwen/Qwen3-0.6B --prompt "What is the capital of France?"`);
 				tags: ["transformers", "safetensors", "qwen3", "text-generation", "conversational"],
 				config: { architectures: ["Qwen3ForCausalLM"], model_type: "qwen3" },
 				safetensors: { parameters: { BF16: 9714698752 }, total: 297472, sharded: true },
+				inference: "",
+			},
+			{
+				// Above the 2.1B limit: converting it peaked at 59 GiB of RAM.
+				id: "Qwen/Qwen3-4B",
+				pipeline_tag: "text-generation",
+				tags: ["transformers", "safetensors", "qwen3", "text-generation", "conversational"],
+				config: { architectures: ["Qwen3ForCausalLM"], model_type: "qwen3" },
+				safetensors: { parameters: { BF16: 4022468096 }, total: 4022468096, sharded: true },
 				inference: "",
 			},
 			{

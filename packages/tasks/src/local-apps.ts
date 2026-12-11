@@ -119,12 +119,13 @@ function isMlxModel(model: ModelData) {
 	return model.tags.includes("mlx");
 }
 
-// LiteRT CLI estimates about 41 GB of RAM to convert a 4B-parameter checkpoint, so larger ones are left out.
-const LITERT_CLI_MAX_PARAMETERS = 4.1e9;
+// Converting with the snippet's flags peaked at 27 GiB of RAM for a 2.03B-parameter checkpoint (Qwen/Qwen3-1.7B) and at
+// 59 GiB for 4.02B (Qwen/Qwen3-4B), so larger ones are left out.
+const LITERT_LM_MAX_PARAMETERS = 2.1e9;
 
-// Architectures with a real checkpoint that `litert lm run` converted and that answered. Other architectures can stop
-// in the conversion.
-const LITERT_CLI_ARCHITECTURES = [
+// Architectures with a real checkpoint that `litert-torch export_hf` converted and that `litert-lm run` answered.
+// Other architectures can stop in the conversion.
+const LITERT_LM_ARCHITECTURES = [
 	"Gemma3ForCausalLM",
 	"Lfm2ForCausalLM",
 	"LlamaForCausalLM",
@@ -132,10 +133,10 @@ const LITERT_CLI_ARCHITECTURES = [
 	"Qwen3ForCausalLM",
 ];
 
-function isLiteRtCliModel(model: ModelData): boolean {
-	// `litert lm run <repo>` converts the repo's transformers checkpoint once, then runs it. Without a .litertlm file
-	// the CLI needs a config.json, so the entry needs a config with one of the architectures above and safetensors
-	// weights (which also leaves out GGUF-only repos). Their size is summed per dtype: `safetensors.total` is far below
+function isLiteRtLmConvertModel(model: ModelData): boolean {
+	// `litert-torch export_hf` converts the repo's transformers checkpoint to a .litertlm file, which `litert-lm run`
+	// then runs. The converter reads config.json, so the entry needs a config with one of the architectures above and
+	// safetensors weights (which also leaves out GGUF-only repos). Their size is summed per dtype: `safetensors.total` is far below
 	// that sum on some repos. Chat models only, since the snippet asks a question. Left out: MLX repos, quantized
 	// checkpoints (the converter rejects them) and .litertlm repos (they get the LiteRT-LM library snippet).
 	const parameters = Object.values(model.safetensors?.parameters ?? {}).reduce((sum, n) => sum + n, 0);
@@ -143,10 +144,10 @@ function isLiteRtCliModel(model: ModelData): boolean {
 		model.pipeline_tag === "text-generation" &&
 		model.tags.includes("conversational") &&
 		isTransformersModel(model) &&
-		LITERT_CLI_ARCHITECTURES.includes(model.config?.architectures?.[0] ?? "") &&
+		LITERT_LM_ARCHITECTURES.includes(model.config?.architectures?.[0] ?? "") &&
 		!model.config?.quantization_config &&
 		parameters > 0 &&
-		parameters <= LITERT_CLI_MAX_PARAMETERS &&
+		parameters <= LITERT_LM_MAX_PARAMETERS &&
 		!isMlxModel(model) &&
 		!model.tags.includes("litert-lm")
 	);
@@ -468,16 +469,24 @@ const snippetMlxLm = (model: ModelData): LocalAppSnippet[] => {
 	];
 };
 
-const snippetLiteRtCli = (model: ModelData): LocalAppSnippet[] => [
-	{
-		title: "Install from pip and run the model",
-		setup: ["# Install LiteRT CLI from pip:", "pip install -U litert-cli-nightly"].join("\n"),
-		content: [
-			"# Run the model (the first run converts it to LiteRT and caches it):",
-			`litert lm run ${model.id} --prompt "What is the capital of France?"`,
-		].join("\n"),
-	},
-];
+const snippetLiteRtLmConvert = (model: ModelData): LocalAppSnippet[] => {
+	const outputDir = `${model.id.split("/").pop()}-litertlm`;
+	return [
+		{
+			title: "Install from pip, convert and run the model",
+			setup: [
+				"# Install the converter and LiteRT-LM from pip:",
+				'pip install -U "litert-torch>=0.11.1" litert-lm',
+			].join("\n"),
+			content: [
+				"# Convert the checkpoint to a .litertlm file (once):",
+				`litert-torch export_hf --model=${model.id} --output_dir=${outputDir} --prefill_lengths='[256]' --cache_length=4096`,
+				"# Run the model:",
+				`litert-lm run ${outputDir}/model.litertlm --prompt="What is the capital of France?"`,
+			].join("\n"),
+		},
+	];
+};
 
 const getLocalServerPort = (model: ModelData): number => (isMlxModel(model) ? 8080 : 9931);
 
@@ -860,12 +869,12 @@ export const LOCAL_APPS = {
 		displayOnModelPage: isToolCallingLocalAgentModel,
 		snippet: snippetOpenClaw,
 	},
-	"litert-cli": {
-		prettyLabel: "LiteRT CLI",
-		docsUrl: "https://github.com/google-ai-edge/LiteRT-CLI",
+	"litert-lm": {
+		prettyLabel: "LiteRT-LM",
+		docsUrl: "https://ai.google.dev/edge/litert-lm/tutorials/convert-and-run",
 		mainTask: "text-generation",
-		displayOnModelPage: isLiteRtCliModel,
-		snippet: snippetLiteRtCli,
+		displayOnModelPage: isLiteRtLmConvertModel,
+		snippet: snippetLiteRtLmConvert,
 	},
 } satisfies Record<string, LocalApp>;
 
