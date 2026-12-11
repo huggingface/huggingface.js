@@ -1251,6 +1251,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/NeurodxAI/manas-1",
 		countDownloads: `path_extension:"pt"`,
 	},
+	"marcos": {
+		prettyLabel: "MarCos",
+		repoName: "MarCos",
+		repoUrl: "https://github.com/Ljyustc/MarCos",
+		filter: false,
+		countDownloads: `path_extension:"pt" OR path_extension:"ckpt" OR path:"Codi_qwen0.5B_pretrain/pytorch_model.bin" OR path:"Codi_qwen0.5B_scratch/pytorch_model.bin" OR path:"Coconut_qwen0.5B_pretrain" OR path:"Coconut_qwen3B_scratch"`,
+	},
 	"mars5-tts": {
 		prettyLabel: "MARS5-TTS",
 		repoName: "MARS5-TTS",
