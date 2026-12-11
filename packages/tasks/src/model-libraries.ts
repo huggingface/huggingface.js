@@ -1251,7 +1251,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/NeurodxAI/manas-1",
 		countDownloads: `path_extension:"pt"`,
 	},
-	"marcos": {
+	marcos: {
 		prettyLabel: "MarCos",
 		repoName: "MarCos",
 		repoUrl: "https://github.com/Ljyustc/MarCos",
