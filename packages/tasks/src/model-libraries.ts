@@ -2364,11 +2364,11 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		countDownloads: `path_extension:"safetensors"`,
 	},
 	"vidu-s3": {
-		prettyLabel: "Vidu S3",
+		prettyLabel: "Vidu-S3",
 		repoName: "Vidu-S3",
 		repoUrl: "https://github.com/shengshu-ai/Vidu-S3",
 		filter: false,
-		countDownloads: `path_extension:"safetensors" OR path_filename:"model_index" OR path_filename:"config"`,
+		countDownloads: `path:"avatar-mini/backbone/bf16/config.json" OR path:"avatar-mini/backbone/quantized/config.json" OR path:"avatar-pro/backbone/bf16/config.json" OR path:"avatar-pro/backbone/quantized/config.json" OR path:"editing-mini/backbone/bf16/config.json" OR path:"editing-mini/backbone/quantized/config.json" OR path:"editing-pro/backbone/bf16/config.json" OR path:"editing-pro/backbone/quantized/config.json"`,
 	},
 	"wan2.2": {
 		prettyLabel: "Wan2.2",
