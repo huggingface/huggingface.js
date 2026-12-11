@@ -8,7 +8,7 @@
  *
  * Auto-generated from TGI specs.
  * For more details, check out
- * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks/scripts/inference-tgi-import.ts.
+ * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks-gen/scripts/inference-tgi-import.ts.
  */
 export interface TextGenerationInput {
 	inputs: string;
@@ -115,7 +115,7 @@ export type Type = "json" | "regex" | "json_schema";
  *
  * Auto-generated from TGI specs.
  * For more details, check out
- * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks/scripts/inference-tgi-import.ts.
+ * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks-gen/scripts/inference-tgi-import.ts.
  */
 export interface TextGenerationOutput {
 	details?: TextGenerationOutputDetails;
@@ -161,7 +161,7 @@ export interface TextGenerationOutputToken {
  *
  * Auto-generated from TGI specs.
  * For more details, check out
- * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks/scripts/inference-tgi-import.ts.
+ * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks-gen/scripts/inference-tgi-import.ts.
  */
 export interface TextGenerationStreamOutput {
 	details?: TextGenerationStreamOutputStreamDetails;

@@ -8,7 +8,7 @@
  *
  * Auto-generated from TGI specs.
  * For more details, check out
- * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks/scripts/inference-tgi-import.ts.
+ * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks-gen/scripts/inference-tgi-import.ts.
  */
 export interface ChatCompletionInput {
 	/**
@@ -210,7 +210,7 @@ export interface ChatCompletionInputTool {
  *
  * Auto-generated from TGI specs.
  * For more details, check out
- * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks/scripts/inference-tgi-import.ts.
+ * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks-gen/scripts/inference-tgi-import.ts.
  */
 export interface ChatCompletionOutput {
 	choices: ChatCompletionOutputComplete[];
@@ -273,7 +273,7 @@ export interface ChatCompletionOutputUsage {
  *
  * Auto-generated from TGI specs.
  * For more details, check out
- * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks/scripts/inference-tgi-import.ts.
+ * https://github.com/huggingface/huggingface.js/blob/main/packages/tasks-gen/scripts/inference-tgi-import.ts.
  */
 export interface ChatCompletionStreamOutput {
 	choices: ChatCompletionStreamOutputChoice[];
