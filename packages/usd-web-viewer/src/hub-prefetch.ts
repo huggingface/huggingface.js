@@ -5,6 +5,7 @@
 // revision to pin, and their tree API takes none either.
 const RESOLVE =
 	/^(https:\/\/(?:huggingface\.co|hf\.co))\/((?:datasets\/|spaces\/|kernels\/)?)([^/?#]+\/[^/?#]+)\/resolve\/([^/?#]+)\/([^?#]+)$/;
+const COMMIT_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const LAYER = /\.(usd|usda|usdc)$/i;
 const SIMREADY_PACKAGE = "com.nvidia.simready.packaging.json";
 const MAX_FILES = 256;
@@ -100,13 +101,13 @@ export async function pinHubRevision(rootUrl: string, request: Request): Promise
 		return rootUrl;
 	}
 	const [, origin, prefix, repo, revision] = match;
-	if (/^[0-9a-f]{40}$/.test(revision)) {
+	if (COMMIT_HASH.test(revision)) {
 		return rootUrl;
 	}
 	try {
 		const response = await request(`${origin}/api/${prefix || "models/"}${repo}/revision/${revision}?expand%5B%5D=sha`);
 		const { sha }: { sha?: string } = response.ok ? await response.json() : {};
-		if (!/^[0-9a-f]{40}$/.test(sha ?? "")) {
+		if (!COMMIT_HASH.test(sha ?? "")) {
 			return rootUrl;
 		}
 		return rootUrl.replace(`/resolve/${revision}/`, `/resolve/${sha}/`);
