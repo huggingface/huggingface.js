@@ -1705,6 +1705,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.qwen3_tts,
 		filter: false,
 	},
+	radiance: {
+		prettyLabel: "Radiance",
+		repoName: "Radiance",
+		repoUrl: "https://hub.docker.com/r/stilldeadcode/radiance",
+		filter: false,
+		countDownloads: `path_extension:"rad"`,
+	},
 	recurrentgemma: {
 		prettyLabel: "RecurrentGemma",
 		repoName: "recurrentgemma",
