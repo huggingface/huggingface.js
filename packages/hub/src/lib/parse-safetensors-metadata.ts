@@ -93,15 +93,14 @@ const QUANTIZATION_AUXILIARY_SUFFIXES = [
 	"weight_g_idx",
 ];
 
-/**
- * MXFP4 block scales as gpt-oss names them: `..._blocks` holds the packed weights, `..._scales` the
- * per-32-element UE8M0 exponents. The separator is an underscore rather than a dot, so
- * `QUANTIZATION_AUXILIARY_SUFFIXES` cannot see them and they were counted as parameters — 3% of the
- * reported total for both gpt-oss sizes.
- */
-const MXFP4_SCALES_SUFFIX = "_scales";
+/** MXFP4 block scales: `..._scales` in gpt-oss, `..._scale` elsewhere. Underscore-joined, so the suffix list above misses them. */
+const MXFP4_SCALES_SUFFIXES = ["_scales", "_scale"];
 
-/** Underscore-joined scale names ModelOpt uses for fused expert tensors (see `shouldSkipTensor`). */
+/**
+ * Underscore-joined scale names ModelOpt uses for fused expert tensors (see `shouldSkipTensor`).
+ * Some fp8 checkpoints use the same naming, e.g. `model.llm.layers.0.mlp.experts.w1_weight_scale`
+ * in thinkingmachines/Inkling-2-Small-MXFP8 (one UE8M0 exponent per 32 weights stored as `U8`).
+ */
 const MODELOPT_FUSED_SCALE_SUFFIXES = ["_weight_scale", "_weight_scale_2", "_input_scale"];
 
 /**
@@ -413,6 +412,11 @@ async function parseHeaderFromBlob(path: string, blob: Blob | null): Promise<Saf
 
 	// Read the length and (usually) the whole header in a single request
 	const prefix = new Uint8Array(await blob.slice(0, HEADER_SPECULATIVE_READ_LENGTH).arrayBuffer());
+	if (prefix.byteLength < 8) {
+		throw new SafetensorParseError(
+			`Failed to parse file ${path}: file is ${prefix.byteLength} bytes, too short for a safetensors header.`,
+		);
+	}
 	const lengthOfHeader = new DataView(prefix.buffer).getBigUint64(0, true);
 	// ^little-endian
 	if (lengthOfHeader <= 0) {
@@ -1280,10 +1284,8 @@ export function getQuantizationMultiplier(
 		}
 
 		case "mxfp4":
-			if (dtype === "U8" && tensorName.includes("_blocks")) {
-				return 2;
-			}
-			return 1;
+			/// scales are skipped before this, so any remaining U8 is two packed values
+			return dtype === "U8" ? 2 : 1;
 
 		case "gptq":
 		case "awq":
@@ -1472,16 +1474,16 @@ function shouldSkipTensor(
 		return suffix === "scales" || (suffix === "biases" && mode === "affine");
 	}
 
-	// gpt-oss-style mxfp4 keeps the UE8M0 block exponents in `..._scales` next to `..._blocks`.
-	// Gated on the U8 container the scales actually use, so a learnable `*_scales` parameter in some
-	// other architecture is left alone.
+	/// U8-gated, so a learnable `*_scale` in another architecture is left alone
 	if (quantMethod === "mxfp4") {
-		return dtype === "U8" && getTensorSuffix(tensorName).endsWith(MXFP4_SCALES_SUFFIX);
+		const suffix = getTensorSuffix(tensorName);
+		return dtype === "U8" && MXFP4_SCALES_SUFFIXES.some((s) => suffix.endsWith(s));
 	}
 
-	// ModelOpt names the scales of fused (3D) expert tensors after the tensor itself, e.g.
-	// `…experts.gate_up_proj_weight_scale`, so the dot-separated suffix check above can't see them.
-	if (quantMethod === "modelopt") {
+	// ModelOpt and some fp8 checkpoints name the scales of fused (3D) expert tensors after the tensor
+	// itself, e.g. `…experts.gate_up_proj_weight_scale` / `…experts.w1_weight_scale`, so the
+	// dot-separated suffix check above can't see them.
+	if (quantMethod === "modelopt" || quantMethod === "fp8") {
 		const suffix = getTensorSuffix(tensorName);
 		return MODELOPT_FUSED_SCALE_SUFFIXES.some((s) => suffix.endsWith(s));
 	}

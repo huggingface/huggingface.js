@@ -1,5 +1,9 @@
 import type { ModelData, TransformersInfo } from "./model-data.js";
-import type { WidgetExampleTextInput, WidgetExampleSentenceSimilarityInput } from "./widget-example.js";
+import type {
+	WidgetExampleAssetInput,
+	WidgetExampleTextInput,
+	WidgetExampleSentenceSimilarityInput,
+} from "./widget-example.js";
 import { LIBRARY_TASK_MAPPING, REMOVED_IN_V5_TRANSFORMERS_PIPELINES } from "./library-to-tasks.js";
 import { getModelInputSnippet } from "./snippets/inputs.js";
 import type { ChatCompletionInputMessage } from "./tasks/index.js";
@@ -82,6 +86,16 @@ model = AutoAdapterModel.from_pretrained("${escapeStringForJson(
 	)}")
 model.load_adapter("${model.id}", set_active=True)`,
 ];
+
+export const akeratos = (model: ModelData): string[] => {
+	const dir = model.id.split("/").pop() ?? "model";
+	return [
+		`# Needs an Apple silicon Mac with macOS 14 or later
+pip install akeratos huggingface_hub`,
+		`hf download ${model.id} --local-dir ${dir}
+bake generate ${dir} --prompt "The capital of France is"`,
+	];
+};
 
 export const alkove = (model: ModelData): string[] => {
 	const name = /^alkove-([a-z]+)-/.exec(model.id.split("/").pop() ?? "")?.[1] ?? "focus";
@@ -393,6 +407,26 @@ from clientside.clients import make_hugging_face_client
 cxr_client = make_hugging_face_client('cxr_model')
 print(cxr_client.get_image_embeddings_from_images([img]))`,
 ];
+
+export const imrnns = (model: ModelData): string[] => {
+	// Other IMRNNs repositories may not use the canonical checkpoint layout.
+	if (model.id.toLowerCase() !== "yashsaxena21/imrnns") {
+		return [];
+	}
+
+	return [
+		`# pip install imrnns
+
+from imrnns import IMRNNAdapter
+
+adapter = IMRNNAdapter.from_pretrained(
+    repo_id="yashsaxena21/IMRNNs",
+    encoder="minilm",
+    dataset="scifact",
+    device="cpu",
+)`,
+	];
+};
 
 export const depth_anything_v2 = (model: ModelData): string[] => {
 	let encoder: string;
@@ -845,6 +879,23 @@ for text in model.generate(
 `,
 ];
 
+export const easydetect = (model: ModelData): string[] => {
+	// the picture of the model card's widget, or one of the Hub's sample pictures
+	const picture =
+		(model.widgetData?.[0] as WidgetExampleAssetInput | undefined)?.src ??
+		"https://huggingface.co/datasets/mishig/sample_images/resolve/main/savanna.jpg";
+	return [
+		`# pip install -U easydetect
+from easydetect import Detector
+
+# the model this repository's config.json names (or hf:${model.id}/<file>.onnx)
+model = Detector("hf:${model.id}")
+result = model("${escapeStringForJson(picture)}")[0]
+result.save("result.jpg")
+print(result.summary())`,
+	];
+};
+
 export const edsnlp = (model: ModelData): string[] => {
 	const packageName = nameWithoutNamespace(model.id).replaceAll("-", "_");
 	return [
@@ -990,6 +1041,24 @@ print(f'Accuracy {accuracy_score(y_test, predictions):.2%}')
 # print(f'AUROC {roc_auc_score(y_test, probas[:, 1]):.2%}')`;
 	return [installSnippet, classificationSnippet, regressionsSnippet, matchingSnippet];
 };
+
+export const flide = (model: ModelData): string[] => [
+	`# Install Flide and serve the model on localhost:8000
+pip install flide torchvision
+flide serve --model ${model.id}`,
+	`# Ask a yes/no question and a choice question about one support ticket
+curl http://localhost:8000/v1/systemone \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "state": {"ticket": "I was charged twice for order 4471 and the refund page shows an error."},
+    "questions": {
+      "refund": {"type": "noul", "instructions": "The customer wants money back"},
+      "team": {"type": "choice", "instructions": "Which team should handle this ticket?",
+               "criteria": {"billing": "billing", "tech": "technical support", "shipping": "shipping"}}
+    }
+  }'
+# answers.refund.noul is the probability of yes, answers.team.probabilities has one per option`,
+];
 
 export const fse = (model: ModelData): string[] => {
 	if (model.config?.model_type === "fse") {
@@ -1579,6 +1648,47 @@ export const ltx = (model: ModelData): string[] => {
 	return _isLtx25Model(model) ? _ltx25Snippets(model, localDir, tags) : _ltx23Snippets(model, localDir, tags);
 };
 
+const LIBREYOLO_LOADER_TASKS = new Set([
+	"object-detection",
+	"image-segmentation",
+	"keypoint-detection",
+	"image-classification",
+	"depth-estimation",
+]);
+
+export const libreyolo = (model: ModelData): string[] => {
+	// Repos tagged libreyolo-custom-loader need another entry point (LibreSAM, LibreOpenVocab, ...), see their model card.
+	if (
+		!model.pipeline_tag ||
+		!LIBREYOLO_LOADER_TASKS.has(model.pipeline_tag) ||
+		model.tags.includes("libreyolo-custom-loader")
+	) {
+		return [
+			`# pip install libreyolo
+# See the model card for usage: https://huggingface.co/${model.id}`,
+		];
+	}
+	return [
+		`# pip install libreyolo
+from libreyolo import LibreYOLO
+
+model = LibreYOLO("${model.id}")
+results = model("https://raw.githubusercontent.com/LibreYOLO/libreyolo/release/libreyolo/assets/guggenheim-bilbao.jpg", save=True)`,
+	];
+};
+
+export const liteparse = (): string[] => [
+	`# pip install liteparse
+from liteparse import LiteParse, models
+
+models.pull("ocria-nano")  # once: downloads this model and ONNX Runtime
+result = LiteParse(ocr_backend="ocria-nano", output_format="markdown").parse("scan.pdf")
+print(result.text)`,
+	`# CLI: pip install liteparse, npm i -g @llamaindex/liteparse or cargo install liteparse
+lit models pull ocria-nano
+lit parse scan.pdf --format markdown`,
+];
+
 export const lightning_ir = (model: ModelData): string[] => {
 	if (model.tags.includes("bi-encoder")) {
 		return [
@@ -1702,6 +1812,42 @@ python -m lerobot.record \\
 		return smolvlaSnippets;
 	}
 	return [];
+};
+
+export const limx_dynamics = (model: ModelData): string[] => {
+	const download = `# Download the repository (each robot model has its own folder, see the model card)
+hf download ${model.id} --local-dir ./${model.id.split("/").pop()}`;
+	if (model.tags.includes("mjcf") || model.tags.includes("urdf")) {
+		return [
+			download,
+			`# Load a robot model in MuJoCo
+# pip install mujoco huggingface_hub
+import glob
+import mujoco
+from huggingface_hub import snapshot_download
+
+path = snapshot_download("${model.id}")
+paths = sorted(glob.glob(f"{path}/**/xml/*.xml", recursive=True))
+print(paths)  # MJCF files, one per robot model
+model = mujoco.MjModel.from_xml_path(paths[0])`,
+		];
+	}
+	if (model.tags.includes("onnx")) {
+		return [
+			download,
+			`# Load an RL policy with ONNX Runtime
+# pip install onnxruntime huggingface_hub
+import glob
+import onnxruntime as ort
+from huggingface_hub import snapshot_download
+
+path = snapshot_download("${model.id}")
+paths = sorted(glob.glob(f"{path}/**/policy.onnx", recursive=True))
+print(paths)  # one policy per robot model
+session = ort.InferenceSession(paths[0])`,
+		];
+	}
+	return [download];
 };
 
 export const litert_lm = (model: ModelData): string[] => [
@@ -2102,6 +2248,41 @@ export const pyannote_audio = (model: ModelData): string[] => {
 	return pyannote_audio_model(model);
 };
 
+export const redefiner = (model: ModelData): string[] => {
+	if (!model.config?.model_type) {
+		// a pointer repo: config.json names a base model and ships its own default rulebook
+		return [
+			`pip install redefiner`,
+			`from redefiner import Tagger
+
+tagger = Tagger.from_pretrained("${model.id}")  # loads the base model's weights
+
+entities = tagger.extract("Your text here.")  # uses this repo's default rulebook`,
+		];
+	}
+	return [
+		`pip install redefiner`,
+		`from redefiner import Tagger
+
+tagger = Tagger.from_pretrained("${model.id}")  # GPU if available, else CPU
+
+# Define the entity types to extract, and any rules, in plain English
+rulebook = """[RULES]
+Extract every entity of the supplied types. Return exact spans from the text.
+
+[TYPE] PERSON
+[DESCRIPTION] A person's name.
+PE1 Label the full name; leave out titles such as "Dr" or "Prof".
+
+[TYPE] ORGANIZATION
+[DESCRIPTION] A company, university or other institution.
+"""
+
+entities = tagger.extract("Prof Ada Lovelace corresponded with the Royal Society.", rulebook)
+# [{'start': 5, 'end': 17, 'text': 'Ada Lovelace', 'label': 'PERSON', 'confidence': ...}, ...]`,
+	];
+};
+
 export const relik = (model: ModelData): string[] => [
 	`from relik import Relik
 
@@ -2113,6 +2294,17 @@ export const renderformer = (model: ModelData): string[] => [
 
 from renderformer import RenderFormerRenderingPipeline
 pipeline = RenderFormerRenderingPipeline.from_pretrained("${model.id}")`,
+];
+
+export const reverb_tts = (model: ModelData): string[] => [
+	`# pip install reverb-tts
+import soundfile as sf
+from reverb_tts import TTS
+
+tts = TTS.from_pretrained("${model.id}")
+voice = tts.preset_voice("en_male_narrator_1")
+audio = tts.generate("Hello! This is a preset voice speaking.", voice, language="en")
+sf.write("output.wav", audio, tts.sample_rate)`,
 ];
 
 export const routee_powertrain = (model: ModelData): string[] => [
@@ -2182,6 +2374,19 @@ export const torch_pointcloud = (model: ModelData): string[] => [
 model = tp.create_model("${nameWithoutNamespace(model.id)}", pretrained=True)`,
 ];
 
+export const s1s2 = (model: ModelData): string[] => [
+	`npm i @s1s2/web onnxruntime-web @huggingface/transformers`,
+	`import { S1S2 } from "@s1s2/web";
+
+// Runs in the browser (WebGPU). manifest.json is the default manifest of this repo.
+const model = await S1S2.load({ manifest: "https://huggingface.co/${model.id}/resolve/main/manifest.json" });
+const s = await model.decide({
+	input: "Arrived late, but works great.",
+	questions: [{ name: "positive", type: "predicate", instructions: "Is this review positive?" }],
+});
+console.log(s.answers[0].probability, s.answers[0].margin);`,
+];
+
 export const saelens = (/* model: ModelData */): string[] => [
 	`# pip install sae-lens
 from sae_lens import SAE
@@ -2231,6 +2436,17 @@ from skops.io import load
 model = load(hf_hub_download("${model.id}", "${escapeStringForJson(modelFile)}"))`,
 	];
 };
+
+export const simons = (model: ModelData): string[] => [
+	`pip install simons-forecasting`,
+	`from simons import Simons
+
+model = Simons.from_pretrained("${model.id}")  # device="cuda" to run on a GPU`,
+	`import torch
+
+history = torch.randn(8, 2000).cumsum(-1)  # [batch, time]; NaN marks missing values
+quantiles = model.forecast(history, horizon=96)  # [batch, 96, 9]: quantiles 0.1 to 0.9`,
+];
 
 export const sklearn = (model: ModelData): string[] => {
 	const declaredFile = model.config?.sklearn?.model?.file;
@@ -2648,13 +2864,40 @@ const autoModelClass = (model: ModelData): string | undefined => {
 	return autoModel && isValidIdentifier(autoModel) ? autoModel : undefined;
 };
 
+const transformersDecisionSnippet = (model: ModelData, remote_code_snippet: string): string =>
+	[
+		"from transformers import pipeline",
+		"",
+		`decide = pipeline("decision", model="${model.id}"` + remote_code_snippet + ")",
+		"decision = decide(",
+		"    {",
+		'        "state": "I was charged twice for my order and want a refund.",',
+		'        "questions": {',
+		'            "department": {',
+		'                "type": "choice",',
+		'                "instructions": "Which team should handle this?",',
+		'                "criteria": {',
+		'                    "billing": "Payments and refunds",',
+		'                    "technical": "Bugs and technical issues",',
+		'                    "sales": "Pricing and subscriptions",',
+		"                },",
+		"            },",
+		"        },",
+		"    }",
+		")",
+	].join("\n");
+
 export const transformers = (model: ModelData): string[] => {
+	const remote_code_snippet = model.tags.includes(TAG_CUSTOM_CODE) ? ", trust_remote_code=True" : "";
+
 	const info = transformersSnippetInfo(model);
 	if (!info) {
 		return [`# ⚠️ Type of model unknown`];
 	}
 	const auto_model = autoModelClass(model) ?? "AutoModel";
-	const remote_code_snippet = model.tags.includes(TAG_CUSTOM_CODE) ? ", trust_remote_code=True" : "";
+	if (auto_model == "AutoModelForDecision") {
+		return [transformersDecisionSnippet(model, remote_code_snippet)];
+	}
 
 	const autoSnippet = [];
 	if (info.processor) {
@@ -2797,6 +3040,27 @@ const documents = [
 const inputs = tokenizer(new Array(documents.length).fill(query), { text_pair: documents, padding: true, truncation: true });
 const { logits } = await model(inputs);
 console.log(logits.sigmoid().tolist()); // one relevance score per document`,
+		];
+	}
+
+	// transformers.js has no keypoint-detection pipeline (pipeline('keypoint-detection') throws "Unsupported pipeline"),
+	// so pose estimation models such as ViTPose are run directly and their heatmaps are post-processed instead.
+	if (model.pipeline_tag === "keypoint-detection") {
+		return [
+			`// npm i ${libName}
+import { AutoModel, AutoImageProcessor, RawImage } from '${libName}';
+
+const model = await AutoModel.from_pretrained('${model.id}');
+const processor = await AutoImageProcessor.from_pretrained('${model.id}');
+
+const image = await RawImage.read('https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/ryan-gosling.jpg');
+const inputs = await processor(image);
+const { heatmaps } = await model(inputs);
+
+// ViTPose is a top-down model: pass one box per person, in COCO format [x, y, width, height]
+const boxes = [[[0, 0, image.width, image.height]]];
+const results = processor.post_process_pose_estimation(heatmaps, boxes)[0][0];
+console.log(results); // { bbox, scores, labels, keypoints }`,
 		];
 	}
 
@@ -2954,6 +3218,14 @@ image = sana(
     pag_guidance_scale=2.0,
     num_inference_steps=18,
 ) `,
+];
+
+export const versormt = (model: ModelData): string[] => [
+	`# pip install versormt
+from versormt import Translator
+
+translator = Translator.from_pretrained("${model.id}")
+translator.translate("Where is the train station?", src="en", tgt="pl")`,
 ];
 
 export const vibevoice = (model: ModelData): string[] => [
@@ -3163,6 +3435,14 @@ processor.cutout(image, alpha).save("output.png")`;
 
 	return [installSnippet, predictSnippet, manualSnippet];
 };
+
+export const subcut = (model: ModelData): string[] => [
+	`# pip install git+https://github.com/deepak-raven/SubCut.git
+from subcut import SubCutPipeline
+
+pipe = SubCutPipeline.from_pretrained("${model.id}")
+alpha = pipe("wallpaper.jpg")`,
+];
 
 export const supertonic = (): string[] => [
 	`from supertonic import TTS
@@ -3480,6 +3760,32 @@ export const nemo = (model: ModelData): string[] => {
 	return command ?? [`# tag did not correspond to a valid NeMo domain.`];
 };
 
+export const neurobrix = (model: ModelData): string[] => {
+	const cardData = model.cardData as Record<string, unknown> | undefined;
+	const baseModel = Array.isArray(model.cardData?.base_model)
+		? model.cardData.base_model[0]
+		: model.cardData?.base_model;
+	const id = (typeof cardData?.neurobrix_id === "string" ? cardData.neurobrix_id : undefined) ?? baseModel ?? model.id;
+	// One argument set per pipeline, as the CLI expects them (`neurobrix run --help`).
+	const args: Record<string, string> = {
+		"automatic-speech-recognition": `--audio recording.wav`,
+		"audio-text-to-text": `--audio recording.wav --prompt "Summarize this recording."`,
+		"image-to-image": `--input-image photo.png --output result.png`,
+		"image-text-to-text": `--input-image photo.jpg --prompt "What is in this image?"`,
+		"any-to-any": `--mode text --input-image photo.jpg --prompt "Describe this image."`,
+		"text-to-image": `--prompt "a lighthouse at dusk" --output image.png`,
+		"text-to-video": `--prompt "a hot air balloon over mountains" --output video.mp4`,
+		"image-to-video": `--input-image first_frame.png --prompt "the camera slowly pulls back" --output video.mp4`,
+		"text-to-speech": `--prompt "Hello from my own GPU."${id === "hexgrad/Kokoro-82M" ? " --speaker af_heart" : ""} --output speech.wav`,
+	};
+	const run = args[model.pipeline_tag ?? ""] ?? `--prompt "Hello"`;
+	return [
+		`# pip install neurobrix
+neurobrix import ${id} --accept-license
+neurobrix run --model ${id} ${run}`,
+	];
+};
+
 export const outetts = (model: ModelData): string[] => {
 	// Don’t show this block on GGUF / ONNX mirrors
 	const t = model.tags ?? [];
@@ -3612,6 +3918,17 @@ export const hezar = (model: ModelData): string[] => [
 	`from hezar import Model
 
 model = Model.load("${model.id}")`,
+];
+
+export const yhatmodels = (model: ModelData): string[] => [
+	`pip install yhatmodels`,
+	`from yhatmodels import ChakraTS
+
+model = ChakraTS.from_pretrained("${model.id}")  # the first time, accept the license in your browser`,
+	`import numpy as np
+
+history = 10 + np.sin(np.arange(500) / 24 * 2 * np.pi)  # any series: sales, demand, sensor readings
+q = model.forecast(history, h=48)  # the next 48 steps: quantiles 0.1, 0.5 and 0.9`,
 ];
 
 export const zao = (model: ModelData): string[] => [
