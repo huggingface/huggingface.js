@@ -114,7 +114,7 @@
 		},
 		"ChatCompletionStreamOutputDeltaToolCall": {
 			"type": "object",
-			"required": ["index", "id", "type", "function"],
+			"required": ["index", "function"],
 			"properties": {
 				"function": {
 					"$ref": "#/$defs/ChatCompletionStreamOutputFunction"
