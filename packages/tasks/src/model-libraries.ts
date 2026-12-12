@@ -1480,6 +1480,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/nvidia-medtech",
 		countDownloads: `path_extension:"pt" OR path_extension:"safetensors" OR path:"config.json"`,
 	},
+	"onnx-asr": {
+		prettyLabel: "onnx-asr",
+		repoName: "onnx-asr",
+		repoUrl: "https://github.com/istupakov/onnx-asr",
+		docsUrl: "https://istupakov.github.io/onnx-asr/",
+		filter: false,
+	},
 	"onnxruntime-genai": {
 		prettyLabel: "ONNX Runtime GenAI",
 		repoName: "ONNX Runtime GenAI",
