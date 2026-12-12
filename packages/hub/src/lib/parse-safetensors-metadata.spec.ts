@@ -6,6 +6,7 @@ import {
 	isQuantizedTensor,
 	matchesCompressedTensorsTarget,
 	computeNumOfParamsByDtypeSingleFile,
+	computeParameterCountByComponent,
 	getQuantizationMultiplier,
 	validateTensorEntry,
 	parseTotalParameters,
@@ -766,6 +767,219 @@ describe("parseSafetensorsMetadata", () => {
 		});
 	});
 
+	describe("computeParameterCountByComponent", () => {
+		const tensor = (dtype: Dtype, shape: number[]): TensorInfo => ({ dtype, shape, data_offsets: [0, 0] });
+		const ngramShard = (index: number, rows: number): Record<string, TensorInfo> => ({
+			[`model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_${index}.weight`]: tensor("BF16", [
+				rows,
+				4,
+			]),
+		});
+
+		it("reports the n-gram table and MTP head a Qwen config declares", () => {
+			const components = computeParameterCountByComponent(
+				[
+					{ ...ngramShard(0, 8_032), "model.language_model.layers.1.ple.key_proj.weight": tensor("BF16", [64, 64]) },
+					{ ...ngramShard(1, 8_032), "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) },
+				],
+				{ text_config: { ngram_vocab_size_base: 1_000, ple_embed_dim: 64, mtp_num_hidden_layers: 1 } },
+			);
+
+			// 64_256 stored for 64_000 declared: each head's rows are rounded up from the base
+			assert.deepStrictEqual(components, { ngram: 64_256, mtp: 100 });
+		});
+
+		it("drops a table that does not add up to the size the config declares", () => {
+			const components = computeParameterCountByComponent(
+				[{ ...ngramShard(0, 8_032), "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) }],
+				{ text_config: { ngram_vocab_size_base: 1_000, ple_embed_dim: 64, mtp_num_hidden_layers: 1 } },
+			);
+
+			assert.deepStrictEqual(components, { mtp: 100 });
+		});
+
+		it("reports nothing the config does not declare", () => {
+			const components = computeParameterCountByComponent(
+				[{ ...ngramShard(0, 16_000), "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) }],
+				{},
+			);
+
+			assert.strictEqual(components, undefined);
+		});
+
+		it("counts DeepSeek Engram tables and a packed DSpark draft model with the parameterCount rules", () => {
+			const quantConfig = { quant_method: "fp8", expert_dtype: "fp4" };
+			const components = computeParameterCountByComponent(
+				[
+					{
+						"layers.1.engram.embed.weight": tensor("F8_E4M3", [100, 8]),
+						"layers.1.engram.embed.scale": tensor("F8_E8M0", [100, 1]),
+						"layers.14.engram.embed.weight": tensor("F8_E4M3", [200, 8]),
+						"layers.1.engram.wkv.weight": tensor("F8_E4M3", [8, 8]),
+						"mtp.0.ffn.experts.0.w1.weight": tensor("I8", [4, 4]),
+						"mtp.0.attn.wq.weight": tensor("F8_E4M3", [4, 4]),
+					},
+				],
+				{
+					quantization_config: quantConfig,
+					text_config: {
+						engram_num_embeddings: [100, 200],
+						engram_head_dim: 8,
+						num_nextn_predict_layers: 3,
+						dspark_block_size: 5,
+					},
+				},
+				quantConfig,
+			);
+
+			// the I8 experts hold two FP4 parameters per byte, and the block scales none
+			assert.deepStrictEqual(components, { engram: 2_400, dspark: 48 });
+		});
+
+		it("reads the declaration from any sub-config", () => {
+			const header = { "model.mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) };
+
+			assert.deepStrictEqual(
+				computeParameterCountByComponent([header], { mtp_config: { num_nextn_predict_layers: 8 } }),
+				{ mtp: 100 },
+			);
+			assert.deepStrictEqual(
+				computeParameterCountByComponent([header], { backbone_configs: { text_config: { num_mtp_layers: 3 } } }),
+				{ mtp: 100 },
+			);
+		});
+
+		it("reports the weights of an MTP head the config switches off", () => {
+			const components = computeParameterCountByComponent([{ "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) }], {
+				text_config: { mtp_num_hidden_layers: 0 },
+			});
+
+			assert.deepStrictEqual(components, { mtp: 100 });
+		});
+
+		it("reports a DSpark draft model declared without an MTP layer count", () => {
+			const components = computeParameterCountByComponent(
+				[{ "model.mtp.0.self_attn.weight": tensor("BF16", [10, 10]) }],
+				{ dspark_block_size: 7, num_nextn_predict_layers: 0 },
+			);
+
+			assert.deepStrictEqual(components, { dspark: 100 });
+		});
+
+		describe("MTP modules stored as extra layers (DeepSeek-V3 layout)", () => {
+			const layer = (prefix: string, index: number): Record<string, TensorInfo> => ({
+				[`${prefix}.layers.${index}.mlp.weight`]: tensor("BF16", [10, 10]),
+			});
+			const mtpModule = (index: number): Record<string, TensorInfo> => ({
+				...layer("model", index),
+				[`model.layers.${index}.enorm.weight`]: tensor("BF16", [10]),
+				[`model.layers.${index}.eh_proj.weight`]: tensor("BF16", [10, 20]),
+				[`model.layers.${index}.embed_tokens.weight`]: tensor("BF16", [50, 10]),
+			});
+
+			it("reports the layers that come after the declared ones", () => {
+				const components = computeParameterCountByComponent(
+					[
+						{ ...layer("model", 0), ...layer("model", 1) },
+						{ ...mtpModule(2), "lm_head.weight": tensor("BF16", [50, 10]) },
+					],
+					{ num_hidden_layers: 2, num_nextn_predict_layers: 1 },
+				);
+
+				assert.deepStrictEqual(components, { mtp: 810 });
+			});
+
+			it("reports nothing when they are not as many as declared", () => {
+				const components = computeParameterCountByComponent(
+					[{ ...layer("model", 0), ...layer("model", 1), ...mtpModule(2) }],
+					{ num_hidden_layers: 2, num_nextn_predict_layers: 2 },
+				);
+
+				assert.strictEqual(components, undefined);
+			});
+
+			it("reports nothing when they are among the declared layers", () => {
+				const components = computeParameterCountByComponent(
+					[{ ...layer("model", 0), ...layer("model", 1), ...mtpModule(2) }],
+					{ num_hidden_layers: 3, num_nextn_predict_layers: 1 },
+				);
+
+				assert.strictEqual(components, undefined);
+			});
+
+			it("leaves alone another tower that happens to have as many layers", () => {
+				const components = computeParameterCountByComponent(
+					[
+						{
+							...layer("model", 0),
+							...layer("model", 1),
+							...layer("vision", 0),
+							...layer("vision", 1),
+							...layer("vision", 2),
+						},
+					],
+					{
+						text_config: { num_hidden_layers: 2, num_nextn_predict_layers: 1 },
+						vision_config: { num_hidden_layers: 3 },
+					},
+				);
+
+				assert.strictEqual(components, undefined);
+			});
+		});
+
+		it("reports LongCat n-gram tables, without their projections", () => {
+			const components = computeParameterCountByComponent(
+				[
+					{
+						"model.ngram_embeddings.embedders.0.weight": tensor("BF16", [1_001, 4]),
+						"model.ngram_embeddings.embedders.1.weight": tensor("BF16", [1_003, 4]),
+						"model.ngram_embeddings.post_projs.0.weight": tensor("BF16", [8, 4]),
+					},
+				],
+				// 100 text tokens x 10 rows each, 8 values per row split between the 2 tables
+				{ text_vocab_size: 100, ngram_vocab_size_ratio: 10, hidden_size: 8, vision_config: { hidden_size: 32 } },
+			);
+
+			assert.deepStrictEqual(components, { ngram: 8_016 });
+		});
+
+		it("reports Tencent Hy Engram tables, without their projections", () => {
+			const components = computeParameterCountByComponent(
+				[
+					{
+						"model.layers.1.engram_layer.multi_head_embedding.embedding.weight": tensor("BF16", [420, 4]),
+						"model.layers.1.engram_layer.key_projs.0.weight": tensor("BF16", [8, 8]),
+					},
+				],
+				{
+					text_config: {
+						// one layer, two n-gram sizes of two heads each
+						engram_layer_head_vocab_sizes: {
+							"2": [
+								[101, 103],
+								[107, 109],
+							],
+						},
+						engram_n_embed_per_ngram: 8,
+						engram_n_head_per_ngram: 2,
+					},
+				},
+			);
+
+			assert.deepStrictEqual(components, { engram: 1_680 });
+		});
+
+		it("does not throw on a config with unexpected values", () => {
+			const components = computeParameterCountByComponent(
+				[{ "model.layers.1.engram_layer.multi_head_embedding.embedding.weight": tensor("BF16", [420, 4]) }],
+				{ engram_layer_head_vocab_sizes: null, engram_num_embeddings: "many", text_config: null, mtp_config: [1] },
+			);
+
+			assert.strictEqual(components, undefined);
+		});
+	});
+
 	describe("MLX packed weights", () => {
 		const tensor = (dtype: Dtype, shape: number[]): TensorInfo => ({ dtype, shape, data_offsets: [0, 0] });
 
@@ -1509,6 +1723,40 @@ describe("parseSafetensorsMetadata", () => {
 			I8: 557_171_343_360, // 278_585_671_680 packed bytes x 2
 		});
 		assert.strictEqual(sum(Object.values(parse.parameterCount)), 763_205_315_794);
+		// The Engram tables are exactly the `engram_num_embeddings` x `engram_head_dim` of the config.
+		// Without them and the DSpark draft model, 552.366B remain: the card's 552B.
+		assert.deepStrictEqual(parse.parameterCountByComponent, { engram: 196_613_849_600, dspark: 14_225_362_530 });
+	});
+
+	it("reports the n-gram embedding table and MTP head (Qwen/Qwen4-35B-A3B)", async () => {
+		// The checkpoint holds 56.823B parameters for a model named 35B: 20.480B are the n-gram
+		// embedding table (`ngram_vocab_size_base` 10M x `ple_embed_dim` 2048 in the config) and
+		// 0.859B the MTP head, which leaves 35.484B.
+		const parse = await parseSafetensorsMetadata({
+			repo: "Qwen/Qwen4-35B-A3B",
+			revision: "849378c8db0d4537b7c6731738147378729d8920",
+			computeParametersCount: true,
+		});
+
+		assert(parse.sharded);
+		assert.strictEqual(sum(Object.values(parse.parameterCount)), 56_823_261_843);
+		assert.deepStrictEqual(parse.parameterCountByComponent, { ngram: 20_480_458_752, mtp: 858_624_768 });
+	});
+
+	it("reports the MTP module stored as an extra layer (deepseek-ai/DeepSeek-V3)", async () => {
+		// The model card: "The total size of DeepSeek-V3 models on HuggingFace is 685B, which includes
+		// 671B of the Main Model weights and 14B of the Multi-Token Prediction (MTP) Module weights."
+		// The config declares 61 layers (0 to 60) and 1 MTP module, which is `model.layers.61`:
+		// 684.490B - 13.463B = 671.026B.
+		const parse = await parseSafetensorsMetadata({
+			repo: "deepseek-ai/DeepSeek-V3",
+			revision: "e815299b0bcbac849fa540c768ef21845365c9eb",
+			computeParametersCount: true,
+		});
+
+		assert(parse.sharded);
+		assert.strictEqual(sum(Object.values(parse.parameterCount)), 684_489_845_504);
+		assert.deepStrictEqual(parse.parameterCountByComponent, { mtp: 13_463_426_304 });
 	});
 
 	it("counts mxfp4 experts declared as store_dtype (XiaomiMiMo/MiMo-V2.6-Flash-RL)", async () => {
