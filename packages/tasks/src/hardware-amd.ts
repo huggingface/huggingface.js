@@ -333,6 +333,22 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		power: 130,
 		releaseYear: 2019,
 	},
+	"RX 580": {
+		tflops: 6.18,
+		memory: [4, 8],
+		gfxVersion: "gfx803",
+		msrp: 229,
+		power: 185,
+		releaseYear: 2017,
+	},
+	"RX 570": {
+		tflops: 5.1,
+		memory: [4, 8],
+		gfxVersion: "gfx803",
+		msrp: 169,
+		power: 150,
+		releaseYear: 2017,
+	},
 	"Radeon Pro V620": {
 		tflops: 40.55,
 		memory: [32],
