@@ -48,6 +48,17 @@ const TEST_CASES: {
 		providers: ["hf-inference"],
 	},
 	{
+		testName: "automatic-speech-recognition-router",
+		task: "automatic-speech-recognition",
+		model: {
+			id: "openai/whisper-large-v3-turbo",
+			pipeline_tag: "automatic-speech-recognition",
+			tags: [],
+			inference: "",
+		},
+		providers: ["auto", "groq"],
+	},
+	{
 		testName: "conversational-llm-non-stream",
 		task: "conversational",
 		model: {
@@ -319,6 +330,17 @@ const TEST_CASES: {
 			inference: "",
 		},
 		providers: ["hf-inference"],
+	},
+	{
+		testName: "feature-extraction-router",
+		task: "feature-extraction",
+		model: {
+			id: "intfloat/multilingual-e5-large-instruct",
+			pipeline_tag: "feature-extraction",
+			tags: [],
+			inference: "",
+		},
+		providers: ["nebius"],
 	},
 	{
 		testName: "question-answering",
