@@ -3,6 +3,25 @@ import { LOCAL_APPS } from "./local-apps.js";
 import type { ModelData } from "./model-data.js";
 
 describe("local-apps", () => {
+	it("offers the pinned TensorAgent catalog recipe only on the supported public GGUF repository", () => {
+		const app = LOCAL_APPS.tensoragent;
+		const model: ModelData = {
+			id: "unsloth/Qwen4-35B-A3B-GGUF",
+			inference: "",
+			tags: ["gguf", "conversational"],
+			pipeline_tag: "image-text-to-text",
+			gguf: { total: 56376690560, architecture: "qwen4exp", context_length: 1048576 },
+		};
+
+		expect(app.displayOnModelPage(model)).toBe(true);
+		expect(app.displayOnModelPage({ ...model, id: "other/Qwen4-35B-A3B-GGUF" })).toBe(false);
+		expect(app.displayOnModelPage({ ...model, private: true })).toBe(false);
+		expect(app.displayOnModelPage({ ...model, gguf: undefined })).toBe(false);
+		expect(app.macOSOnly).toBe(true);
+		expect(app.snippet().content).toContain("UD-Q4_K_XL shards");
+		expect(app.snippet().content).toContain("does not import a selected Hub file");
+	});
+
 	it("llama.cpp conversational", async () => {
 		const { snippet: snippetFunc } = LOCAL_APPS["llama.cpp"];
 		const model: ModelData = {

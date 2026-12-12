@@ -546,6 +546,22 @@ const snippetOpenClaw = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	];
 };
 
+function isTensorAgentModel(model: ModelData): boolean {
+	return model.id.toLowerCase() === "unsloth/qwen4-35b-a3b-gguf" && !model.private && isLlamaCppGgufModel(model);
+}
+
+const snippetTensorAgent = (): LocalAppSnippet => ({
+	title: "Chat locally in TensorAgent",
+	content: [
+		"# Install TensorAgent for Apple silicon: https://tensorsharp.ai/tensoragent.html",
+		"# Open Models, search for Qwen4 35B-A3B, and choose Download.",
+		"# The catalog downloads the pinned UD-Q4_K_XL shards. This does not import a selected Hub file.",
+		"# Allow 48 GB of unified memory and at least 40 GB of free disk space.",
+		"# Once ready, choose Use if needed, return to chat, and send: What is the capital of France?",
+		"# The model runs locally with no separate server or inference API key.",
+	].join("\n"),
+});
+
 const snippetDockerModelRunner = (model: ModelData, filepath?: string): string => {
 	// Only add quant tag for GGUF models, not safetensors
 	const quantTag = isLlamaCppGgufModel(model) ? getQuantTag(filepath) : "";
@@ -668,6 +684,15 @@ export const LOCAL_APPS = {
 		displayOnModelPage: (model) => isLlamaCppGgufModel(model) || isMlxModel(model),
 		deeplink: (model, filepath) =>
 			new URL(`lmstudio://open_from_hf?model=${model.id}${filepath ? `&file=${filepath}` : ""}`),
+	},
+	tensoragent: {
+		prettyLabel: "TensorAgent",
+		docsUrl: "https://tensorsharp.ai/tensoragent.html",
+		links: [{ label: "Source code", url: "https://github.com/zhongkaifu/TensorSharp" }],
+		mainTask: "text-generation",
+		macOSOnly: true,
+		displayOnModelPage: isTensorAgentModel,
+		snippet: snippetTensorAgent,
 	},
 	localai: {
 		prettyLabel: "LocalAI",
