@@ -936,6 +936,14 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		power: 280,
 		releaseYear: 2018,
 	},
+	"Titan V": {
+		tflops: 29.8,
+		memory: [12],
+		computeCapability: 7.0,
+		msrp: 3_000,
+		power: 250,
+		releaseYear: 2017,
+	},
 	"GTX 1660 Ti": {
 		tflops: 10.87,
 		memory: [6],
