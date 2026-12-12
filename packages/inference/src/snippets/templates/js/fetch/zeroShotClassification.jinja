@@ -17,8 +17,7 @@ async function query(data) {
 }
 
 query({
-    inputs: {{ providerInputs.asObj.inputs }},
-    parameters: { candidate_labels: ["refund", "legal", "faq"] }
+{{ providerInputs.asTsString }}
 }).then((response) => {
     console.log(JSON.stringify(response));
 });
