@@ -1,6 +1,6 @@
 {
 	"name": "@huggingface/tasks",
-	"version": "0.22.31",
+	"version": "0.22.50",
 	"description": "List of ML tasks for huggingface.co/tasks",
 	"keywords": [
 		"hub",
@@ -56,5 +56,5 @@
 			"./package.json": "./package.json"
 		}
 	},
-	"packageManager": "pnpm@10.10.0"
+	"packageManager": "pnpm@10.34.9"
 }

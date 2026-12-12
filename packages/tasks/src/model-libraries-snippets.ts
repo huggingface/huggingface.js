@@ -1,5 +1,9 @@
 import type { ModelData, TransformersInfo } from "./model-data.js";
-import type { WidgetExampleTextInput, WidgetExampleSentenceSimilarityInput } from "./widget-example.js";
+import type {
+	WidgetExampleAssetInput,
+	WidgetExampleTextInput,
+	WidgetExampleSentenceSimilarityInput,
+} from "./widget-example.js";
 import { LIBRARY_TASK_MAPPING, REMOVED_IN_V5_TRANSFORMERS_PIPELINES } from "./library-to-tasks.js";
 import { getModelInputSnippet } from "./snippets/inputs.js";
 import type { ChatCompletionInputMessage } from "./tasks/index.js";
@@ -403,6 +407,26 @@ from clientside.clients import make_hugging_face_client
 cxr_client = make_hugging_face_client('cxr_model')
 print(cxr_client.get_image_embeddings_from_images([img]))`,
 ];
+
+export const imrnns = (model: ModelData): string[] => {
+	// Other IMRNNs repositories may not use the canonical checkpoint layout.
+	if (model.id.toLowerCase() !== "yashsaxena21/imrnns") {
+		return [];
+	}
+
+	return [
+		`# pip install imrnns
+
+from imrnns import IMRNNAdapter
+
+adapter = IMRNNAdapter.from_pretrained(
+    repo_id="yashsaxena21/IMRNNs",
+    encoder="minilm",
+    dataset="scifact",
+    device="cpu",
+)`,
+	];
+};
 
 export const depth_anything_v2 = (model: ModelData): string[] => {
 	let encoder: string;
@@ -855,6 +879,23 @@ for text in model.generate(
 `,
 ];
 
+export const easydetect = (model: ModelData): string[] => {
+	// the picture of the model card's widget, or one of the Hub's sample pictures
+	const picture =
+		(model.widgetData?.[0] as WidgetExampleAssetInput | undefined)?.src ??
+		"https://huggingface.co/datasets/mishig/sample_images/resolve/main/savanna.jpg";
+	return [
+		`# pip install -U easydetect
+from easydetect import Detector
+
+# the model this repository's config.json names (or hf:${model.id}/<file>.onnx)
+model = Detector("hf:${model.id}")
+result = model("${escapeStringForJson(picture)}")[0]
+result.save("result.jpg")
+print(result.summary())`,
+	];
+};
+
 export const edsnlp = (model: ModelData): string[] => {
 	const packageName = nameWithoutNamespace(model.id).replaceAll("-", "_");
 	return [
@@ -1000,6 +1041,24 @@ print(f'Accuracy {accuracy_score(y_test, predictions):.2%}')
 # print(f'AUROC {roc_auc_score(y_test, probas[:, 1]):.2%}')`;
 	return [installSnippet, classificationSnippet, regressionsSnippet, matchingSnippet];
 };
+
+export const flide = (model: ModelData): string[] => [
+	`# Install Flide and serve the model on localhost:8000
+pip install flide torchvision
+flide serve --model ${model.id}`,
+	`# Ask a yes/no question and a choice question about one support ticket
+curl http://localhost:8000/v1/systemone \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "state": {"ticket": "I was charged twice for order 4471 and the refund page shows an error."},
+    "questions": {
+      "refund": {"type": "noul", "instructions": "The customer wants money back"},
+      "team": {"type": "choice", "instructions": "Which team should handle this ticket?",
+               "criteria": {"billing": "billing", "tech": "technical support", "shipping": "shipping"}}
+    }
+  }'
+# answers.refund.noul is the probability of yes, answers.team.probabilities has one per option`,
+];
 
 export const fse = (model: ModelData): string[] => {
 	if (model.config?.model_type === "fse") {
@@ -2378,6 +2437,17 @@ model = load(hf_hub_download("${model.id}", "${escapeStringForJson(modelFile)}")
 	];
 };
 
+export const simons = (model: ModelData): string[] => [
+	`pip install simons-forecasting`,
+	`from simons import Simons
+
+model = Simons.from_pretrained("${model.id}")  # device="cuda" to run on a GPU`,
+	`import torch
+
+history = torch.randn(8, 2000).cumsum(-1)  # [batch, time]; NaN marks missing values
+quantiles = model.forecast(history, horizon=96)  # [batch, 96, 9]: quantiles 0.1 to 0.9`,
+];
+
 export const sklearn = (model: ModelData): string[] => {
 	const declaredFile = model.config?.sklearn?.model?.file;
 	if (model.tags.includes("skops")) {
@@ -3150,6 +3220,14 @@ image = sana(
 ) `,
 ];
 
+export const versormt = (model: ModelData): string[] => [
+	`# pip install versormt
+from versormt import Translator
+
+translator = Translator.from_pretrained("${model.id}")
+translator.translate("Where is the train station?", src="en", tgt="pl")`,
+];
+
 export const vibevoice = (model: ModelData): string[] => [
 	`import torch, soundfile as sf, librosa, numpy as np
 from vibevoice.processor.vibevoice_processor import VibeVoiceProcessor
@@ -3357,6 +3435,14 @@ processor.cutout(image, alpha).save("output.png")`;
 
 	return [installSnippet, predictSnippet, manualSnippet];
 };
+
+export const subcut = (model: ModelData): string[] => [
+	`# pip install git+https://github.com/deepak-raven/SubCut.git
+from subcut import SubCutPipeline
+
+pipe = SubCutPipeline.from_pretrained("${model.id}")
+alpha = pipe("wallpaper.jpg")`,
+];
 
 export const supertonic = (): string[] => [
 	`from supertonic import TTS
