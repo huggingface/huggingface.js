@@ -1577,7 +1577,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: true,
 		countDownloads: `path_extension:"safetensors" OR path:"inference.pdiparams" OR path:"inference.onnx"`,
 	},
-	peft: {
+		parforce: {
+		prettyLabel: "ParForce",
+		repoName: "ParForce",
+		repoUrl: "https://github.com/Brady-png/ParForce",
+		filter: false,
+		countDownloads: `path_extension:"safetensors"`,
+	},
+peft: {
 		prettyLabel: "PEFT",
 		repoName: "PEFT",
 		repoUrl: "https://github.com/huggingface/peft",
