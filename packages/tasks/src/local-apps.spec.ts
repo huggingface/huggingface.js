@@ -307,13 +307,29 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(snippets).toEqual([
 			{
 				title: "Pull the model with Ollama",
-				content: "ollama pull hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M",
+				content: "ollama pull hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Llama-3.2-3B-Instruct-Q4_K_M.gguf",
 			},
 			{
 				title: "Run Dulus",
 				setup: "# Install Dulus:\npip install dulus",
-				content: "dulus --model ollama/hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M",
+				content: "dulus --model ollama/hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Llama-3.2-3B-Instruct-Q4_K_M.gguf",
 			},
+		]);
+	});
+
+	it("dulus uses the quant tag for a nested file", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS["dulus"];
+		const model: ModelData = {
+			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
+			tags: ["conversational"],
+			gguf: { total: 1, context_length: 4096 },
+			inference: "",
+		};
+		const snippets = snippetFunc(model, "Q4_K_M/Llama-3.2-3B-Instruct-Q4_K_M.gguf") as { content: string }[];
+
+		expect(snippets.map((snippet) => snippet.content)).toEqual([
+			"ollama pull hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M",
+			"dulus --model ollama/hf.co/bartowski/Llama-3.2-3B-Instruct-GGUF:Q4_K_M",
 		]);
 	});
 

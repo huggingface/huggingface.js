@@ -235,18 +235,21 @@ const snippetNodeLlamaCppCli = (model: ModelData, filepath?: string): LocalAppSn
 	];
 };
 
+// The Hub also accepts full filenames as Ollama tags. Unlike a quantization
+// label, this identifies the selected file even with nonstandard filenames.
+const ollamaTag = (filepath?: string): string =>
+	filepath && !filepath.includes("/") ? `:${filepath}` : getQuantTag(filepath);
+
 const snippetOllama = (model: ModelData, filepath?: string): string => {
-	// The Hub also accepts full filenames as Ollama tags. Unlike a quantization
-	// label, this identifies the selected file even with nonstandard filenames.
-	const tag = filepath && !filepath.includes("/") ? `:${filepath}` : getQuantTag(filepath);
-	return `ollama run hf.co/${model.id}${tag}`;
+	return `ollama run hf.co/${model.id}${ollamaTag(filepath)}`;
 };
 
 const snippetDulus = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
 	// Dulus reaches the model through the local Ollama API, which serves what is
 	// already pulled: `ollama pull` downloads the GGUF from the Hub first.
 	// One step per command, so each content holds a single {{QUANT_TAG}} placeholder.
-	const ollamaModel = `hf.co/${model.id}${getQuantTag(filepath)}`;
+	// Same tag as the Ollama snippet, so both pull the file selected on the page.
+	const ollamaModel = `hf.co/${model.id}${ollamaTag(filepath)}`;
 	return [
 		{
 			title: "Pull the model with Ollama",
