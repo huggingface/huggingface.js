@@ -2288,7 +2288,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		prettyLabel: "Sana",
 		repoName: "Sana",
 		repoUrl: "https://github.com/NVlabs/Sana",
-		countDownloads: `path_extension:"pth"`,
+		countDownloads: `path_extension:"pth" OR (path_prefix:"checkpoints/" AND path_extension:"safetensors")`,
 		snippets: snippets.sana,
 	},
 	versormt: {
