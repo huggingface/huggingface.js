@@ -1074,6 +1074,7 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 "Quadro P1000": {
   tflops: 1.894,
   memory: [4],
+  computeCapability: 6.1
   msrp: 375,
   power: 47,
   releaseYear: 2017,
