@@ -1067,7 +1067,7 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 	"Quadro P2000": {
   tflops: 3.0,
   memory: [5],
-  msrp: 707,
+  msrp: 600,
   power: 75,
   releaseYear: 2017,
 },
