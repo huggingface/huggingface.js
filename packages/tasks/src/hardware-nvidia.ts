@@ -1065,7 +1065,7 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		releaseYear: 2018,
 	},
 	"Quadro P2000": {
-  tflops: 3.0,
+  tflops: 3.0, // float32 (GPU does not support native float16)
   memory: [5],
   computeCapability: 6.1,
   msrp: 600,
