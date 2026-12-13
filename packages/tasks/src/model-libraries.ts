@@ -656,7 +656,6 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "F2Edit",
 		repoUrl: "https://github.com/pacer12321/F2Edit",
 		filter: false,
-		countDownloads: `path:"f2edit.pt"`,
 	},
 	"fahr-face": {
 		prettyLabel: "FAHR-Face",
