@@ -627,6 +627,13 @@ export const LOCAL_APPS = {
 		displayOnModelPage: isLlamaCppGgufModel,
 		snippet: snippetNodeLlamaCppCli,
 	},
+		"OpenCode-Kit": {
+		prettyLabel: "OpenCode",
+		docsUrl: "https://opencode.ai/docs",
+		mainTask: "text-generation",
+		displayOnModelPage: isToolCallingLocalAgentModel,
+		snippet: snippetOpenCode,
+	},
 	vllm: {
 		prettyLabel: "vLLM",
 		docsUrl: "https://docs.vllm.ai",
