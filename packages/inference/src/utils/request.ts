@@ -84,6 +84,18 @@ export async function innerRequest<T>(
 					},
 					{ requestId: response.headers.get("x-request-id") ?? "", status: response.status, body: output },
 				);
+			} else if (typeof output.error?.message === "string") {
+				/// OpenAI errors
+				throw new InferenceClientProviderApiError(
+					`Failed to perform inference: ${output.error.message}`,
+					{
+						url,
+						method: info.method ?? "GET",
+						headers: info.headers as Record<string, string>,
+						body: bodyToJson(info.body),
+					},
+					{ requestId: response.headers.get("x-request-id") ?? "", status: response.status, body: output },
+				);
 			} else {
 				throw new InferenceClientProviderApiError(
 					`Failed to perform inference: an HTTP error occurred when requesting the provider.`,
