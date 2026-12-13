@@ -885,8 +885,8 @@ export const easydetect = (model: ModelData): string[] => {
 		(model.widgetData?.[0] as WidgetExampleAssetInput | undefined)?.src ??
 		"https://huggingface.co/datasets/mishig/sample_images/resolve/main/savanna.jpg";
 	return [
-		`# pip install -U easydetect
-from easydetect import Detector
+		`pip install -U easydetect`,
+		`from easydetect import Detector
 
 # the model this repository's config.json names (or hf:${model.id}/<file>.onnx)
 model = Detector("hf:${model.id}")
