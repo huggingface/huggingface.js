@@ -590,6 +590,36 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	];
 };
 
+const snippetEngraiServer = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
+	const isGGUF = isLlamaCppGgufModel(model);
+	const modelRef = `${model.id}${getQuantTag(filepath)}`;
+	/** ENGRAISERVER CLI Commands only allow text paths to be ran. Diffusion models & embedders can be loaded in the WebUI **/
+	const runCommands = isGGUF
+		? [
+				"# Option 1: Chat in the Terminal Immediately!",
+				`engrai-server run ${modelRef}`,
+				"",
+				"# Option 2: Serve (OpenAI-compatible API & WebUI at localhost:8400)",
+				`engrai-server run ${modelRef} --no-chat`,
+			].join("\n")
+		: [
+				"# Start the local server and WebUI",
+				"engrai-server serve",
+				"",
+				`# Open http://localhost:8400 in your browser and load "${model.id} as a model profile"`,
+			].join("\n");
+	return [
+		{
+			title: "Install ENGRAI-SERVER (macOS & Linux)",
+			content: "curl -fsSL https://engrai.app | sh",
+		},
+		{
+			title: isGGUF ? "Run or Serve Model" : "Start WebUI & Load Model",
+			content: runCommands,
+		},
+	];
+};
+
 /**
  * Add your new local app here.
  *
@@ -769,6 +799,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: isLlamaCppGgufModel,
 		snippet: snippetOllama,
+	},
+	engraiserver: {
+		prettyLabel: "ENGRAI-SERVER",
+		docsUrl: "https://engrai.app/server",
+		mainTask: "text-generation",
+		displayOnModelPage: (model) => isLlamaCppGgufModel(model),
+		snippet: snippetEngraiServer,
 	},
 	unsloth: {
 		prettyLabel: "Unsloth Desktop",
