@@ -611,7 +611,7 @@ const snippetEngraiServer = (model: ModelData, filepath?: string): LocalAppSnipp
 	return [
 		{
 			title: "Install ENGRAI-SERVER (macOS & Linux)",
-			content: "curl -fsSL https://engrai.app | sh",
+			content: "curl -fsSL https://get-server.engrai.app/install.sh | sh",
 		},
 		{
 			title: isGGUF ? "Run or Serve Model" : "Start WebUI & Load Model",
@@ -804,7 +804,7 @@ export const LOCAL_APPS = {
 		prettyLabel: "ENGRAI-SERVER",
 		docsUrl: "https://engrai.app/server",
 		mainTask: "text-generation",
-		displayOnModelPage: (model) => isLlamaCppGgufModel(model),
+		displayOnModelPage: isLlamaCppGgufModel,
 		snippet: snippetEngraiServer,
 	},
 	unsloth: {
