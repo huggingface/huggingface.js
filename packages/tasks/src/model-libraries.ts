@@ -651,6 +651,12 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pt"`,
 	},
+	f2edit: {
+		prettyLabel: "F2Edit",
+		repoName: "F2Edit",
+		repoUrl: "https://github.com/pacer12321/F2Edit",
+		filter: false,
+	},
 	"fahr-face": {
 		prettyLabel: "FAHR-Face",
 		repoName: "FAHR-Face",
@@ -1480,6 +1486,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/nvidia-medtech",
 		countDownloads: `path_extension:"pt" OR path_extension:"safetensors" OR path:"config.json"`,
 	},
+	"nyra-forced-aligner": {
+		prettyLabel: "nyra-forced-aligner",
+		repoName: "nyra-forced-aligner",
+		repoUrl: "https://github.com/nyrahealth/nyra-forced-aligner",
+		filter: false,
+		countDownloads: `path:"config.json" OR path:"xlsr/config.json"`,
+	},
 	"onnx-asr": {
 		prettyLabel: "onnx-asr",
 		repoName: "onnx-asr",
@@ -1705,6 +1718,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.qwen3_tts,
 		filter: false,
 	},
+	radiance: {
+		prettyLabel: "Radiance",
+		repoName: "radiance",
+		repoUrl: "https://codeberg.org/StillDeadcode/radiance",
+		filter: false,
+		countDownloads: `path_extension:"rad"`,
+	},
 	recurrentgemma: {
 		prettyLabel: "RecurrentGemma",
 		repoName: "recurrentgemma",
@@ -1823,6 +1843,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"model/1/fsdp2_rank_0000_checkpoint.pt"`,
 	},
+	salunblo: {
+		prettyLabel: "Salunblo",
+		repoName: "Salunblo",
+		repoUrl: "https://github.com/luqqasek/Salunblo",
+		filter: false,
+		countDownloads: `path:"manifest.json"`,
+	},
 	sam2: {
 		prettyLabel: "sam2",
 		repoName: "sam2",
@@ -1896,6 +1923,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/ByteDance-Seed/SeedVR",
 		filter: false,
 		countDownloads: `path_extension:"pth"`,
+	},
+	segmento: {
+		prettyLabel: "Segmento",
+		repoName: "Segmento",
+		repoUrl: "https://github.com/halleewong/Segmento",
+		filter: false,
+		countDownloads: `path:"segmento.safetensors" OR path:"onnx/segmento_encoder.onnx"`,
+		snippets: snippets.segmento,
 	},
 	"self-forcing": {
 		prettyLabel: "SelfForcing",
@@ -2288,7 +2323,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		prettyLabel: "Sana",
 		repoName: "Sana",
 		repoUrl: "https://github.com/NVlabs/Sana",
-		countDownloads: `path_extension:"pth"`,
+		countDownloads: `path_extension:"pth" OR (path_prefix:"checkpoints/" AND path_extension:"safetensors")`,
 		snippets: snippets.sana,
 	},
 	versormt: {

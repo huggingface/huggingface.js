@@ -229,6 +229,17 @@ const TEST_CASES: {
 		providers: ["hf-inference"],
 	},
 	{
+		testName: "zero-shot-classification",
+		task: "zero-shot-classification",
+		model: {
+			id: "baselabs/joey-1",
+			pipeline_tag: "text-classification",
+			tags: [],
+			inference: "",
+		},
+		providers: ["auto"],
+	},
+	{
 		testName: "zero-shot-image-classification",
 		task: "zero-shot-image-classification",
 		model: {

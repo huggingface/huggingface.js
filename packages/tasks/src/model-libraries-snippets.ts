@@ -885,8 +885,8 @@ export const easydetect = (model: ModelData): string[] => {
 		(model.widgetData?.[0] as WidgetExampleAssetInput | undefined)?.src ??
 		"https://huggingface.co/datasets/mishig/sample_images/resolve/main/savanna.jpg";
 	return [
-		`# pip install -U easydetect
-from easydetect import Detector
+		`pip install -U easydetect`,
+		`from easydetect import Detector
 
 # the model this repository's config.json names (or hf:${model.id}/<file>.onnx)
 model = Detector("hf:${model.id}")
@@ -2638,6 +2638,19 @@ embeddings = model.encode(["Hello from the Neural Engine"], normalize_embeddings
 	];
 };
 
+export const segmento = (model: ModelData): string[] => [
+	`git clone https://github.com/halleewong/Segmento
+cd Segmento
+pip install -e .`,
+	`from segmento import SegmentoPredictor
+
+predictor = SegmentoPredictor.from_pretrained("${model.id}", device="cuda")
+# context set: images and label maps (0 = background), as file paths (NIfTI, MGH, NRRD) or voxel volumes
+predictor.set_context(["ctx1_image.nii.gz", "ctx2_image.nii.gz"], ["ctx1_label.nii.gz", "ctx2_label.nii.gz"])
+pred = predictor.predict("target_image.nii.gz")  # label map on the target's voxel grid
+pred.save("target_pred.nii.gz")`,
+];
+
 export const sentenceTransformers = (model: ModelData): string[] => {
 	const remote_code_snippet = model.tags.includes(TAG_CUSTOM_CODE) ? ", trust_remote_code=True" : "";
 
@@ -3200,8 +3213,19 @@ IWorker engine = WorkerFactory.CreateWorker(BackendType.GPUCompute, model);
 `,
 ];
 
-export const sana = (model: ModelData): string[] => [
-	`
+export const sana = (model: ModelData): string[] => {
+	if (model.id.includes("SANA-Video_2.5")) {
+		return [
+			`# git clone https://github.com/NVlabs/Sana && cd Sana && ./environment_setup.sh sana
+# Text to 768p video with synchronized stereo audio, 8-step few-step model
+python inference_video_scripts/inference_sana_video25.py \\
+    --config configs/sana_video25/SanaVideo25_768p.yaml \\
+    --prompt "A chef tastes a sauce in a busy kitchen and says it needs a pinch more salt." \\
+    --fewstep`,
+		];
+	}
+	return [
+		`
 # Load the model and infer image from text
 import torch
 from app.sana_pipeline import SanaPipeline
@@ -3218,7 +3242,8 @@ image = sana(
     pag_guidance_scale=2.0,
     num_inference_steps=18,
 ) `,
-];
+	];
+};
 
 export const versormt = (model: ModelData): string[] => [
 	`# pip install versormt
