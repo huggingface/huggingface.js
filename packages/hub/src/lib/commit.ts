@@ -194,7 +194,8 @@ export type CommitParams = {
 	 * When the same cache instance is passed to successive `commit` calls, appending to a file
 	 * uploaded by a previous call (via an `edit` operation inserting at the end of the file)
 	 * skips the CAS metadata API calls entirely: the partial merkle state of the unchanged
-	 * data is kept in memory.
+	 * data is kept in memory. The cache also keeps up to 4 MiB of last-term bytes across
+	 * files so repeated bucket appends can avoid reading the original content.
 	 */
 	rangeEditCache?: RangeEditCache;
 	// Credentials are optional due to custom fetch functions or cookie auth
