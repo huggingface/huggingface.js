@@ -59,6 +59,37 @@ export function slice<T>(array: T[], start?: number, stop?: number, step = 1): T
 }
 
 /**
+ * Function that mimics Python's `str.strip(chars)`, `str.lstrip(chars)` and `str.rstrip(chars)`
+ * when `chars` is a string: every leading and/or trailing character found in `chars` is removed.
+ * Characters are compared by Unicode code point, so an emoji in `chars` is treated as one character.
+ * @param value The string to strip.
+ * @param chars The set of characters to remove.
+ * @param leading Whether to remove characters from the start of the string.
+ * @param trailing Whether to remove characters from the end of the string.
+ * @returns The stripped string.
+ */
+export function stripChars(value: string, chars: string, leading: boolean, trailing: boolean): string {
+	if (chars.length === 0 || value.length === 0) {
+		return value;
+	}
+	const remove = new Set(Array.from(chars));
+	const codePoints = Array.from(value);
+	let start = 0;
+	let end = codePoints.length;
+	if (leading) {
+		while (start < end && remove.has(codePoints[start])) {
+			++start;
+		}
+	}
+	if (trailing) {
+		while (end > start && remove.has(codePoints[end - 1])) {
+			--end;
+		}
+	}
+	return codePoints.slice(start, end).join("");
+}
+
+/**
  * Function that mimics Python's string.title() function.
  * @param value The string to title case.
  * @returns The title cased string.
