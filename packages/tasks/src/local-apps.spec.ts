@@ -413,4 +413,70 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 			{ label: "Releases", url: "https://github.com/bartowski/Llama-3.2-3B-Instruct-GGUF/releases" },
 		]);
 	});
+
+	it("binarius package", async () => {
+		const { displayOnModelPage, snippet: snippetFunc } = LOCAL_APPS["binarius"];
+		const model: ModelData = {
+			id: "lastremix/GLM-5.3-Flash-binarius-1x5090",
+			tags: ["binarius", "text-generation"],
+			library_name: "binarius",
+			pipeline_tag: "text-generation",
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippetFunc(model)[0].content).toEqual([
+			`# Download the model:
+hf download lastremix/GLM-5.3-Flash-binarius-1x5090 --local-dir GLM-5.3-Flash-binarius-1x5090`,
+			`# Start a local OpenAI-compatible server:
+./build/apps/binarius-serve GLM-5.3-Flash-binarius-1x5090/GLM-5.3-Flash-binarius-1x5090.binarius`,
+		]);
+	});
+
+	it("binarius split GGUF", async () => {
+		const { displayOnModelPage, snippet: snippetFunc } = LOCAL_APPS["binarius"];
+		const model: ModelData = {
+			id: "unsloth/GLM-5.3-Flash-GGUF",
+			tags: ["gguf"],
+			gguf: { total: 1, architecture: "glm5-next", context_length: 1048576 },
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippetFunc(model, "Q4_K_M/GLM-5.3-Flash-Q4_K_M-00001-of-00004.gguf")[0].content).toEqual([
+			`# Download the model:
+hf download unsloth/GLM-5.3-Flash-GGUF --include "Q4_K_M/GLM-5.3-Flash-Q4_K_M-*.gguf" --local-dir GLM-5.3-Flash-GGUF`,
+			`# Start a local OpenAI-compatible server:
+./build/apps/binarius-serve GLM-5.3-Flash-GGUF/Q4_K_M/GLM-5.3-Flash-Q4_K_M-00001-of-00004.gguf`,
+		]);
+	});
+
+	it("binarius ignores a file path that is not a plain path", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS["binarius"];
+		const model: ModelData = {
+			id: "unsloth/GLM-5.3-Flash-GGUF",
+			tags: ["gguf"],
+			gguf: { total: 1, architecture: "glm5-next", context_length: 1048576 },
+			inference: "",
+		};
+
+		expect(snippetFunc(model, "x$(touch pwned).gguf")[0].content).toEqual([
+			`# Download the model:
+hf download unsloth/GLM-5.3-Flash-GGUF --include "{{GGUF_FILE}}" --local-dir GLM-5.3-Flash-GGUF`,
+			`# Start a local OpenAI-compatible server:
+./build/apps/binarius-serve GLM-5.3-Flash-GGUF/{{GGUF_FILE}}`,
+		]);
+	});
+
+	it("binarius is not shown for other GGUF architectures", async () => {
+		const { displayOnModelPage } = LOCAL_APPS["binarius"];
+		const model: ModelData = {
+			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
+			tags: ["conversational"],
+			gguf: { total: 1, architecture: "llama", context_length: 4096 },
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(false);
+	});
 });

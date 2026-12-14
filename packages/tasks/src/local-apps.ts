@@ -139,6 +139,11 @@ function isUnslothModel(model: ModelData) {
 	return model.tags.includes("unsloth") || isLlamaCppGgufModel(model);
 }
 
+function isBinariusModel(model: ModelData): boolean {
+	// binarius packages, and the GGUF architecture its engine reads (GLM-5.3-Flash)
+	return model.library_name === "binarius" || (isLlamaCppGgufModel(model) && model.gguf?.architecture === "glm5-next");
+}
+
 function isEmbeddingModel(model: ModelData): boolean {
 	return (
 		!model.tags.includes("decision-model") &&
@@ -590,6 +595,37 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	];
 };
 
+const snippetBinarius = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
+	const dir = model.id.split("/").pop() ?? model.id;
+	// The snippet is pasted into a shell: only plain file paths go in, anything else falls back
+	const path = filepath && /^[\w./-]+$/.test(filepath) ? filepath : undefined;
+	let download: string;
+	let file: string;
+	if (model.library_name === "binarius") {
+		file = path?.endsWith(".binarius") ? path : `${dir}.binarius`;
+		download = `hf download ${model.id} --local-dir ${dir}`;
+	} else {
+		file = path ?? "{{GGUF_FILE}}";
+		// A split GGUF is served from its first shard, so download every shard
+		download = `hf download ${model.id} --include "${file.replace(/-\d{5}-of-\d{5}\.gguf$/, "-*.gguf")}" --local-dir ${dir}`;
+	}
+	return [
+		{
+			title: "Build from source (Linux, CUDA 13, RTX 5090 or RTX PRO 6000)",
+			setup: [
+				"git clone https://github.com/binarius-ai/binarius.git",
+				"cd binarius",
+				"cmake --preset release",
+				"cmake --build build -j",
+			].join("\n"),
+			content: [
+				["# Download the model:", download].join("\n"),
+				["# Start a local OpenAI-compatible server:", `./build/apps/binarius-serve ${dir}/${file}`].join("\n"),
+			],
+		},
+	];
+};
+
 /**
  * Add your new local app here.
  *
@@ -818,6 +854,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: isToolCallingLocalAgentModel,
 		snippet: snippetOpenClaw,
+	},
+	binarius: {
+		prettyLabel: "binarius",
+		docsUrl: "https://binarius.ai",
+		mainTask: "text-generation",
+		displayOnModelPage: isBinariusModel,
+		snippet: snippetBinarius,
 	},
 } satisfies Record<string, LocalApp>;
 
