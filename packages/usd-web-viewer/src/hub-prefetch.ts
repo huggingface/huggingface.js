@@ -5,7 +5,7 @@
 // revision to pin, and their tree API takes none either.
 const RESOLVE =
 	/^(https:\/\/(?:huggingface\.co|hf\.co))\/((?:datasets\/|spaces\/|kernels\/)?)([^/?#]+\/[^/?#]+)\/resolve\/([^/?#]+)\/([^?#]+)$/;
-const COMMIT_HASH = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+const COMMIT_HASH = /^([0-9a-f]{40}|[0-9a-f]{64})$/;
 const LAYER = /\.(usd|usda|usdc)$/i;
 const SIMREADY_PACKAGE = "com.nvidia.simready.packaging.json";
 const MAX_FILES = 256;
