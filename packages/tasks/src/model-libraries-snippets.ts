@@ -2638,6 +2638,19 @@ embeddings = model.encode(["Hello from the Neural Engine"], normalize_embeddings
 	];
 };
 
+export const segmento = (): string[] => [
+	`git clone https://github.com/halleewong/Segmento
+cd Segmento
+pip install -r requirements.txt`,
+	`from segmento import SegmentoPredictor
+
+predictor = SegmentoPredictor.from_pretrained(device="cuda")
+# context set: images and label maps (0 = background), as file paths (NIfTI, MGH, NRRD) or voxel volumes
+predictor.set_context(["ctx1_image.nii.gz", "ctx2_image.nii.gz"], ["ctx1_label.nii.gz", "ctx2_label.nii.gz"])
+pred = predictor.predict("target_image.nii.gz")  # label map on the target's voxel grid
+pred.save("target_pred.nii.gz")`,
+];
+
 export const sentenceTransformers = (model: ModelData): string[] => {
 	const remote_code_snippet = model.tags.includes(TAG_CUSTOM_CODE) ? ", trust_remote_code=True" : "";
 
