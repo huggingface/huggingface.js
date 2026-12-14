@@ -19,6 +19,7 @@ import { promisesQueueStreaming } from "../utils/promisesQueueStreaming";
 import { sha256 } from "../utils/sha256";
 import { toRepoId } from "../utils/toRepoId";
 import { WebBlob } from "../utils/WebBlob";
+import { XetBlob } from "../utils/XetBlob";
 import { eventToGenerator } from "../utils/eventToGenerator";
 import { base64FromBytes } from "../utils/base64FromBytes";
 import { isFrontend } from "../utils/isFrontend";
@@ -217,6 +218,13 @@ function isFileOperation(op: CommitOperation): op is CommitBlob {
 	}
 
 	return ret;
+}
+
+// Browser Fetch and XMLHttpRequest read a Blob's native backing store.
+function lfsUploadBody(content: Blob): Blob | Promise<ArrayBuffer> {
+	return isFrontend && (content instanceof WebBlob || content instanceof XetBlob || content instanceof SplicedBlob)
+		? content.arrayBuffer()
+		: content;
 }
 
 export type CommitProgressEvent =
@@ -593,8 +601,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 
 										const res = await fetchWithServerWarnings(params.fetch)(header[part], {
 											method: "PUT",
-											/** Unfortunately, browsers don't support our inherited version of Blob in fetch calls */
-											body: slice instanceof WebBlob && isFrontend ? await slice.arrayBuffer() : slice,
+											body: await lfsUploadBody(slice),
 											signal: abortSignal,
 											...({
 												progressHint: {
@@ -660,8 +667,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 									headers: {
 										...(batchRequestId ? { "X-Request-Id": batchRequestId } : undefined),
 									},
-									/** Unfortunately, browsers don't support our inherited version of Blob in fetch calls */
-									body: content instanceof WebBlob && isFrontend ? await content.arrayBuffer() : content,
+									body: await lfsUploadBody(content),
 									signal: abortSignal,
 									...({
 										progressHint: {
