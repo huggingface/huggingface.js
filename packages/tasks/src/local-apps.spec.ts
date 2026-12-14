@@ -150,6 +150,27 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 	}'`);
 	});
 
+	it("mtplx", () => {
+		const model: ModelData = {
+			id: "Youssofal/Qwen3.5-4B-MTPLX-Optimized-Speed",
+			library_name: "mtplx",
+			pipeline_tag: "text-generation",
+			tags: ["mtplx", "mlx"],
+			inference: "",
+		};
+
+		expect(LOCAL_APPS.mtplx.displayOnModelPage(model)).toBe(true);
+		const snippet = LOCAL_APPS.mtplx.snippet(model);
+		expect(snippet.content).toBe(`mtplx serve --model "${model.id}"`);
+
+		const otherMlxModel: ModelData = {
+			...model,
+			library_name: "mlx",
+			tags: ["mlx"],
+		};
+		expect(LOCAL_APPS.mtplx.displayOnModelPage(otherMlxModel)).toBe(false);
+	});
+
 	it("pi", async () => {
 		const { snippet: snippetFunc } = LOCAL_APPS["pi"];
 		const model: ModelData = {
