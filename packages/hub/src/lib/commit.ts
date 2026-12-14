@@ -19,6 +19,7 @@ import { promisesQueueStreaming } from "../utils/promisesQueueStreaming";
 import { sha256 } from "../utils/sha256";
 import { toRepoId } from "../utils/toRepoId";
 import { WebBlob } from "../utils/WebBlob";
+import { XetBlob } from "../utils/XetBlob";
 import { eventToGenerator } from "../utils/eventToGenerator";
 import { base64FromBytes } from "../utils/base64FromBytes";
 import { isFrontend } from "../utils/isFrontend";
@@ -198,7 +199,9 @@ function isFileOperation(op: CommitOperation): op is CommitBlob {
 
 // Browser Fetch and XMLHttpRequest read a Blob's native backing store.
 function lfsUploadBody(content: Blob): Blob | Promise<ArrayBuffer> {
-	return isFrontend && (content instanceof WebBlob || content instanceof SplicedBlob) ? content.arrayBuffer() : content;
+	return isFrontend && (content instanceof WebBlob || content instanceof XetBlob || content instanceof SplicedBlob)
+		? content.arrayBuffer()
+		: content;
 }
 
 export type CommitProgressEvent =
