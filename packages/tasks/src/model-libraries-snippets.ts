@@ -4037,7 +4037,7 @@ with torch.no_grad():
 //#endregion
 
 export const quantumMorphLaboratory = (model: ModelData): string[] => {
-	const doc = "# Install the QML CLI from https://github.com/ShamelesAbyss/Quantum-Morph-Laboratory/releases";
+	const doc = "# Requires QML CLI v0.12.3+ (https://github.com/ShamelesAbyss/Quantum-Morph-Laboratory/releases)";
 	if (model.id !== "ShamelesAbyss/SmolLM2-360M-Instruct-QMF") {
 		return [doc + "\n# Use the pinned revision and variant documented on this model card."];
 	}
