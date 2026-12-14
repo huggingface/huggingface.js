@@ -16,7 +16,13 @@ async function query(data) {
 
 query({
     inputs: "Hi, I recently bought a device from your company but it is not working as advertised and I would like to get reimbursed!",
-    parameters: { candidate_labels: ["refund", "legal", "faq"] }
+    parameters: {
+        candidate_labels: [
+            "refund",
+            "legal",
+            "faq",
+        ],
+    },
 }).then((response) => {
     console.log(JSON.stringify(response));
 });
