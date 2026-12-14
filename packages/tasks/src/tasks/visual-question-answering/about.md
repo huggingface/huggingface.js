@@ -41,7 +41,7 @@ vqa_pipeline(image, question, top_k=1)
 
 ## Useful Resources
 
-- [An introduction to Visual Question Answering - AllenAI](https://blog.allenai.org/vanilla-vqa-adcaaaa94336)
+- [An introduction to Visual Question Answering - AllenAI](https://web.archive.org/web/20231026202034/https://blog.allenai.org/vanilla-vqa-adcaaaa94336)
 - [Multi Modal Framework (MMF) - Meta Research](https://mmf.sh/docs/getting_started/video_overview/)
 
 The contents of this page are contributed by [

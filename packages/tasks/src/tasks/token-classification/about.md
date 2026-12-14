@@ -67,7 +67,7 @@ Would you like to learn more about token classification? Great! Here you can fin
 
 ### Scripts for training
 
-- [PyTorch](https://github.com/huggingface/transformers/tree/main/examples/pytorch/token-classification)
+- [PyTorch](https://github.com/huggingface/transformers/tree/v4.57.6/examples/pytorch/token-classification)
 
 ### Documentation
 

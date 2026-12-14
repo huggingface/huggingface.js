@@ -47,7 +47,7 @@ Would you like to learn more about QA? Awesome! Here are some curated resources 
 
 ### Scripts for training
 
-- [PyTorch](https://github.com/huggingface/transformers/tree/main/examples/pytorch/question-answering)
+- [PyTorch](https://github.com/huggingface/transformers/tree/v4.57.6/examples/pytorch/question-answering)
 
 ### Documentation
 

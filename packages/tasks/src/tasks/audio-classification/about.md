@@ -78,7 +78,7 @@ Would you like to learn more about the topic? Awesome! Here you can find some cu
 
 ### Scripts for training
 
-- [PyTorch](https://github.com/huggingface/transformers/tree/main/examples/pytorch/audio-classification)
+- [PyTorch](https://github.com/huggingface/transformers/tree/v4.57.6/examples/pytorch/audio-classification)
 
 ### Documentation
 
