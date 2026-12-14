@@ -22,6 +22,7 @@ import {
 	peft,
 	phantom_wan,
 	pruna,
+	quantumMorphLaboratory,
 	sam2,
 	sam_3d_body,
 	sentenceTransformers,
@@ -576,5 +577,27 @@ print(output)`);
 			expect(cartesia).toContain("from cartesia_pytorch.Rene import ReneLMHeadModel");
 			expect(cartesia).toContain(`.from_pretrained("user/model").half().cuda()`);
 		});
+	});
+});
+
+describe("Quantum Morph Laboratory", () => {
+	it("pins the verified pilot artifact and selects its CPU runtime variant", () => {
+		const snippet = quantumMorphLaboratory({
+			id: "ShamelesAbyss/SmolLM2-360M-Instruct-QMF",
+			pipeline_tag: "text-generation",
+			tags: [],
+			inference: "",
+		}).join("\n");
+
+		expect(snippet).toContain("--variant int3-general.qmf");
+		expect(snippet).toContain("--revision d7a316b17697d152a668d0fdf0c9e5d88e0c5d4a");
+		expect(snippet).toContain("qml run int3_hadamard:int3-general --backend cpu");
+	});
+
+	it("does not issue a pilot command on a different model card", () => {
+		const snippet = quantumMorphLaboratory({ id: "Other/Model", tags: [], inference: "" }).join("\n");
+
+		expect(snippet).not.toContain("qml pull");
+		expect(snippet).not.toContain("qml run");
 	});
 });
