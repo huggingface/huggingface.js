@@ -904,6 +904,14 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		power: 165,
 		releaseYear: 2014,
 	},
+		"GTX 970": {
+		tflops: 3.92, // float32 (GPU does not support native float16)
+		memory: [4],
+		computeCapability: 5.2,
+		msrp: 329,
+		power: 145,
+		releaseYear: 2014,
+	},
 	"GT 730 (Kepler)": {
 		tflops: 0.69, // float32 (GPU does not support native float16)
 		memory: [1, 2, 4],
