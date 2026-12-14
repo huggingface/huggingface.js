@@ -591,9 +591,10 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 };
 
 const snippetEngraiServer = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
-	const isGGUF = isLlamaCppGgufModel(model);
 	const modelRef = `${model.id}${getQuantTag(filepath)}`;
 	/** ENGRAISERVER CLI Commands only allow text paths to be ran. Diffusion models & embedders can be loaded in the WebUI **/
+	const isGGUF = isLlamaCppGgufModel(model) && model.pipeline_tag !== "feature-extraction";
+
 	const runCommands = isGGUF
 		? [
 				"# Option 1: Chat in the Terminal Immediately!",
