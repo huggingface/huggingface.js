@@ -1924,6 +1924,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pth"`,
 	},
+	segmento: {
+		prettyLabel: "Segmento",
+		repoName: "Segmento",
+		repoUrl: "https://github.com/halleewong/Segmento",
+		filter: false,
+		countDownloads: `path:"segmento.safetensors" OR path:"onnx/segmento_encoder.onnx"`,
+		snippets: snippets.segmento,
+	},
 	"self-forcing": {
 		prettyLabel: "SelfForcing",
 		repoName: "SelfForcing",
