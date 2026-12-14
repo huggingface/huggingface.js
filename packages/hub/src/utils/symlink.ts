@@ -46,6 +46,11 @@ export async function createSymlink(params: {
 	 * The path the symlink should point to.
 	 */
 	sourcePath: string;
+	/**
+	 * Whether `sourcePath` was just downloaded. If symlinks are not supported, a new blob is moved to `finalPath`
+	 * instead of copied, so the file is not stored twice.
+	 */
+	newBlob?: boolean;
 }): Promise<void> {
 	const abs_src = path.resolve(expandUser(params.sourcePath));
 	const abs_dst = path.resolve(expandUser(params.finalPath));
@@ -59,7 +64,12 @@ export async function createSymlink(params: {
 	try {
 		await fs.symlink(path.relative(path.dirname(abs_dst), abs_src), abs_dst);
 	} catch {
-		console.info(`Symlink not supported. Copying file from ${abs_src} to ${abs_dst}`);
-		await fs.copyFile(abs_src, abs_dst);
+		if (params.newBlob) {
+			console.info(`Symlink not supported. Moving file from ${abs_src} to ${abs_dst}`);
+			await fs.rename(abs_src, abs_dst);
+		} else {
+			console.info(`Symlink not supported. Copying file from ${abs_src} to ${abs_dst}`);
+			await fs.copyFile(abs_src, abs_dst);
+		}
 	}
 }
