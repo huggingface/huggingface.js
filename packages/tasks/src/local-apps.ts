@@ -553,10 +553,12 @@ function isTensorAgentModel(model: ModelData): boolean {
 const snippetTensorAgent = (): LocalAppSnippet => ({
 	title: "Chat locally in TensorAgent",
 	content: [
-		"# Install TensorAgent for Apple silicon: https://tensorsharp.ai/tensoragent.html",
+		"# Install TensorAgent v2026.12.09 for Apple silicon, macOS 14+:",
+		"# https://github.com/zhongkaifu/TensorSharp/releases/download/v2026.12.09/tensoragent-desktop-2026.12.09-osx-arm64.dmg",
+		"# Open the DMG and drag TensorAgent to Applications.",
 		"# Open Models, search for Qwen4 35B-A3B, and choose Download.",
 		"# The catalog downloads the pinned UD-Q4_K_XL shards. This does not import a selected Hub file.",
-		"# Allow 48 GB of unified memory and at least 40 GB of free disk space.",
+		"# Allow 48 GB of unified memory and at least 40 GB of free SSD space.",
 		"# Once ready, choose Use if needed, return to chat, and send: What is the capital of France?",
 		"# The model runs locally with no separate server or inference API key.",
 	].join("\n"),
