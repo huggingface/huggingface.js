@@ -1708,7 +1708,6 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		prettyLabel: "Quantum Morph Laboratory",
 		repoName: "Quantum Morph Laboratory",
 		repoUrl: "https://github.com/ShamelesAbyss/Quantum-Morph-Laboratory",
-		snippets: snippets.quantumMorphLaboratory,
 		filter: false,
 	},
 	quantumpeer: {

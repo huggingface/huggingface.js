@@ -4035,17 +4035,3 @@ with torch.no_grad():
 };
 
 //#endregion
-
-export const quantumMorphLaboratory = (model: ModelData): string[] => {
-	const doc = "# Requires QML CLI v0.12.3+ (https://github.com/ShamelesAbyss/Quantum-Morph-Laboratory/releases)";
-	if (model.id !== "ShamelesAbyss/SmolLM2-360M-Instruct-QMF") {
-		return [doc + "\n# Use the pinned revision and variant documented on this model card."];
-	}
-	return [
-		[
-			doc,
-			"qml pull ShamelesAbyss/SmolLM2-360M-Instruct-QMF --variant int3-general.qmf --revision d7a316b17697d152a668d0fdf0c9e5d88e0c5d4a",
-			'qml run int3_hadamard:int3-general --backend cpu --temperature 0 --max-tokens 4 --prompt "Say hello."',
-		].join("\n"),
-	];
-};
