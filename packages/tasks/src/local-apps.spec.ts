@@ -414,6 +414,21 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		]);
 	});
 
+	// The GGUF snippet keeps the Hub's file name as data and derives every shard and the first one in the shell
+	const binariusGguf = (name: string) => [
+		String.raw`# The GGUF file (any shard of a split GGUF):
+GGUF=$(cat <<'GGUF_NAME'
+${name}
+GGUF_NAME
+)
+SHARDS=$(printf '%s\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\.gguf$/-*-of-\1.gguf/')
+FIRST=$(printf '%s\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\.gguf$/-00001-of-\1.gguf/')`,
+		`# Download the model:
+hf download unsloth/GLM-5.3-Flash-GGUF --include "$SHARDS" --local-dir GLM-5.3-Flash-GGUF`,
+		`# Start a local OpenAI-compatible server:
+./build/apps/binarius-serve "GLM-5.3-Flash-GGUF/$FIRST"`,
+	];
+
 	it("binarius package", async () => {
 		const { displayOnModelPage, snippet: snippetFunc } = LOCAL_APPS["binarius"];
 		const model: ModelData = {
@@ -425,7 +440,10 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		};
 
 		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippetFunc(model)[0].setup).toContain("pip install -U huggingface_hub");
 		expect(snippetFunc(model)[0].content).toEqual([
+			`# Accept the model's terms on its page, then log in:
+hf auth login`,
 			`# Download the model:
 hf download lastremix/GLM-5.3-Flash-binarius-1x5090 --local-dir GLM-5.3-Flash-binarius-1x5090`,
 			`# Start a local OpenAI-compatible server:
@@ -443,12 +461,11 @@ hf download lastremix/GLM-5.3-Flash-binarius-1x5090 --local-dir GLM-5.3-Flash-bi
 		};
 
 		expect(displayOnModelPage(model)).toBe(true);
-		expect(snippetFunc(model, "Q4_K_M/GLM-5.3-Flash-Q4_K_M-00001-of-00004.gguf")[0].content).toEqual([
-			`# Download the model:
-hf download unsloth/GLM-5.3-Flash-GGUF --include "Q4_K_M/GLM-5.3-Flash-Q4_K_M-*.gguf" --local-dir GLM-5.3-Flash-GGUF`,
-			`# Start a local OpenAI-compatible server:
-./build/apps/binarius-serve GLM-5.3-Flash-GGUF/Q4_K_M/GLM-5.3-Flash-Q4_K_M-00001-of-00004.gguf`,
-		]);
+		expect(snippetFunc(model, "Q4_K_M/GLM-5.3-Flash-Q4_K_M-00003-of-00004.gguf")[0].content).toEqual(
+			binariusGguf("Q4_K_M/GLM-5.3-Flash-Q4_K_M-00003-of-00004.gguf"),
+		);
+		// No file path: the Hub's {{GGUF_FILE}} goes through the same derivation
+		expect(snippetFunc(model)[0].content).toEqual(binariusGguf("{{GGUF_FILE}}"));
 	});
 
 	it("binarius ignores a file path that is not a plain path", async () => {
@@ -460,12 +477,7 @@ hf download unsloth/GLM-5.3-Flash-GGUF --include "Q4_K_M/GLM-5.3-Flash-Q4_K_M-*.
 			inference: "",
 		};
 
-		expect(snippetFunc(model, "x$(touch pwned).gguf")[0].content).toEqual([
-			`# Download the model:
-hf download unsloth/GLM-5.3-Flash-GGUF --include "{{GGUF_FILE}}" --local-dir GLM-5.3-Flash-GGUF`,
-			`# Start a local OpenAI-compatible server:
-./build/apps/binarius-serve GLM-5.3-Flash-GGUF/{{GGUF_FILE}}`,
-		]);
+		expect(snippetFunc(model, "x$(touch pwned).gguf")[0].content).toEqual(binariusGguf("{{GGUF_FILE}}"));
 	});
 
 	it("binarius is not shown for other GGUF architectures", async () => {

@@ -599,15 +599,31 @@ const snippetBinarius = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	const dir = model.id.split("/").pop() ?? model.id;
 	// The snippet is pasted into a shell: only plain file paths go in, anything else falls back
 	const path = filepath && /^[\w./-]+$/.test(filepath) ? filepath : undefined;
-	let download: string;
-	let file: string;
+	let content: string[];
 	if (model.library_name === "binarius") {
-		file = path?.endsWith(".binarius") ? path : `${dir}.binarius`;
-		download = `hf download ${model.id} --local-dir ${dir}`;
+		const file = path?.endsWith(".binarius") ? path : `${dir}.binarius`;
+		content = [
+			// binarius packages are gated: the terms are accepted on the model page
+			["# Accept the model's terms on its page, then log in:", "hf auth login"].join("\n"),
+			["# Download the model:", `hf download ${model.id} --local-dir ${dir}`].join("\n"),
+			["# Start a local OpenAI-compatible server:", `./build/apps/binarius-serve ${dir}/${file}`].join("\n"),
+		];
 	} else {
-		file = path ?? "{{GGUF_FILE}}";
-		// A split GGUF is served from its first shard, so download every shard
-		download = `hf download ${model.id} --include "${file.replace(/-\d{5}-of-\d{5}\.gguf$/, "-*.gguf")}" --local-dir ${dir}`;
+		// The Hub fills {{GGUF_FILE}} with one file name. A quoted heredoc keeps that name as data, and the shell
+		// derives every shard (to download) and the first one (to serve), since a split GGUF loads from its first shard.
+		content = [
+			[
+				"# The GGUF file (any shard of a split GGUF):",
+				"GGUF=$(cat <<'GGUF_NAME'",
+				path ?? "{{GGUF_FILE}}",
+				"GGUF_NAME",
+				")",
+				`SHARDS=$(printf '%s\\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\\.gguf$/-*-of-\\1.gguf/')`,
+				`FIRST=$(printf '%s\\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\\.gguf$/-00001-of-\\1.gguf/')`,
+			].join("\n"),
+			["# Download the model:", `hf download ${model.id} --include "$SHARDS" --local-dir ${dir}`].join("\n"),
+			["# Start a local OpenAI-compatible server:", `./build/apps/binarius-serve "${dir}/$FIRST"`].join("\n"),
+		];
 	}
 	return [
 		{
@@ -617,11 +633,10 @@ const snippetBinarius = (model: ModelData, filepath?: string): LocalAppSnippet[]
 				"cd binarius",
 				"cmake --preset release",
 				"cmake --build build -j",
+				"# The Hugging Face CLI (hf) downloads the model:",
+				"pip install -U huggingface_hub",
 			].join("\n"),
-			content: [
-				["# Download the model:", download].join("\n"),
-				["# Start a local OpenAI-compatible server:", `./build/apps/binarius-serve ${dir}/${file}`].join("\n"),
-			],
+			content,
 		},
 	];
 };
