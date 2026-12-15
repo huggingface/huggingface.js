@@ -1,6 +1,6 @@
 {
 	"name": "@huggingface/tasks",
-	"version": "0.22.54",
+	"version": "0.22.57",
 	"description": "List of ML tasks for huggingface.co/tasks",
 	"keywords": [
 		"hub",
