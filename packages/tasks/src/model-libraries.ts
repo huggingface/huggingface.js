@@ -90,6 +90,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.akeratos,
 		filter: false,
 	},
+	alicization: {
+		prettyLabel: "Alicization",
+		repoName: "Alicization",
+		repoUrl: "https://github.com/kkcc-1/Alicization",
+		filter: false,
+		countDownloads: `path:"config.json" OR path:"tts-ja/config.json"`,
+	},
 	alkove: {
 		prettyLabel: "Alkove",
 		repoName: "Alkove",
