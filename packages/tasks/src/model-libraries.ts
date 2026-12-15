@@ -1712,6 +1712,12 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.pythae,
 		filter: false,
 	},
+	"quantum-morph-laboratory": {
+		prettyLabel: "Quantum Morph Laboratory",
+		repoName: "Quantum Morph Laboratory",
+		repoUrl: "https://github.com/ShamelesAbyss/Quantum-Morph-Laboratory",
+		filter: false,
+	},
 	quantumpeer: {
 		prettyLabel: "QuantumPeer",
 		repoName: "QuantumPeer",
