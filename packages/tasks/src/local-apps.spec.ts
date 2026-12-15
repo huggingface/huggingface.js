@@ -422,10 +422,10 @@ ${name}
 GGUF_NAME
 )
 SHARDS=$(printf '%s\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\.gguf$/-*-of-\1.gguf/')
-FIRST=$(printf '%s\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\.gguf$/-00001-of-\1.gguf/')`,
-		`# Download the model:
-hf download unsloth/GLM-5.3-Flash-GGUF --include "$SHARDS" --local-dir GLM-5.3-Flash-GGUF`,
-		`# Start a local OpenAI-compatible server:
+FIRST=$(printf '%s\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\.gguf$/-00001-of-\1.gguf/')
+# Download the model:
+hf download unsloth/GLM-5.3-Flash-GGUF --include "$SHARDS" --local-dir GLM-5.3-Flash-GGUF
+# Start a local OpenAI-compatible server:
 ./build/apps/binarius-serve "GLM-5.3-Flash-GGUF/$FIRST"`,
 	];
 

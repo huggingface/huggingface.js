@@ -611,6 +611,7 @@ const snippetBinarius = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	} else {
 		// The Hub fills {{GGUF_FILE}} with one file name. A quoted heredoc keeps that name as data, and the shell
 		// derives every shard (to download) and the first one (to serve), since a split GGUF loads from its first shard.
+		// One block: the download and serve commands read the variables it sets, so they are copied together.
 		content = [
 			[
 				"# The GGUF file (any shard of a split GGUF):",
@@ -620,9 +621,11 @@ const snippetBinarius = (model: ModelData, filepath?: string): LocalAppSnippet[]
 				")",
 				`SHARDS=$(printf '%s\\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\\.gguf$/-*-of-\\1.gguf/')`,
 				`FIRST=$(printf '%s\\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\\.gguf$/-00001-of-\\1.gguf/')`,
+				"# Download the model:",
+				`hf download ${model.id} --include "$SHARDS" --local-dir ${dir}`,
+				"# Start a local OpenAI-compatible server:",
+				`./build/apps/binarius-serve "${dir}/$FIRST"`,
 			].join("\n"),
-			["# Download the model:", `hf download ${model.id} --include "$SHARDS" --local-dir ${dir}`].join("\n"),
-			["# Start a local OpenAI-compatible server:", `./build/apps/binarius-serve "${dir}/$FIRST"`].join("\n"),
 		];
 	}
 	return [
