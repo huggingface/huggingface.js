@@ -602,6 +602,24 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
  * Ping the HF team if we can help with anything!
  */
 export const LOCAL_APPS = {
+	localdeploy: {
+		prettyLabel: "LocalDeploy",
+		docsUrl: "https://github.com/oney-erge/LocalDeploy#quick-start",
+		mainTask: "text-generation",
+		displayOnModelPage: (model) => isLlamaCppGgufModel(model) && model.pipeline_tag === "text-generation",
+		snippet: (model) => [
+			{
+				title: "Check the model’s fit before downloading",
+				setup: "python -m pip install localdeploy",
+				content: [
+					"localdeploy",
+					"# In Discover, select Hugging Face and search for:",
+					`# ${model.id}`,
+					"# Select a GGUF and choose Check fit to check your machine.",
+				].join("\n"),
+			},
+		],
+	},
 	"llama.cpp": {
 		prettyLabel: "llama.cpp",
 		docsUrl: "https://github.com/ggml-org/llama.cpp",
