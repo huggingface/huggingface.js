@@ -1542,6 +1542,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"oasr"`,
 	},
+	opencomplex2: {
+		prettyLabel: "OpenComplex2",
+		repoName: "OpenComplex2",
+		repoUrl: "https://github.com/ocx-lab/OpenComplex2",
+		filter: false,
+		countDownloads: `path:"oc2_params.pt"`,
+	},
 	opendde: {
 		prettyLabel: "OpenDDE",
 		repoName: "OpenDDE",
