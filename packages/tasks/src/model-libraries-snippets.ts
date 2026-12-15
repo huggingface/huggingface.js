@@ -2542,10 +2542,11 @@ with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
 
 export const sam_3d_objects = (model: ModelData): string[] => [
 	`from inference import Inference, load_image, load_single_mask
-from huggingface_hub import hf_hub_download
+from huggingface_hub import snapshot_download
 
-path = hf_hub_download("${model.id}", "pipeline.yaml")
-inference = Inference(path, compile=False)
+# pipeline.yaml loads the other checkpoints from its own folder, so download all of checkpoints/
+local_dir = snapshot_download("${model.id}", allow_patterns=["checkpoints/*"])
+inference = Inference(f"{local_dir}/checkpoints/pipeline.yaml", compile=False)
 
 image = load_image("path_to_image.png")
 mask = load_single_mask("path_to_mask.png", index=14)

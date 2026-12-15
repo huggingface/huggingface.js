@@ -1465,6 +1465,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"nbx"`,
 	},
+	nexttransformer: {
+		prettyLabel: "NextTransformer",
+		repoName: "NextTransformer",
+		repoUrl: "https://github.com/Interactive-Active-AI/NextTransformer",
+		docsUrl: "https://github.com/Interactive-Active-AI/NextTransformer/blob/main/nexttransformer/library/README.md",
+		filter: false,
+		countDownloads: `path:"model_config.json"`,
+	},
 	ninfer: {
 		prettyLabel: "NInfer",
 		repoName: "NInfer",
