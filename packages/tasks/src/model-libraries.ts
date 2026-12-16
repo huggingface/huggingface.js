@@ -169,6 +169,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: true,
 		countDownloads: `path:"pytorch_model.bin"`,
 	},
+	atse: {
+		prettyLabel: "ATSE",
+		repoName: "ATSE",
+		repoUrl: "https://github.com/atse-ai/ATSE",
+		docsUrl: "https://github.com/atse-ai/ATSE#readme",
+		snippets: snippets.atse,
+		filter: false,
+		countDownloads: `path_extension:"atse"`,
+	},
 	audiocraft: {
 		prettyLabel: "Audiocraft",
 		repoName: "audiocraft",

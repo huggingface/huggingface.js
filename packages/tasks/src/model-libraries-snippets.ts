@@ -150,6 +150,19 @@ export const asteroid = (model: ModelData): string[] => [
 model = BaseModel.from_pretrained("${model.id}")`,
 ];
 
+export const atse = (model: ModelData): string[] => [
+	`# Install ATSE (Windows PowerShell)
+irm https://raw.githubusercontent.com/atse-ai/ATSE/main/install.ps1 | iex
+# Install ATSE (Linux / macOS)
+curl -fsSL https://raw.githubusercontent.com/atse-ai/ATSE/main/install.sh | sh`,
+	`# Download the model (resumable, SHA-256 checked)
+atse pull ${model.id}
+# Chat in the terminal
+atse run ${model.id}
+# Or serve an OpenAI-compatible API at http://127.0.0.1:8080/v1
+atse serve ${model.id}`,
+];
+
 export const audioseal = (model: ModelData): string[] => {
 	const watermarkSnippet = `# Watermark Generator
 from audioseal import AudioSeal
