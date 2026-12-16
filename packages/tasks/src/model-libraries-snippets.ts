@@ -1890,7 +1890,7 @@ export const mantle = (model: ModelData): string[] => {
 	return [
 		`# Install Mantle from https://github.com/samcharles93/mantle/releases
 hf download ${model.id} --include "*.mcf" --local-dir ./${dir}
-mantle run ./${dir}/model.mcf "Hello"`,
+mantle run --models-path ./${dir}`,
 	];
 };
 
