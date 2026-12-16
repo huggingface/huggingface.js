@@ -445,6 +445,16 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/NVIDIA/Cosmos",
 		countDownloads: `path:"config.json" OR path_extension:"pt"`,
 	},
+	"cuckoo-sph": {
+		prettyLabel: "Cuckoo SPH",
+		repoName: "Cuckoo SPH",
+		repoUrl: "https://github.com/Nondual-Observer/cuckoo-v2",
+		docsUrl:
+			"https://huggingface.co/collections/Nondual-Observer/dot-cuckoo-data-free-4-bit-models-6b1d06c171bfb89b06c3bdc4",
+		snippets: snippets.cuckoo_sph,
+		filter: false,
+		countDownloads: `path_extension:"sph" OR path:"config.json"`,
+	},
 	"cxr-foundation": {
 		prettyLabel: "CXR Foundation",
 		repoName: "cxr-foundation",

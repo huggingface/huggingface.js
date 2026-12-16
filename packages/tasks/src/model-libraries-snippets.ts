@@ -392,6 +392,22 @@ ls *.cmf                   # some repos ship more than one quantization`;
 	];
 };
 
+export const cuckoo_sph = (model: ModelData): string[] => {
+	const dir = model.id.split("/").pop() ?? "model";
+	return [
+		`# Download .sph weights (and config/tokenizer when present)
+hf download ${model.id} --include "*.sph" --include "config.json" --include "tokenizer.json" --local-dir ./${dir}
+
+# Run with the matching Cuckoo SPH runtime (see model card for engine setup & CLI):
+# Collection: https://huggingface.co/collections/Nondual-Observer/dot-cuckoo-data-free-4-bit-models
+# LLM: https://github.com/Nondual-Observer/cuckoo-v2
+#      https://github.com/Nondual-Observer/cuckoo-v1
+#      https://github.com/Nondual-Observer/cuckoo-cpu
+# ASR: https://github.com/Nondual-Observer/whisper-large-v3-cuckoo
+#      https://github.com/Nondual-Observer/cohere-transcribe-2-cuckoo`,
+	];
+};
+
 export const cxr_foundation = (): string[] => [
 	`# pip install git+https://github.com/Google-Health/cxr-foundation.git#subdirectory=python
 
