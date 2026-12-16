@@ -48,6 +48,39 @@ const TEST_CASES: {
 		providers: ["hf-inference"],
 	},
 	{
+		testName: "automatic-speech-recognition-router",
+		task: "automatic-speech-recognition",
+		model: {
+			id: "openai/whisper-large-v3-turbo",
+			pipeline_tag: "automatic-speech-recognition",
+			tags: [],
+			inference: "",
+		},
+		providers: ["auto", "together"],
+	},
+	{
+		testName: "feature-extraction-router",
+		task: "feature-extraction",
+		model: {
+			id: "Qwen/Qwen3-Embedding-8B",
+			pipeline_tag: "feature-extraction",
+			tags: [],
+			inference: "",
+		},
+		providers: ["auto", "together"],
+	},
+	{
+		testName: "text-to-speech-router",
+		task: "text-to-speech",
+		model: {
+			id: "hexgrad/Kokoro-82M",
+			pipeline_tag: "text-to-speech",
+			tags: [],
+			inference: "",
+		},
+		providers: ["auto", "together"],
+	},
+	{
 		testName: "conversational-llm-non-stream",
 		task: "conversational",
 		model: {

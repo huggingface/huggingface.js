@@ -8,9 +8,15 @@ import {
 } from "@huggingface/tasks";
 import type { PipelineType, WidgetType } from "@huggingface/tasks";
 import type { ChatCompletionInputMessage, GenerationParameters } from "@huggingface/tasks";
-import { getProviderHelper } from "../lib/getProviderHelper.js";
+import { PROVIDERS, getProviderHelper } from "../lib/getProviderHelper.js";
 import { makeRequestOptionsFromResolvedModel } from "../lib/makeRequestOptions.js";
-import type { InferenceProviderMappingEntry, InferenceProviderOrPolicy, InferenceTask, RequestArgs } from "../types.js";
+import type {
+	InferenceProvider,
+	InferenceProviderMappingEntry,
+	InferenceProviderOrPolicy,
+	InferenceTask,
+	RequestArgs,
+} from "../types.js";
 import { templates } from "./templates.exported.js";
 import { getLogger } from "../lib/logger.js";
 import { HF_ROUTER_AUTO_ENDPOINT } from "../config.js";
@@ -138,6 +144,14 @@ const HF_JS_METHODS: Partial<Record<WidgetType, string>> = {
 	translation: "translation",
 };
 
+// Raw HTTP and openai templates for the router's OpenAI-compatible routes
+
+const ROUTER_TEMPLATES: Partial<Record<InferenceTask, string>> = {
+	"automatic-speech-recognition": "transcriptions",
+	"feature-extraction": "embeddings",
+	"text-to-speech": "speech",
+};
+
 // Placeholders to replace with env variable in snippets
 // little hack to support both direct requests and routing => routed requests should start with "hf_"
 const ACCESS_TOKEN_ROUTING_PLACEHOLDER = "hf_token_placeholder";
@@ -183,6 +197,8 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 			logger.error(`Failed to get provider helper for ${provider} (${task})`, e);
 			return [];
 		}
+		/// Same rule as getProviderHelper: providers without a client helper for the task go through the router
+		const routerTemplate = PROVIDERS[provider as InferenceProvider]?.[task] ? undefined : ROUTER_TEMPLATES[task];
 
 		const placeholder = opts?.directRequest
 			? ACCESS_TOKEN_DIRECT_REQUEST_PLACEHOLDER
@@ -204,6 +220,9 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 				provider,
 				endpointUrl: opts?.endpointUrl ?? (provider === "auto" ? HF_ROUTER_AUTO_ENDPOINT : undefined),
 				...inputs,
+				/// The router takes the text unquoted, and its transcription form needs a file
+				...(routerTemplate && !opts?.inputs ? { inputs: getModelInputSnippet(model, false, true) } : undefined),
+				...(routerTemplate === "transcriptions" ? { data: new Blob() } : undefined),
 			} as RequestArgs,
 			inferenceProviderMapping,
 			{
@@ -222,6 +241,8 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 			} catch (e) {
 				logger.error("Failed to parse body as JSON", e);
 			}
+		} else if (bodyAsObj instanceof FormData) {
+			providerInputs = Object.fromEntries([...bodyAsObj].filter(([, value]) => typeof value === "string"));
 		}
 
 		// Inputs for the "auto" route is strictly the same as "inputs", except the model includes the provider
@@ -244,7 +265,7 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 			accessToken: accessTokenOrPlaceholder,
 			authorizationHeader: (request.info.headers as Record<string, string>)?.Authorization,
 			baseUrl:
-				task === "conversational" && !opts?.endpointUrl && !opts?.directRequest
+				(task === "conversational" && !opts?.endpointUrl && !opts?.directRequest) || routerTemplate
 					? HF_ROUTER_AUTO_ENDPOINT
 					: removeSuffix(request.url, "/chat/completions"),
 			fullUrl:
@@ -291,16 +312,23 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 			inferenceProviderMapping?.task === "zero-shot-classification" &&
 			inferenceProviderMapping.provider !== "hf-inference";
 		const clients =
-			provider === "auto" && task !== "conversational" && !systemOne ? CLIENTS_NON_CONVERSATIONAL_AUTO_POLICY : CLIENTS;
+			provider === "auto" && task !== "conversational" && !systemOne && !routerTemplate
+				? CLIENTS_NON_CONVERSATIONAL_AUTO_POLICY
+				: CLIENTS;
 		return inferenceSnippetLanguages
 			.map((language) => {
 				const langClients = clients[language] ?? [];
 				return langClients
 					.map((client) => {
-						if (!hasTemplate(language, client, templateName)) {
+						/// huggingface_hub doesn't route these tasks through the router yet
+						if (routerTemplate && client === "huggingface_hub") {
 							return;
 						}
-						const template = loadTemplate(language, client, templateName);
+						const clientTemplateName = routerTemplate && client !== "huggingface.js" ? routerTemplate : templateName;
+						if (!hasTemplate(language, client, clientTemplateName)) {
+							return;
+						}
+						const template = loadTemplate(language, client, clientTemplateName);
 						if (client === "huggingface_hub" && templateName.includes("basic")) {
 							if (!(model.pipeline_tag && model.pipeline_tag in HF_PYTHON_METHODS)) {
 								return;

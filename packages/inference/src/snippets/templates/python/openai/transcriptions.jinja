@@ -1,0 +1,19 @@
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="{{ baseUrl }}",
+    api_key="{{ accessToken }}",
+{% if billTo %}
+    default_headers={
+        "X-HF-Bill-To": "{{ billTo }}"
+    }
+{% endif %}
+)
+
+with open({{ inputs.asObj.inputs }}, "rb") as f:
+    transcription = client.audio.transcriptions.create(
+        model="{{ providerInputs.asObj.model }}",
+        file=f,
+    )
+
+print(transcription.text)
