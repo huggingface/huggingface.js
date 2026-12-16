@@ -1083,10 +1083,10 @@ vector = model.sv[0]`,
 };
 
 export const gapiring = (model: ModelData): string[] => [
-	`# pip install gapiring
+	`# pip install "gapiring>=0.2.1"
 from gapiring import Gapiring
 
-tts = Gapiring("${model.id.includes("nano") ? "nano" : "large"}")
+tts = Gapiring(repo_id="${model.id}")
 tts.save("output.wav", "Assalomu alaykum! Namuna kompaniyasining virtual yordamchisiman, sizga qanday yordam bera olaman?")`,
 ];
 
