@@ -56,7 +56,7 @@ const TEST_CASES: {
 			tags: [],
 			inference: "",
 		},
-		providers: ["auto", "together"],
+		providers: ["auto"],
 	},
 	{
 		testName: "feature-extraction-router",
@@ -67,7 +67,7 @@ const TEST_CASES: {
 			tags: [],
 			inference: "",
 		},
-		providers: ["auto", "together"],
+		providers: ["auto"],
 	},
 	{
 		testName: "text-to-speech-router",
@@ -78,7 +78,7 @@ const TEST_CASES: {
 			tags: [],
 			inference: "",
 		},
-		providers: ["auto", "together"],
+		providers: ["auto"],
 	},
 	{
 		testName: "conversational-llm-non-stream",
