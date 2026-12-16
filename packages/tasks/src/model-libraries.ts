@@ -2032,6 +2032,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.span_marker,
 		filter: true,
 	},
+	"sparrow-vision": {
+		prettyLabel: "Sparrow Vision",
+		repoName: "Sparrow",
+		repoUrl: "https://github.com/Solenvo/sparrow",
+		docsUrl: "https://sparrow.solenvo.com/docs/",
+		filter: false,
+		countDownloads: `path:"model.safetensors" OR path:"sparrow.safetensors" OR path:"sparrow.pt" OR path:"sparrow-scratch.pt" OR path:"sparrow-l.pt" OR path:"sparrow-l1-historical.pt" OR path:"sparrow-rdd2022.pt"`,
+		snippets: snippets.sparrowVision,
+	},
 	speechbrain: {
 		prettyLabel: "speechbrain",
 		repoName: "speechbrain",

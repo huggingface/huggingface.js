@@ -2792,6 +2792,15 @@ entities = model.predict("Amelia Earhart flew her single engine Lockheed Vega 5B
 print(entities)`,
 ];
 
+export const sparrowVision = (model: ModelData): string[] => [
+	`pip install -U sparrow-vision`,
+	`from sparrow import Sparrow
+
+model = Sparrow.from_pretrained("${model.id}")
+result = model("photo.jpg")[0]
+result.save("prediction.jpg")`,
+];
+
 export const stanza = (model: ModelData): string[] => [
 	`import stanza
 
