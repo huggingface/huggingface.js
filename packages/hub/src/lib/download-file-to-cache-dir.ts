@@ -4,9 +4,11 @@ import { rename, lstat, mkdir, stat } from "node:fs/promises";
 import type { PathInfo } from "./paths-info";
 import { pathsInfo } from "./paths-info";
 import type { CredentialsParams, RepoDesignation } from "../types/public";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { downloadFile } from "./download-file";
 import { createSymlink } from "../utils/symlink";
+import { assertPathWithin, validatePathSegment } from "../utils/validateCachePath";
 import { validateRelativeFilename } from "../utils/validateRelativeFilename";
 import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
@@ -17,7 +19,10 @@ export const REGEX_COMMIT_HASH: RegExp = new RegExp("^([0-9a-f]{40}|[0-9a-f]{64}
 
 function getFilePointer(storageFolder: string, revision: string, relativeFilename: string): string {
 	const snapshotPath = join(storageFolder, "snapshots");
-	return join(snapshotPath, revision, relativeFilename);
+	const revisionPath = join(snapshotPath, revision);
+	const pointerPath = join(revisionPath, relativeFilename);
+	assertPathWithin(revisionPath, pointerPath);
+	return pointerPath;
 }
 
 /**
@@ -68,8 +73,8 @@ export async function downloadFileToCacheDir(
 	} & Partial<CredentialsParams>,
 ): Promise<string> {
 	const repoId = toRepoId(params.repo);
-	if (repoId.type === "bucket") {
-		throw new Error("downloadFileToCacheDir is not supported for bucket repos.");
+	if (isBucketRepoType(repoId.type)) {
+		throw new Error(`downloadFileToCacheDir is not supported for ${repoId.type} repos.`);
 	}
 	// The path comes from the tree API, ie. from the repo, and is joined onto the cache dir below:
 	// reject anything that would escape it (see huggingface_hub#4540).
@@ -77,6 +82,7 @@ export async function downloadFileToCacheDir(
 	const revision = params.revision ?? "main";
 	const cacheDir = params.cacheDir ?? getHFHubCachePath();
 	const storageFolder = join(cacheDir, getRepoFolderName(repoId));
+	assertPathWithin(cacheDir, storageFolder);
 
 	let commitHash: string | undefined;
 
@@ -110,9 +116,15 @@ export async function downloadFileToCacheDir(
 		throw new Error(`cannot determine etag for ${params.path}`);
 	}
 
+	validatePathSegment(etag, "etag");
+
 	const snapshotId = commitHash ?? info.lastCommit?.id ?? etag;
+	validatePathSegment(snapshotId, "snapshotId");
+
 	const pointerPath = getFilePointer(storageFolder, snapshotId, params.path);
-	const blobPath = join(storageFolder, "blobs", etag);
+	const blobsDir = join(storageFolder, "blobs");
+	const blobPath = join(blobsDir, etag);
+	assertPathWithin(blobsDir, blobPath);
 
 	if (await exists(pointerPath, true)) {
 		return pointerPath;

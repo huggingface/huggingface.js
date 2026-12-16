@@ -96,6 +96,98 @@ describe("downloadFileToCacheDir", () => {
 		expect(createSymlink).not.toHaveBeenCalled();
 	});
 
+	test("should reject bucket and container repos", async () => {
+		for (const repo of ["buckets/org/my-bucket", "containers/org/my-container"]) {
+			await expect(
+				downloadFileToCacheDir({
+					repo,
+					path: "README.md",
+					fetch: fetchMock,
+				}),
+			).rejects.toThrowError(/not supported/);
+		}
+		expect(pathsInfo).not.toHaveBeenCalled();
+	});
+
+	test("should reject unsafe repo names before any network call or filesystem write", async () => {
+		for (const repo of [
+			"a\\..\\..\\evil",
+			"org/a\\..\\..\\evil",
+			{ type: "model" as const, name: "../evil" },
+			{ type: "model" as const, name: "C:\\Windows\\evil" },
+		]) {
+			await expect(
+				downloadFileToCacheDir({
+					repo,
+					path: "README.md",
+					fetch: fetchMock,
+				}),
+			).rejects.toThrow(TypeError);
+		}
+		expect(pathsInfo).not.toHaveBeenCalled();
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(createSymlink).not.toHaveBeenCalled();
+	});
+
+	test("should reject unsafe etag from API metadata before touching the filesystem", async () => {
+		for (const badEtag of ["../../evil", "a\\..\\..\\evil", "/etc/passwd", "C:\\evil", ".", "..", ""]) {
+			vi.mocked(pathsInfo).mockResolvedValueOnce([
+				{
+					oid: "a".repeat(40),
+					lfs: { oid: badEtag, size: 55, pointerSize: 130 },
+					size: 55,
+					path: "README.md",
+					type: "file",
+					lastCommit: {
+						date: new Date(),
+						id: "a".repeat(40),
+						title: "Commit msg",
+					},
+				},
+			]);
+
+			await expect(
+				downloadFileToCacheDir({
+					repo: DUMMY_REPO,
+					path: "README.md",
+					fetch: fetchMock,
+				}),
+			).rejects.toThrowError(/Invalid etag/);
+		}
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(createSymlink).not.toHaveBeenCalled();
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
+	test("should reject unsafe snapshotId from API metadata before touching the filesystem", async () => {
+		for (const badCommit of ["../../evil", "a\\..\\..\\evil", "/etc/passwd", "C:\\evil", ".", "..", ""]) {
+			vi.mocked(pathsInfo).mockResolvedValueOnce([
+				{
+					oid: DUMMY_ETAG,
+					size: 55,
+					path: "README.md",
+					type: "file",
+					lastCommit: {
+						date: new Date(),
+						id: badCommit,
+						title: "Commit msg",
+					},
+				},
+			]);
+
+			await expect(
+				downloadFileToCacheDir({
+					repo: DUMMY_REPO,
+					path: "README.md",
+					fetch: fetchMock,
+				}),
+			).rejects.toThrowError(/Invalid snapshotId/);
+		}
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(createSymlink).not.toHaveBeenCalled();
+		expect(fetchMock).not.toHaveBeenCalled();
+	});
+
 	test("should throw an error if fileDownloadInfo return nothing", async () => {
 		await expect(async () => {
 			await downloadFileToCacheDir({
