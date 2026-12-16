@@ -191,4 +191,10 @@ export const EVALUATION_FRAMEWORKS = {
 			"Cyclotron is a training and evaluation framework for humanoid robot control policies that runs Hub-hosted models and benchmarks in pinned simulation-based evaluation harnesses and records the provenance of every score.",
 		url: "https://github.com/menloresearch/cyclotron",
 	},
+	"iris-safety-evals": {
+		name: "iris-safety-evals",
+		description:
+			"Iris Safety Evaluations (ISE) tests whether models refuse harmful requests while still answering harmless ones. It is a Python package built on Inspect AI.",
+		url: "https://github.com/reflection-oss/iris-safety-evals",
+	},
 } as const;

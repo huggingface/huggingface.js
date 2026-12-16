@@ -218,6 +218,12 @@ export const SKUS = {
 				power: 160,
 				releaseYear: 2025,
 			},
+			"Intel Core Ultra 7 266V": {
+				tflops: 0.56,
+				msrp: 520,
+				power: 37,
+				releaseYear: 2024,
+			},
 			"Intel Core Ultra 7 265KF": {
 				tflops: 1.53,
 				msrp: 400,
@@ -671,6 +677,13 @@ export const SKUS = {
 				memory: [96, 256, 512],
 				msrp: 22_299,
 				power: 220,
+				releaseYear: 2026,
+			},
+			"Apple M6": {
+				tflops: 6.2,
+				memory: [16, 24, 32],
+				msrp: 2_400,
+				power: 25,
 				releaseYear: 2026,
 			},
 		},

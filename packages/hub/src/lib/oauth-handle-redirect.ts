@@ -94,9 +94,13 @@ export interface UserInfo {
 		/**
 		 * HuggingFace field. When the user granted the oauth app access to the org, but didn't complete following security restrictions.
 		 *
-		 * Should never happen directly after the oauth flow.
+		 * Should never happen directly after the oauth flow, except for "oauth-app-policy".
+		 *
+		 * "oauth-app-policy": the org requires approval per OAuth app and this app is not approved (or denied).
+		 * "token-revoked": the token was revoked for this org.
+		 * In both cases, the token grants no rights on the org.
 		 */
-		securityRestrictions?: ("mfa" | "sso" | "ip" | "token-policy")[];
+		securityRestrictions?: ("mfa" | "sso" | "ip" | "token-policy" | "token-revoked" | "oauth-app-policy")[];
 	}>;
 }
 
