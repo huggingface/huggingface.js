@@ -197,8 +197,13 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 			logger.error(`Failed to get provider helper for ${provider} (${task})`, e);
 			return [];
 		}
-		/// Same rule as getProviderHelper: providers without a client helper for the task go through the router
-		const routerTemplate = PROVIDERS[provider as InferenceProvider]?.[task] ? undefined : ROUTER_TEMPLATES[task];
+		/// Same rule as resolveProvider: `auto` goes through the router only when the model's provider has no client helper
+		const isDirect = (name: string) => !!PROVIDERS[name as InferenceProvider]?.[task];
+		const routerTemplate =
+			!isDirect(provider) &&
+			(provider !== "auto" || (inferenceProviderMapping && !isDirect(inferenceProviderMapping.provider)))
+				? ROUTER_TEMPLATES[task]
+				: undefined;
 
 		const placeholder = opts?.directRequest
 			? ACCESS_TOKEN_DIRECT_REQUEST_PLACEHOLDER
@@ -222,7 +227,7 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 				...inputs,
 				/// The router takes the text unquoted, and its transcription form needs a file
 				...(routerTemplate && !opts?.inputs ? { inputs: getModelInputSnippet(model, false, true) } : undefined),
-				...(routerTemplate === "transcriptions" ? { data: new Blob() } : undefined),
+				...(task === "automatic-speech-recognition" && !isDirect(provider) ? { data: new Blob() } : undefined),
 			} as RequestArgs,
 			inferenceProviderMapping,
 			{
