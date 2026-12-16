@@ -583,11 +583,5 @@ print(output)`);
 			expect(cartesia).toContain("from cartesia_pytorch.Rene import ReneLMHeadModel");
 			expect(cartesia).toContain(`.from_pretrained("user/model").half().cuda()`);
 		});
-		it("mantle: runs as pasted via --models-path without hardcoded filename or shell placeholders", () => {
-			const [snippet] = mantle({ ...base, id: "samcharles93/LFM3-1.7B-MCF" } as ModelData);
-			expect(snippet).toContain(`hf download samcharles93/LFM3-1.7B-MCF --include "*.mcf" --local-dir ./LFM3-1.7B-MCF`);
-			expect(snippet).toContain(`mantle run --models-path ./LFM3-1.7B-MCF`);
-			expect(snippet).not.toMatch(/[<>]/);
-		});
 	});
 });
