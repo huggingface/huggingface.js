@@ -174,9 +174,14 @@ export function createPoser(
 			}
 			// After every value is set: a mimic joint follows its reference even when both are given.
 			for (const { joint, value } of moves) {
-				for (const follower of joints) {
+				for (const follower of movable) {
 					if (follower.mimic?.reference === joint.path) {
 						values.set(follower.path, clamp(follower, -(follower.mimic.gearing * value + follower.mimic.offset)));
+					} else if (follower.coupling?.reference === joint.path && !Object.hasOwn(positions, follower.path)) {
+						// A saved pose can have an independently opened lid, even when it also sets the pedal.
+						const { scale, offset, lower, upper } = follower.coupling;
+						const target = Math.min(upper, Math.max(lower, scale * value + offset));
+						values.set(follower.path, clamp(follower, target));
 					}
 				}
 			}

@@ -150,6 +150,8 @@ pub struct Joint {
     pub rest: f64,
     /// A PhysX mimic joint: `position + gearing * reference + offset = 0`.
     pub mimic: Option<Mimic>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub coupling: Option<Coupling>,
     /// `PhysicsDriveAPI` instances: the motors or springs on the joint.
     pub drives: Vec<Drive>,
 }
@@ -238,6 +240,126 @@ pub struct Mimic {
     pub offset: f32,
 }
 
+/// A one-way SimReady drive target in degrees, independent of PhysX mimic joints.
+#[derive(Serialize)]
+pub struct Coupling {
+    pub reference: String,
+    pub scale: f32,
+    pub offset: f32,
+    pub lower: f32,
+    pub upper: f32,
+}
+
+// Recognize only the fixed read → multiply → add → clamp → write pattern.
+// Follow the authored connections, never execute a graph or infer links from joint names.
+fn coupling(write: &usd::Prim) -> Option<(sdf::Path, Coupling)> {
+    let stage = write.stage();
+    let graph = write.path().parent()?;
+    let node = |prim: &usd::Prim, input: &str, output: &str, kind: &str| {
+        let connections = prim.attribute(input).connections().ok()?;
+        let [source] = connections.as_slice() else {
+            return None;
+        };
+        if source.as_str().rsplit_once('.')?.1 != output || source.prim_path().parent()? != graph {
+            return None;
+        }
+        let upstream = stage.prim(source.prim_path()).ok()?;
+        (token_attr(&upstream, "node:type")? == kind).then_some(upstream)
+    };
+    let target = |prim: &usd::Prim, name: &str| {
+        if token_attr(prim, "inputs:name")? != name {
+            return None;
+        }
+        let targets = prim.relationship("inputs:prim").targets().ok()?;
+        let [path] = targets.as_slice() else {
+            return None;
+        };
+        Some(path.clone())
+    };
+    let constant = |prim: &usd::Prim, input: &str| {
+        let source = node(
+            prim,
+            input,
+            "inputs:value",
+            "omni.graph.nodes.ConstantFloat",
+        )?;
+        float(&source, "inputs:value")
+    };
+    let driven = target(write, "drive:angular:physics:targetPosition")?;
+    let gate = node(
+        write,
+        "inputs:execIn",
+        "outputs:execTrue",
+        "omni.graph.action.Branch",
+    )?;
+    node(
+        &gate,
+        "inputs:execIn",
+        "outputs:tick",
+        "omni.graph.action.OnPlaybackTick",
+    )?;
+    let enabled = node(
+        &gate,
+        "inputs:condition",
+        "outputs:value",
+        "omni.graph.nodes.ReadPrimAttribute",
+    )?;
+    let flag = "simready:couplingEnabled";
+    if !stage
+        .prim(target(&enabled, flag)?)
+        .ok()?
+        .attribute(flag)
+        .get::<bool>()
+        .ok()??
+    {
+        return None;
+    }
+
+    let clamp = node(
+        write,
+        "inputs:value",
+        "outputs:result",
+        "omni.graph.nodes.Clamp",
+    )?;
+    let add = node(
+        &clamp,
+        "inputs:input",
+        "outputs:sum",
+        "omni.graph.nodes.Add",
+    )?;
+    let multiply = node(
+        &add,
+        "inputs:a",
+        "outputs:product",
+        "omni.graph.nodes.Multiply",
+    )?;
+    let read = node(
+        &multiply,
+        "inputs:a",
+        "outputs:value",
+        "omni.graph.nodes.ReadPrimAttribute",
+    )?;
+    let reference = target(&read, "state:angular:physics:position")?;
+    let lower = constant(&clamp, "inputs:lower")?;
+    let upper = constant(&clamp, "inputs:upper")?;
+    if reference == driven
+        || lower > upper
+        || stage.prim(&reference).ok()?.type_name().ok()?.as_deref() != Some("PhysicsRevoluteJoint")
+    {
+        return None;
+    }
+    Some((
+        driven,
+        Coupling {
+            reference: reference.as_str().to_owned(),
+            scale: constant(&multiply, "inputs:b")?,
+            offset: constant(&add, "inputs:b")?,
+            lower,
+            upper,
+        },
+    ))
+}
+
 /// A UsdSemantics labels instance: `semantics:labels:<taxonomy>` on a prim.
 #[derive(Serialize)]
 pub struct Label {
@@ -264,6 +386,7 @@ pub struct Reader<'a> {
     bindings: BindingCache,
     /// `Physics…Joint` prims, read in [`Reader::finish`] once every body is known.
     joints: Vec<sdf::Path>,
+    couplings: HashMap<sdf::Path, Coupling>,
     physics: Physics,
     labels: Vec<Label>,
 }
@@ -282,6 +405,7 @@ impl<'a> Reader<'a> {
             body_of: HashMap::new(),
             bindings: BindingCache::default(),
             joints: Vec::new(),
+            couplings: HashMap::new(),
             physics: Physics::default(),
             labels: Vec::new(),
         })
@@ -410,6 +534,12 @@ impl<'a> Reader<'a> {
             && ty.ends_with("Joint")
         {
             self.joints.push(path.clone());
+        } else if ty == Some("OmniGraphNode")
+            && token_attr(prim, "node:type").as_deref()
+                == Some("omni.graph.nodes.WritePrimAttribute")
+            && let Some((target, link)) = coupling(prim)
+        {
+            self.couplings.insert(target, link);
         }
         Ok(())
     }
@@ -436,7 +566,15 @@ impl<'a> Reader<'a> {
                     None => Ok(None),
                 });
             match read {
-                Ok(Some(joint)) => self.physics.joints.push(joint),
+                Ok(Some(mut joint)) => {
+                    if joint.enabled
+                        && joint.mimic.is_none()
+                        && matches!(joint.limits, Limits::Revolute { .. })
+                    {
+                        joint.coupling = self.couplings.remove(&path);
+                    }
+                    self.physics.joints.push(joint);
+                }
                 Ok(None) => {}
                 Err(message) => warnings.push(Warning {
                     code: "joint-unreadable",
@@ -681,6 +819,7 @@ impl<'a> Reader<'a> {
             frame1,
             rest,
             mimic,
+            coupling: None,
             drives,
         })
     }

@@ -347,3 +347,21 @@ def Xform "Flat" (prepend apiSchemas = ["PhysicsRigidBodyAPI"])
     );
     assert_eq!(scene.instances.len(), 1);
 }
+
+#[test]
+fn one_way_coupling_requires_an_enabled_and_connected_graph() {
+    let source = include_str!("../../fixtures/coupling.usda");
+    let link = |text: &str| {
+        let loaded = common::compose("/bin.usda", |_| Some(text.as_bytes().to_vec())).unwrap();
+        let joints = serde_json::to_value(loaded.scene.physics.joints).unwrap();
+        find(&joints, "/Bin/Lift")["coupling"].clone()
+    };
+    let coupling = link(source);
+    assert_eq!(coupling["reference"], "/Bin/Press");
+    assert!(close(&coupling["scale"], 5.6));
+    assert!(close(&coupling["offset"], 1.0));
+    assert!(close(&coupling["lower"], 0.0));
+    assert!(close(&coupling["upper"], 80.0));
+    assert!(link(&source.replace("= true", "= false")).is_null());
+    assert!(link(&source.replace("Scale.outputs:product", "Scale.outputs:other")).is_null());
+}

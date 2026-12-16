@@ -2,6 +2,8 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { Group } from "three";
+import { createPoser } from "../src/pose.js";
 import { initSync, UsdLoader } from "../wasm/usd_wasm.js";
 
 initSync({ module: readFileSync(new URL("../wasm/usd_wasm_bg.wasm", import.meta.url)) });
@@ -28,4 +30,29 @@ test("a fixture composes into a scene of two quads sharing one texture", () => {
 	scene.finish();
 	scene.free();
 	loader.free();
+});
+
+test("a SimReady pedal lifts the lid, but the lid can move independently", () => {
+	const loader = new UsdLoader();
+	const root = "https://example.test/coupling.usda";
+	loader.addLayer(root, readFileSync(new URL("../fixtures/coupling.usda", import.meta.url)));
+	loader.compose(root, 1000);
+	const scene = loader.takeScene();
+	const { physics, metersPerUnit } = JSON.parse(scene.meta());
+	scene.free();
+	loader.free();
+	const pose = createPoser(new Group(), physics.joints, physics.bodies, physics.frames, metersPerUnit);
+	const rest = pose.getWorldMatrix("/Bin/Lid");
+	pose.setJointPositions({ "/Bin/Press": 5 });
+	assert.equal(pose.getJointPositions()["/Bin/Lift"], 29);
+	assert.ok(!pose.getWorldMatrix("/Bin/Lid").equals(rest));
+	pose.setJointPositions({ "/Bin/Press": 15 });
+	assert.equal(pose.getJointPositions()["/Bin/Lift"], 80);
+	pose.setJointPositions({ "/Bin/Lift": 40 });
+	const saved = pose.getJointPositions();
+	assert.deepEqual(saved, { "/Bin/Press": 15, "/Bin/Lift": 40 });
+	pose.resetJointPositions();
+	assert.deepEqual(pose.getJointPositions(), { "/Bin/Press": 0, "/Bin/Lift": 0 });
+	pose.setJointPositions(saved);
+	assert.deepEqual(pose.getJointPositions(), saved);
 });

@@ -240,6 +240,14 @@ export type UsdJoint = UsdJointKind & {
 	readonly frame1: UsdMatrix;
 	/** Computed from the two frames: where the authored poses put the joint (degrees or meters; 0 for the other kinds). */
 	readonly rest: number;
+	/** A one-way SimReady drive in degrees. A move of the reference sets this joint to clamp(scale * reference + offset, lower, upper). */
+	readonly coupling?: {
+		readonly reference: string;
+		readonly scale: number;
+		readonly offset: number;
+		readonly lower: number;
+		readonly upper: number;
+	};
 	/** A PhysX mimic joint, which follows `reference`: `position + gearing * reference + offset = 0`. */
 	readonly mimic: { readonly reference: string; readonly gearing: number; readonly offset: number } | null;
 	/** The motors or springs on the joint (`PhysicsDriveAPI`), one per driven axis. */
@@ -334,7 +342,8 @@ export interface LoadResult {
 	/**
 	 * Moves joints, given by path, to their positions (degrees for a revolute joint, meters for a prismatic one, clamped to its limits)
 	 * and with them the meshes of their body1, the bodies fixed to them and everything further down the chain; mimic joints follow, even
-	 * when given a position of their own. Joints left out stay where they are. Kinematic only: no collisions. All the joints move in one
+	 * when given a position of their own. A one-way coupling follows only when its reference moves and the driven joint has no explicit
+	 * position in the same update. Other joints stay where they are. Kinematic only: no collisions. All the joints move in one
 	 * update, cheap enough for every frame of a drag or a recording. Only enabled revolute and prismatic joints with a body1 can be posed:
 	 * anything else, an unknown path or a value that is not a finite number throws and moves nothing. `viewer.load` results re-render by
 	 * themselves; for `loadUsd`, render after.
