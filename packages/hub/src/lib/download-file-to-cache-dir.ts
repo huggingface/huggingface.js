@@ -22,7 +22,6 @@ function getFilePointer(storageFolder: string, revision: string, relativeFilenam
 	const revisionPath = join(snapshotPath, revision);
 	const pointerPath = join(revisionPath, relativeFilename);
 	assertPathWithin(revisionPath, pointerPath);
-	assertPathWithin(snapshotPath, pointerPath);
 	return pointerPath;
 }
 

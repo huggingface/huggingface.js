@@ -28,13 +28,18 @@ export const REPO_ID_SEPARATOR: string = "--";
 
 const REGEX_REPO_NAME_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
+/**
+ * Convert a {@link RepoId} to its local Hub cache folder name (e.g. `models--org--name`).
+ *
+ * @throws {TypeError} if `type` is not a valid repo type or `name` contains invalid/traversal characters.
+ */
 export function getRepoFolderName({ name, type }: RepoId): string {
 	if (!typedInclude(REPO_TYPES, type)) {
 		throw new TypeError(`Invalid repo type: ${type}`);
 	}
 
 	const nameParts = name.split("/");
-	if (nameParts.length < 1 || nameParts.length > 2) {
+	if (nameParts.length > 2) {
 		throw new TypeError(`Invalid repo name "${name}": expected "name" or "namespace/name".`);
 	}
 

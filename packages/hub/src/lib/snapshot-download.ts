@@ -1,13 +1,10 @@
 import type { CredentialsParams, RepoDesignation } from "../types/public";
 import { listFiles } from "./list-files";
 import { getHFHubCachePath, getRepoFolderName } from "./cache-management";
-import { HUB_URL } from "../consts";
-import { createApiError } from "../error";
 import { spaceInfo } from "./space-info";
 import { datasetInfo } from "./dataset-info";
 import { modelInfo } from "./model-info";
-import { checkCredentials } from "../utils/checkCredentials";
-import { fetchWithServerWarnings } from "../utils/serverWarnings";
+import { kernelInfo } from "./kernel-info";
 import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { join, dirname } from "node:path";
@@ -55,6 +52,9 @@ export async function snapshotDownload(
 	}
 
 	validateRelativePath(revision, "revision");
+	if (revision.includes(":")) {
+		throw new TypeError(`Invalid revision "${revision}": cannot contain ":".`);
+	}
 
 	const repoId = toRepoId(params.repo);
 	if (isBucketRepoType(repoId.type)) {
@@ -89,20 +89,14 @@ export async function snapshotDownload(
 				revision: revision,
 			});
 			break;
-		case "kernel": {
-			const accessToken = checkCredentials(params);
-			const response = await fetchWithServerWarnings(params.fetch)(
-				`${params.hubUrl ?? HUB_URL}/api/kernels/${repoId.name}/revision/${encodeURIComponent(revision)}`,
-				{
-					headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
-				},
-			);
-			if (!response.ok) {
-				throw await createApiError(response);
-			}
-			repoInfo = await response.json();
+		case "kernel":
+			repoInfo = await kernelInfo({
+				...params,
+				name: repoId.name,
+				additionalFields: ["sha"],
+				revision: revision,
+			});
 			break;
-		}
 	}
 
 	const commitHash = repoInfo.sha;

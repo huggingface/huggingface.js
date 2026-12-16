@@ -302,7 +302,7 @@ const commands = {
 				name: "repo-type" as const,
 				enum: [...REPO_TYPES],
 				description:
-					"The type of repo to download from. Defaults to model. You can also prefix the repo name with the type, e.g. datasets/username/repo-name",
+					"The type of repo to download from. Defaults to model. You can also prefix the repo name with the type, e.g. datasets/username/repo-name, buckets/username/repo-name, or kernels/username/repo-name",
 			},
 			{
 				name: "revision" as const,

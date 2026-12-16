@@ -13,6 +13,9 @@ import type { ApiDatasetInfo } from "../types/api/api-dataset";
 import { spaceInfo } from "./space-info";
 import type { SpaceEntry } from "./list-spaces";
 import type { ApiSpaceInfo } from "../types/api/api-space";
+import { kernelInfo } from "./kernel-info";
+import type { KernelEntry } from "./kernel-info";
+import type { ApiKernelInfo } from "../types/api/api-kernel";
 
 vi.mock("node:fs/promises", () => ({
 	writeFile: vi.fn(),
@@ -29,6 +32,10 @@ vi.mock("./dataset-info", () => ({
 
 vi.mock("./model-info", () => ({
 	modelInfo: vi.fn(),
+}));
+
+vi.mock("./kernel-info", () => ({
+	kernelInfo: vi.fn(),
 }));
 
 vi.mock("./list-files", () => ({
@@ -62,6 +69,9 @@ beforeEach(() => {
 	vi.mocked(spaceInfo).mockResolvedValue({
 		sha: DUMMY_SHA,
 	} as SpaceEntry & ApiSpaceInfo);
+	vi.mocked(kernelInfo).mockResolvedValue({
+		sha: DUMMY_SHA,
+	} as KernelEntry & ApiKernelInfo);
 });
 
 describe("snapshotDownload", () => {
@@ -271,27 +281,24 @@ describe("snapshotDownload", () => {
 		);
 	});
 
-	test("repo type kernel should fetch kernel revision info", async () => {
-		const fetchMock: typeof fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ sha: DUMMY_SHA })));
-
+	test("repo type kernel should use kernelInfo", async () => {
 		await snapshotDownload({
 			repo: {
 				name: "foo/bar",
 				type: "kernel",
 			},
-			fetch: fetchMock,
 		});
 
-		expect(fetchMock).toHaveBeenCalledWith(
-			"https://huggingface.co/api/kernels/foo/bar/revision/main",
-			expect.objectContaining({ headers: {} }),
-		);
-		expect(listFiles).toHaveBeenCalledWith(
-			expect.objectContaining({
-				repo: { name: "foo/bar", type: "kernel" },
-				revision: DUMMY_SHA,
-			}),
-		);
+		expect(kernelInfo).toHaveBeenCalledOnce();
+		expect(kernelInfo).toHaveBeenCalledWith({
+			name: "foo/bar",
+			additionalFields: ["sha"],
+			revision: "main",
+			repo: {
+				name: "foo/bar",
+				type: "kernel",
+			},
+		});
 	});
 
 	test("should reject bucket and container repos", async () => {
@@ -315,7 +322,7 @@ describe("snapshotDownload", () => {
 	});
 
 	test("should reject unsafe revision before any network call or filesystem write", async () => {
-		for (const revision of ["../evil", "a\\..\\..\\evil", "/etc/passwd", "C:\\evil"]) {
+		for (const revision of ["../evil", "a\\..\\..\\evil", "/etc/passwd", "C:\\evil", "refs/foo:bar"]) {
 			await expect(
 				snapshotDownload({
 					repo: { name: "foo/bar", type: "model" },

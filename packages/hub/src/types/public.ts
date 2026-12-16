@@ -21,12 +21,12 @@ export type RepoFullName =
 export type RepoDesignation = RepoId | RepoFullName;
 
 /**
- * A {@link RepoDesignation} narrowed to bucket repos.
+ * A {@link RepoDesignation} narrowed to bucket-backed repos (`bucket` or `container`).
  *
- * Used by APIs that only operate on buckets (e.g. {@link copyFile}, {@link copyFiles},
+ * Used by APIs that only operate on bucket-backed repos (e.g. {@link copyFile}, {@link copyFiles},
  * {@link copyFolder}).
  */
-export type BucketDesignation = { type: "bucket"; name: string } | `buckets/${string}`;
+export type BucketDesignation = { type: BucketRepoType; name: string } | `${BucketRepoType}s/${string}`;
 
 /** Actually `hf_${string}`, but for convenience, using the string type */
 export type AccessToken = string;
