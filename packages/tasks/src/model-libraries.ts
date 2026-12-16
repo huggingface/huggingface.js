@@ -1259,7 +1259,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 	},
 	mantle: {
 		prettyLabel: "Mantle",
-		repoName: "mantle",
+		repoName: "Mantle",
 		repoUrl: "https://github.com/samcharles93/mantle",
 		docsUrl: "https://github.com/samcharles93/mantle/blob/main/model-container-file.md",
 		snippets: snippets.mantle,
