@@ -7,6 +7,7 @@ import type { CredentialsParams, RepoDesignation } from "../types/public";
 import { toRepoId } from "../utils/toRepoId";
 import { downloadFile } from "./download-file";
 import { createSymlink } from "../utils/symlink";
+import { assertPathWithin, validatePathSegment } from "../utils/validateCachePath";
 import { validateRelativeFilename } from "../utils/validateRelativeFilename";
 import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
@@ -17,7 +18,11 @@ export const REGEX_COMMIT_HASH: RegExp = new RegExp("^([0-9a-f]{40}|[0-9a-f]{64}
 
 function getFilePointer(storageFolder: string, revision: string, relativeFilename: string): string {
 	const snapshotPath = join(storageFolder, "snapshots");
-	return join(snapshotPath, revision, relativeFilename);
+	const revisionPath = join(snapshotPath, revision);
+	const pointerPath = join(revisionPath, relativeFilename);
+	assertPathWithin(revisionPath, pointerPath);
+	assertPathWithin(snapshotPath, pointerPath);
+	return pointerPath;
 }
 
 /**
@@ -77,6 +82,7 @@ export async function downloadFileToCacheDir(
 	const revision = params.revision ?? "main";
 	const cacheDir = params.cacheDir ?? getHFHubCachePath();
 	const storageFolder = join(cacheDir, getRepoFolderName(repoId));
+	assertPathWithin(cacheDir, storageFolder);
 
 	let commitHash: string | undefined;
 
@@ -110,9 +116,15 @@ export async function downloadFileToCacheDir(
 		throw new Error(`cannot determine etag for ${params.path}`);
 	}
 
+	validatePathSegment(etag, "etag");
+
 	const snapshotId = commitHash ?? info.lastCommit?.id ?? etag;
+	validatePathSegment(snapshotId, "snapshotId");
+
 	const pointerPath = getFilePointer(storageFolder, snapshotId, params.path);
-	const blobPath = join(storageFolder, "blobs", etag);
+	const blobsDir = join(storageFolder, "blobs");
+	const blobPath = join(blobsDir, etag);
+	assertPathWithin(blobsDir, blobPath);
 
 	if (await exists(pointerPath, true)) {
 		return pointerPath;

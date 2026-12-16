@@ -270,4 +270,49 @@ describe("snapshotDownload", () => {
 			}),
 		);
 	});
+
+	test("should reject unsafe repo names before any network call or filesystem write", async () => {
+		await expect(
+			snapshotDownload({
+				repo: "a\\..\\..\\evil",
+			}),
+		).rejects.toThrow(TypeError);
+
+		expect(modelInfo).not.toHaveBeenCalled();
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(writeFile).not.toHaveBeenCalled();
+	});
+
+	test("should reject unsafe revision before any network call or filesystem write", async () => {
+		for (const revision of ["../evil", "a\\..\\..\\evil", "/etc/passwd", "C:\\evil"]) {
+			await expect(
+				snapshotDownload({
+					repo: { name: "foo/bar", type: "model" },
+					revision,
+				}),
+			).rejects.toThrowError(/Invalid revision/);
+		}
+
+		expect(modelInfo).not.toHaveBeenCalled();
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(writeFile).not.toHaveBeenCalled();
+	});
+
+	test("should reject unsafe commit hash returned by the API before touching the filesystem", async () => {
+		for (const badSha of ["../../evil", "a\\..\\..\\evil", "/etc/passwd", "..", ""]) {
+			vi.mocked(modelInfo).mockResolvedValueOnce({
+				sha: badSha,
+			} as unknown as Awaited<ReturnType<typeof modelInfo>>);
+
+			await expect(
+				snapshotDownload({
+					repo: { name: "foo/bar", type: "model" },
+				}),
+			).rejects.toThrowError(/Invalid commitHash/);
+		}
+
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(writeFile).not.toHaveBeenCalled();
+		expect(listFiles).not.toHaveBeenCalled();
+	});
 });

@@ -8,7 +8,8 @@ import { toRepoId } from "../utils/toRepoId";
 import { join, dirname } from "node:path";
 import { mkdir, writeFile } from "node:fs/promises";
 import { downloadFileToCacheDir } from "./download-file-to-cache-dir";
-import { validateRelativeFilename } from "../utils/validateRelativeFilename";
+import { assertPathWithin, validatePathSegment } from "../utils/validateCachePath";
+import { validateRelativeFilename, validateRelativePath } from "../utils/validateRelativeFilename";
 
 export const DEFAULT_REVISION = "main";
 
@@ -48,8 +49,11 @@ export async function snapshotDownload(
 		revision = DEFAULT_REVISION;
 	}
 
+	validateRelativePath(revision, "revision");
+
 	const repoId = toRepoId(params.repo);
 	const storageFolder = join(cacheDir, getRepoFolderName(repoId));
+	assertPathWithin(cacheDir, storageFolder);
 
 	let repoInfo: { sha: string };
 	switch (repoId.type) {
@@ -84,14 +88,19 @@ export async function snapshotDownload(
 	}
 
 	const commitHash = repoInfo.sha;
+	validatePathSegment(commitHash, "commitHash");
 
 	if (revision !== commitHash) {
-		const refPath = join(storageFolder, "refs", revision);
+		const refsDir = join(storageFolder, "refs");
+		const refPath = join(refsDir, revision);
+		assertPathWithin(refsDir, refPath);
 		await mkdir(dirname(refPath), { recursive: true });
 		await writeFile(refPath, commitHash);
 	}
 
-	const snapshotFolder = join(storageFolder, "snapshots", commitHash);
+	const snapshotsDir = join(storageFolder, "snapshots");
+	const snapshotFolder = join(snapshotsDir, commitHash);
+	assertPathWithin(snapshotsDir, snapshotFolder);
 
 	const cursor = listFiles({
 		...params,
@@ -110,11 +119,14 @@ export async function snapshotDownload(
 					cacheDir: cacheDir,
 				});
 				break;
-			case "directory":
+			case "directory": {
 				// `downloadFileToCacheDir` validates file paths itself, directories are only created here.
 				validateRelativeFilename(entry.path);
-				await mkdir(join(snapshotFolder, entry.path), { recursive: true });
+				const dirPath = join(snapshotFolder, entry.path);
+				assertPathWithin(snapshotFolder, dirPath);
+				await mkdir(dirPath, { recursive: true });
 				break;
+			}
 			default:
 				throw new Error(`unknown entry type: ${entry.type}`);
 		}

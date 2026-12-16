@@ -24,8 +24,28 @@ const FILES_TO_IGNORE: string[] = [".DS_Store"];
 
 export const REPO_ID_SEPARATOR: string = "--";
 
+const VALID_REPO_TYPES: ReadonlySet<string> = new Set<RepoType>(["model", "dataset", "space", "bucket", "kernel"]);
+const REGEX_REPO_NAME_SEGMENT = /^[A-Za-z0-9._-]+$/;
+
 export function getRepoFolderName({ name, type }: RepoId): string {
-	const parts = [`${type}s`, ...name.split("/")];
+	if (!VALID_REPO_TYPES.has(type)) {
+		throw new TypeError(`Invalid repo type: ${type}`);
+	}
+
+	const nameParts = name.split("/");
+	if (nameParts.length < 1 || nameParts.length > 2) {
+		throw new TypeError(`Invalid repo name "${name}": expected "name" or "namespace/name".`);
+	}
+
+	for (const part of nameParts) {
+		if (!REGEX_REPO_NAME_SEGMENT.test(part) || part === "." || part.includes("..")) {
+			throw new TypeError(
+				`Invalid repo name "${name}": segments must contain only ASCII letters, digits, ".", "_" or "-" and cannot contain "..".`,
+			);
+		}
+	}
+
+	const parts = [`${type}s`, ...nameParts];
 	return parts.join(REPO_ID_SEPARATOR);
 }
 
