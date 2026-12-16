@@ -1885,6 +1885,15 @@ export const mamba_ssm = (model: ModelData): string[] => [
 model = MambaLMHeadModel.from_pretrained("${model.id}")`,
 ];
 
+export const mantle = (model: ModelData): string[] => {
+	const dir = model.id.split("/").pop() ?? "model";
+	return [
+		`# Build and install Mantle: https://github.com/samcharles93/mantle#setup
+hf download ${model.id} --include "*.mcf" --local-dir ./${dir}
+mantle run --models-path ./${dir}`,
+	];
+};
+
 export const mars5_tts = (model: ModelData): string[] => [
 	`# Install from https://github.com/Camb-ai/MARS5-TTS
 
@@ -2781,6 +2790,15 @@ model = SpanMarkerModel.from_pretrained("${model.id}")
 
 entities = model.predict("Amelia Earhart flew her single engine Lockheed Vega 5B across the Atlantic to Paris.")
 print(entities)`,
+];
+
+export const sparrowVision = (model: ModelData): string[] => [
+	`pip install -U sparrow-vision`,
+	`from sparrow import Sparrow
+
+model = Sparrow.from_pretrained("${model.id}")
+result = model("photo.jpg")[0]
+result.save("prediction.jpg")`,
 ];
 
 export const stanza = (model: ModelData): string[] => [
