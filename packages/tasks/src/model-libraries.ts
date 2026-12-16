@@ -651,6 +651,12 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pt"`,
 	},
+	f2edit: {
+		prettyLabel: "F2Edit",
+		repoName: "F2Edit",
+		repoUrl: "https://github.com/pacer12321/F2Edit",
+		filter: false,
+	},
 	"fahr-face": {
 		prettyLabel: "FAHR-Face",
 		repoName: "FAHR-Face",
@@ -742,6 +748,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.fse,
 		filter: false,
 		countDownloads: `path:"config.json" OR path_extension:"model"`,
+	},
+	gapiring: {
+		prettyLabel: "Gapiring",
+		repoName: "Gapiring",
+		repoUrl: "https://huggingface.co/islomov/gapi-uz-gapiring-v2",
+		docsUrl: "https://gapi.uz/gapiring/",
+		snippets: snippets.gapiring,
+		filter: false,
+		countDownloads: `path:"edge/bundle.json" OR path:"large/bundle.json" OR path:"nano.json"`,
 	},
 	gaussianformer: {
 		prettyLabel: "GaussianFormer",
@@ -1251,6 +1266,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/NeurodxAI/manas-1",
 		countDownloads: `path_extension:"pt"`,
 	},
+	mantle: {
+		prettyLabel: "Mantle",
+		repoName: "Mantle",
+		repoUrl: "https://github.com/samcharles93/mantle",
+		docsUrl: "https://github.com/samcharles93/mantle/blob/main/model-container-file.md",
+		snippets: snippets.mantle,
+		filter: false,
+		countDownloads: `path_extension:"mcf"`,
+	},
 	marcos: {
 		prettyLabel: "MarCos",
 		repoName: "MarCos",
@@ -1459,6 +1483,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"nbx"`,
 	},
+	nexttransformer: {
+		prettyLabel: "NextTransformer",
+		repoName: "NextTransformer",
+		repoUrl: "https://github.com/Interactive-Active-AI/NextTransformer",
+		docsUrl: "https://github.com/Interactive-Active-AI/NextTransformer/blob/main/nexttransformer/library/README.md",
+		filter: false,
+		countDownloads: `path:"model_config.json"`,
+	},
 	ninfer: {
 		prettyLabel: "NInfer",
 		repoName: "NInfer",
@@ -1479,6 +1511,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		repoUrl: "https://github.com/nvidia-medtech",
 		countDownloads: `path_extension:"pt" OR path_extension:"safetensors" OR path:"config.json"`,
+	},
+	"nyra-forced-aligner": {
+		prettyLabel: "nyra-forced-aligner",
+		repoName: "nyra-forced-aligner",
+		repoUrl: "https://github.com/nyrahealth/nyra-forced-aligner",
+		filter: false,
+		countDownloads: `path:"config.json" OR path:"xlsr/config.json"`,
 	},
 	"onnx-asr": {
 		prettyLabel: "onnx-asr",
@@ -1520,6 +1559,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.openasr,
 		filter: false,
 		countDownloads: `path_extension:"oasr"`,
+	},
+	opencomplex2: {
+		prettyLabel: "OpenComplex2",
+		repoName: "OpenComplex2",
+		repoUrl: "https://github.com/ocx-lab/OpenComplex2",
+		filter: false,
+		countDownloads: `path:"oc2_params.pt"`,
 	},
 	opendde: {
 		prettyLabel: "OpenDDE",
@@ -1691,6 +1737,12 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.pythae,
 		filter: false,
 	},
+	"quantum-morph-laboratory": {
+		prettyLabel: "Quantum Morph Laboratory",
+		repoName: "Quantum Morph Laboratory",
+		repoUrl: "https://github.com/ShamelesAbyss/Quantum-Morph-Laboratory",
+		filter: false,
+	},
 	quantumpeer: {
 		prettyLabel: "QuantumPeer",
 		repoName: "QuantumPeer",
@@ -1704,6 +1756,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/QwenLM/Qwen3-TTS",
 		snippets: snippets.qwen3_tts,
 		filter: false,
+	},
+	radiance: {
+		prettyLabel: "Radiance",
+		repoName: "radiance",
+		repoUrl: "https://codeberg.org/StillDeadcode/radiance",
+		filter: false,
+		countDownloads: `path_extension:"rad"`,
 	},
 	recurrentgemma: {
 		prettyLabel: "RecurrentGemma",
@@ -1823,6 +1882,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"model/1/fsdp2_rank_0000_checkpoint.pt"`,
 	},
+	salunblo: {
+		prettyLabel: "Salunblo",
+		repoName: "Salunblo",
+		repoUrl: "https://github.com/luqqasek/Salunblo",
+		filter: false,
+		countDownloads: `path:"manifest.json"`,
+	},
 	sam2: {
 		prettyLabel: "sam2",
 		repoName: "sam2",
@@ -1897,6 +1963,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pth"`,
 	},
+	segmento: {
+		prettyLabel: "Segmento",
+		repoName: "Segmento",
+		repoUrl: "https://github.com/halleewong/Segmento",
+		filter: false,
+		countDownloads: `path:"segmento.safetensors" OR path:"onnx/segmento_encoder.onnx"`,
+		snippets: snippets.segmento,
+	},
 	"self-forcing": {
 		prettyLabel: "SelfForcing",
 		repoName: "SelfForcing",
@@ -1966,6 +2040,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		docsUrl: "https://huggingface.co/docs/hub/span_marker",
 		snippets: snippets.span_marker,
 		filter: true,
+	},
+	"sparrow-vision": {
+		prettyLabel: "Sparrow Vision",
+		repoName: "Sparrow",
+		repoUrl: "https://github.com/Solenvo/sparrow",
+		docsUrl: "https://sparrow.solenvo.com/docs/",
+		filter: false,
+		countDownloads: `path:"model.safetensors" OR path:"sparrow.safetensors" OR path:"sparrow.pt" OR path:"sparrow-scratch.pt" OR path:"sparrow-l.pt" OR path:"sparrow-l1-historical.pt" OR path:"sparrow-rdd2022.pt"`,
+		snippets: snippets.sparrowVision,
 	},
 	speechbrain: {
 		prettyLabel: "speechbrain",

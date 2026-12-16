@@ -5,6 +5,7 @@ import {
 	AutoRouterAutomaticSpeechRecognitionTask,
 	AutoRouterFeatureExtractionTask,
 	AutoRouterTextToSpeechTask,
+	AutoRouterZeroShotClassificationTask,
 } from "../providers/providerHelper.js";
 import type {
 	AudioClassificationTaskHelper,
@@ -119,6 +120,7 @@ export const AUTO_ROUTER_TASKS = {
 	"automatic-speech-recognition": AutoRouterAutomaticSpeechRecognitionTask,
 	"feature-extraction": AutoRouterFeatureExtractionTask,
 	"text-to-speech": AutoRouterTextToSpeechTask,
+	"zero-shot-classification": AutoRouterZeroShotClassificationTask,
 } satisfies Partial<Record<InferenceTask, new (pinnedProvider?: string) => TaskProviderHelper>>;
 
 /**

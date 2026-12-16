@@ -885,8 +885,8 @@ export const easydetect = (model: ModelData): string[] => {
 		(model.widgetData?.[0] as WidgetExampleAssetInput | undefined)?.src ??
 		"https://huggingface.co/datasets/mishig/sample_images/resolve/main/savanna.jpg";
 	return [
-		`# pip install -U easydetect
-from easydetect import Detector
+		`pip install -U easydetect`,
+		`from easydetect import Detector
 
 # the model this repository's config.json names (or hf:${model.id}/<file>.onnx)
 model = Detector("hf:${model.id}")
@@ -1081,6 +1081,14 @@ model.train(sentences)
 vector = model.sv[0]`,
 	];
 };
+
+export const gapiring = (model: ModelData): string[] => [
+	`# pip install "gapiring>=0.2.1"
+from gapiring import Gapiring
+
+tts = Gapiring(repo_id="${model.id}")
+tts.save("output.wav", "Assalomu alaykum! Namuna kompaniyasining virtual yordamchisiman, sizga qanday yordam bera olaman?")`,
+];
 
 export const gaussianformer = (model: ModelData): string[] => [
 	`# pip install "gaussianformer @ git+https://github.com/SVLwoof/gaussianformer"
@@ -1885,6 +1893,15 @@ export const mamba_ssm = (model: ModelData): string[] => [
 model = MambaLMHeadModel.from_pretrained("${model.id}")`,
 ];
 
+export const mantle = (model: ModelData): string[] => {
+	const dir = model.id.split("/").pop() ?? "model";
+	return [
+		`# Build and install Mantle: https://github.com/samcharles93/mantle#setup
+hf download ${model.id} --include "*.mcf" --local-dir ./${dir}
+mantle run --models-path ./${dir}`,
+	];
+};
+
 export const mars5_tts = (model: ModelData): string[] => [
 	`# Install from https://github.com/Camb-ai/MARS5-TTS
 
@@ -2542,10 +2559,11 @@ with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
 
 export const sam_3d_objects = (model: ModelData): string[] => [
 	`from inference import Inference, load_image, load_single_mask
-from huggingface_hub import hf_hub_download
+from huggingface_hub import snapshot_download
 
-path = hf_hub_download("${model.id}", "pipeline.yaml")
-inference = Inference(path, compile=False)
+# pipeline.yaml loads the other checkpoints from its own folder, so download all of checkpoints/
+local_dir = snapshot_download("${model.id}", allow_patterns=["checkpoints/*"])
+inference = Inference(f"{local_dir}/checkpoints/pipeline.yaml", compile=False)
 
 image = load_image("path_to_image.png")
 mask = load_single_mask("path_to_mask.png", index=14)
@@ -2637,6 +2655,19 @@ model = SentenceTransformer("${model.id}")
 embeddings = model.encode(["Hello from the Neural Engine"], normalize_embeddings=True)`,
 	];
 };
+
+export const segmento = (model: ModelData): string[] => [
+	`git clone https://github.com/halleewong/Segmento
+cd Segmento
+pip install -e .`,
+	`from segmento import SegmentoPredictor
+
+predictor = SegmentoPredictor.from_pretrained("${model.id}", device="cuda")
+# context set: images and label maps (0 = background), as file paths (NIfTI, MGH, NRRD) or voxel volumes
+predictor.set_context(["ctx1_image.nii.gz", "ctx2_image.nii.gz"], ["ctx1_label.nii.gz", "ctx2_label.nii.gz"])
+pred = predictor.predict("target_image.nii.gz")  # label map on the target's voxel grid
+pred.save("target_pred.nii.gz")`,
+];
 
 export const sentenceTransformers = (model: ModelData): string[] => {
 	const remote_code_snippet = model.tags.includes(TAG_CUSTOM_CODE) ? ", trust_remote_code=True" : "";
@@ -2767,6 +2798,15 @@ model = SpanMarkerModel.from_pretrained("${model.id}")
 
 entities = model.predict("Amelia Earhart flew her single engine Lockheed Vega 5B across the Atlantic to Paris.")
 print(entities)`,
+];
+
+export const sparrowVision = (model: ModelData): string[] => [
+	`pip install -U sparrow-vision`,
+	`from sparrow import Sparrow
+
+model = Sparrow.from_pretrained("${model.id}")
+result = model("photo.jpg")[0]
+result.save("prediction.jpg")`,
 ];
 
 export const stanza = (model: ModelData): string[] => [
