@@ -96,6 +96,19 @@ describe("downloadFileToCacheDir", () => {
 		expect(createSymlink).not.toHaveBeenCalled();
 	});
 
+	test("should reject bucket and container repos", async () => {
+		for (const repo of ["buckets/org/my-bucket", "containers/org/my-container"]) {
+			await expect(
+				downloadFileToCacheDir({
+					repo,
+					path: "README.md",
+					fetch: fetchMock,
+				}),
+			).rejects.toThrowError(/not supported/);
+		}
+		expect(pathsInfo).not.toHaveBeenCalled();
+	});
+
 	test("should reject unsafe repo names before any network call or filesystem write", async () => {
 		for (const repo of [
 			"a\\..\\..\\evil",

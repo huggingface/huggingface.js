@@ -271,6 +271,37 @@ describe("snapshotDownload", () => {
 		);
 	});
 
+	test("repo type kernel should fetch kernel revision info", async () => {
+		const fetchMock: typeof fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ sha: DUMMY_SHA })));
+
+		await snapshotDownload({
+			repo: {
+				name: "foo/bar",
+				type: "kernel",
+			},
+			fetch: fetchMock,
+		});
+
+		expect(fetchMock).toHaveBeenCalledWith(
+			"https://huggingface.co/api/kernels/foo/bar/revision/main",
+			expect.objectContaining({ headers: {} }),
+		);
+		expect(listFiles).toHaveBeenCalledWith(
+			expect.objectContaining({
+				repo: { name: "foo/bar", type: "kernel" },
+				revision: DUMMY_SHA,
+			}),
+		);
+	});
+
+	test("should reject bucket and container repos", async () => {
+		for (const repo of ["buckets/foo/bar", "containers/foo/bar"]) {
+			await expect(snapshotDownload({ repo })).rejects.toThrowError(/not supported/);
+		}
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(writeFile).not.toHaveBeenCalled();
+	});
+
 	test("should reject unsafe repo names before any network call or filesystem write", async () => {
 		await expect(
 			snapshotDownload({

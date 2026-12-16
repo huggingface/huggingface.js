@@ -1,6 +1,8 @@
 import type { PipelineType } from "@huggingface/tasks";
-import type { REPO_TYPES } from "../consts";
+import type { BUCKET_REPO_TYPES, GIT_REPO_TYPES, REPO_TYPES } from "../consts";
 
+export type GitRepoType = (typeof GIT_REPO_TYPES)[number];
+export type BucketRepoType = (typeof BUCKET_REPO_TYPES)[number];
 export type RepoType = (typeof REPO_TYPES)[number];
 
 export interface RepoId {
@@ -13,7 +15,8 @@ export type RepoFullName =
 	| `spaces/${string}`
 	| `datasets/${string}`
 	| `buckets/${string}`
-	| `kernels/${string}`;
+	| `kernels/${string}`
+	| `containers/${string}`;
 
 export type RepoDesignation = RepoId | RepoFullName;
 

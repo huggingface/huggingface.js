@@ -4,6 +4,7 @@ import { rename, lstat, mkdir, stat } from "node:fs/promises";
 import type { PathInfo } from "./paths-info";
 import { pathsInfo } from "./paths-info";
 import type { CredentialsParams, RepoDesignation } from "../types/public";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { downloadFile } from "./download-file";
 import { createSymlink } from "../utils/symlink";
@@ -73,8 +74,8 @@ export async function downloadFileToCacheDir(
 	} & Partial<CredentialsParams>,
 ): Promise<string> {
 	const repoId = toRepoId(params.repo);
-	if (repoId.type === "bucket") {
-		throw new Error("downloadFileToCacheDir is not supported for bucket repos.");
+	if (isBucketRepoType(repoId.type)) {
+		throw new Error(`downloadFileToCacheDir is not supported for ${repoId.type} repos.`);
 	}
 	// The path comes from the tree API, ie. from the repo, and is joined onto the cache dir below:
 	// reject anything that would escape it (see huggingface_hub#4540).

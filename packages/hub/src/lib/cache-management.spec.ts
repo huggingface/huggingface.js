@@ -135,6 +135,10 @@ describe("parseRepoType", () => {
 		expect(parseRepoType("spaces")).toBe("space");
 	});
 
+	test("should parse container repo type", () => {
+		expect(parseRepoType("containers")).toBe("container");
+	});
+
 	test("should throw an error for invalid repo type", () => {
 		expect(() => parseRepoType("invalid")).toThrowError("Invalid repo type: invalid");
 	});
@@ -148,6 +152,7 @@ describe("getRepoFolderName", () => {
 		expect(getRepoFolderName({ type: "space", name: "user/my-space" })).toBe("spaces--user--my-space");
 		expect(getRepoFolderName({ type: "bucket", name: "user/my-bucket" })).toBe("buckets--user--my-bucket");
 		expect(getRepoFolderName({ type: "kernel", name: "user/my-kernel" })).toBe("kernels--user--my-kernel");
+		expect(getRepoFolderName({ type: "container", name: "user/my-container" })).toBe("containers--user--my-container");
 	});
 
 	test("should reject traversal, Windows separators, drive letters, and malformed names", () => {
