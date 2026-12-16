@@ -2318,6 +2318,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		countDownloads: `path_extension:"pt"`,
 		snippets: snippets.ultralytics,
 	},
+	"unit-geometry": {
+		prettyLabel: "UniT",
+		repoName: "UniT",
+		repoUrl: "https://github.com/Wang-xjtu/UniT",
+		filter: false,
+		countDownloads: `path:"checkpoint.pt"`,
+	},
 	"unitree-rl": {
 		prettyLabel: "Unitree",
 		repoName: "unitree_rl_lab",
