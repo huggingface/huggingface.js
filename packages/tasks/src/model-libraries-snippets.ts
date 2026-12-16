@@ -1888,7 +1888,7 @@ model = MambaLMHeadModel.from_pretrained("${model.id}")`,
 export const mantle = (model: ModelData): string[] => {
 	const dir = model.id.split("/").pop() ?? "model";
 	return [
-		`# Install Mantle from https://github.com/samcharles93/mantle/releases
+		`# Build and install Mantle: https://github.com/samcharles93/mantle#setup
 hf download ${model.id} --include "*.mcf" --local-dir ./${dir}
 mantle run --models-path ./${dir}`,
 	];
