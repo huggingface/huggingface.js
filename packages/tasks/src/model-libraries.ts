@@ -453,7 +453,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 			"https://huggingface.co/collections/Nondual-Observer/dot-cuckoo-data-free-4-bit-models-6b1d06c171bfb89b06c3bdc4",
 		snippets: snippets.cuckoo_sph,
 		filter: false,
-		countDownloads: `path_extension:"sph" OR path:"config.json"`,
+		countDownloads: `path_extension:"sph"`,
 	},
 	"cxr-foundation": {
 		prettyLabel: "CXR Foundation",
