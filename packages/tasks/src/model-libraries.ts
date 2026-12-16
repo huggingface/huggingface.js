@@ -1257,6 +1257,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/NeurodxAI/manas-1",
 		countDownloads: `path_extension:"pt"`,
 	},
+	mantle: {
+		prettyLabel: "Mantle",
+		repoName: "Mantle",
+		repoUrl: "https://github.com/samcharles93/mantle",
+		docsUrl: "https://github.com/samcharles93/mantle/blob/main/model-container-file.md",
+		snippets: snippets.mantle,
+		filter: false,
+		countDownloads: `path_extension:"mcf"`,
+	},
 	marcos: {
 		prettyLabel: "MarCos",
 		repoName: "MarCos",
