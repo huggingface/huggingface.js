@@ -3344,6 +3344,56 @@ sf.write("output.wav", wav, 16000)
 print("saved: output.wav")`,
 ];
 
+export const viesi = (model: ModelData): string[] => {
+	const repoId = JSON.stringify(model.id);
+
+	if (model.gguf || model.tags.includes("gguf")) {
+		return [
+			`# pip install huggingface_hub gguf
+# VIESI library: https://pypi.org/project/viesi/
+from gguf import GGUFReader
+from huggingface_hub import hf_hub_download, list_repo_files
+
+repo_id = ${repoId}
+files = sorted(name for name in list_repo_files(repo_id) if name.endswith(".gguf"))
+if not files:
+    raise ValueError("No GGUF checkpoint found")
+if len(files) == 1:
+    filename = files[0]
+else:
+    print(*files, sep="\\n")
+    filename = input("Choose a GGUF filename from the list: ").strip()
+    if filename not in files:
+        raise ValueError("Choose one of the listed GGUF files")
+
+path = hf_hub_download(repo_id=repo_id, filename=filename)
+reader = GGUFReader(path)
+print(f"{path}: {len(reader.tensors)} tensors")
+
+# This inspects the GGUF checkpoint; it does not run inference.
+# Follow the model card for the compatible VIESI-native runtime.`,
+		];
+	}
+
+	if (model.config?.model_type === "viesi") {
+		return [
+			`# pip install "viesi[hf]"
+# For VIESI checkpoints exported in Transformers format.
+from viesi.export.hf_export import ViesiForCausalLM
+
+model = ViesiForCausalLM.from_pretrained(${repoId})`,
+		];
+	}
+
+	return [
+		`# pip install huggingface_hub
+from huggingface_hub import hf_hub_download
+
+# Check the model card for the checkpoint format and loading instructions.
+print(hf_hub_download(repo_id=${repoId}, filename="README.md"))`,
+	];
+};
+
 export const vui = (): string[] => [
 	`# !pip install git+https://github.com/fluxions-ai/vui
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ModelData } from "./model-data.js";
+import { ALL_DISPLAY_MODEL_LIBRARY_KEYS, MODEL_LIBRARIES_UI_ELEMENTS } from "./model-libraries.js";
 import {
 	adapters,
 	cartesia_pytorch,
@@ -32,10 +33,58 @@ import {
 	transformers,
 	transformersJS,
 	ultralytics,
+	viesi,
 	vui,
 } from "./model-libraries-snippets.js";
 
 describe("model-libraries-snippets", () => {
+	describe("viesi", () => {
+		it("registers VIESI and follows the new-library filter policy", () => {
+			expect(MODEL_LIBRARIES_UI_ELEMENTS.viesi).toMatchObject({
+				prettyLabel: "VIESI",
+				repoUrl: "https://github.com/hoang0650/viesi",
+				snippets: viesi,
+				filter: false,
+			});
+			expect(ALL_DISPLAY_MODEL_LIBRARY_KEYS).not.toContain("viesi");
+		});
+
+		it.each([
+			{ id: "phgrouptechs/viesi-8b", tags: ["viesi", "gguf"], inference: "" },
+			{
+				id: "phgrouptechs/Denglish-VIESI-DE-GGUF",
+				tags: ["viesi"],
+				gguf: { total: 8_000_000_000, architecture: "viesi" },
+				inference: "",
+			},
+		])("inspects GGUF without claiming inference for $id", (model) => {
+			const snippet = viesi(model).join("\n");
+			expect(snippet).toContain(`repo_id = "${model.id}"`);
+			expect(snippet).toContain("hf_hub_download(repo_id=repo_id, filename=filename)");
+			expect(snippet).toContain("GGUFReader(path)");
+			expect(snippet).toContain("VIESI-native runtime");
+			expect(snippet).not.toContain("from_pretrained");
+		});
+
+		it("uses VIESI's released loader for Transformers-format metadata", () => {
+			const [snippet] = viesi({
+				id: "user/viesi-checkpoint",
+				tags: ["viesi"],
+				config: { model_type: "viesi" },
+				inference: "",
+			});
+			expect(snippet).toContain('pip install "viesi[hf]"');
+			expect(snippet).toContain("from viesi.export.hf_export import ViesiForCausalLM");
+			expect(snippet).toContain('ViesiForCausalLM.from_pretrained("user/viesi-checkpoint")');
+		});
+
+		it("uses the model card when the checkpoint format is unknown", () => {
+			const [snippet] = viesi({ id: "user/viesi-model", tags: ["viesi"], inference: "" });
+			expect(snippet).toContain('repo_id="user/viesi-model", filename="README.md"');
+			expect(snippet).not.toContain("from_pretrained");
+		});
+	});
+
 	it("llama_cpp_python conversational", async () => {
 		const model: ModelData = {
 			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",

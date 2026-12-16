@@ -2449,6 +2449,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"avatar-mini/backbone/bf16/config.json" OR path:"avatar-mini/backbone/quantized/config.json" OR path:"avatar-pro/backbone/bf16/config.json" OR path:"avatar-pro/backbone/quantized/config.json" OR path:"editing-mini/backbone/bf16/config.json" OR path:"editing-mini/backbone/quantized/config.json" OR path:"editing-pro/backbone/bf16/config.json" OR path:"editing-pro/backbone/quantized/config.json"`,
 	},
+	viesi: {
+		prettyLabel: "VIESI",
+		repoName: "VIESI",
+		repoUrl: "https://github.com/hoang0650/viesi",
+		snippets: snippets.viesi,
+		filter: false,
+	},
 	"wan2.2": {
 		prettyLabel: "Wan2.2",
 		repoName: "Wan2.2",
