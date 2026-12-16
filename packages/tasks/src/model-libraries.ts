@@ -749,6 +749,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"config.json" OR path_extension:"model"`,
 	},
+	gapiring: {
+		prettyLabel: "Gapiring",
+		repoName: "Gapiring",
+		repoUrl: "https://huggingface.co/islomov/gapi-uz-gapiring-v2",
+		docsUrl: "https://gapi.uz/gapiring/",
+		snippets: snippets.gapiring,
+		filter: false,
+		countDownloads: `path:"edge/bundle.json" OR path:"large/bundle.json" OR path:"nano.json"`,
+	},
 	gaussianformer: {
 		prettyLabel: "GaussianFormer",
 		repoName: "GaussianFormer",

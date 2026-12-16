@@ -1082,6 +1082,14 @@ vector = model.sv[0]`,
 	];
 };
 
+export const gapiring = (model: ModelData): string[] => [
+	`# pip install gapiring
+from gapiring import Gapiring
+
+tts = Gapiring("${model.id.includes("nano") ? "nano" : "large"}")
+tts.save("output.wav", "Assalomu alaykum! Namuna kompaniyasining virtual yordamchisiman, sizga qanday yordam bera olaman?")`,
+];
+
 export const gaussianformer = (model: ModelData): string[] => [
 	`# pip install "gaussianformer @ git+https://github.com/SVLwoof/gaussianformer"
 from gaussianformer import GaussianFormerRenderingPipeline, load_ply
