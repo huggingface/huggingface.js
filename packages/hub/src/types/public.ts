@@ -1,6 +1,7 @@
 import type { PipelineType } from "@huggingface/tasks";
+import type { REPO_TYPES } from "../consts";
 
-export type RepoType = "space" | "dataset" | "model" | "bucket" | "kernel";
+export type RepoType = (typeof REPO_TYPES)[number];
 
 export interface RepoId {
 	name: string;

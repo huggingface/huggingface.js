@@ -2,7 +2,9 @@ import { homedir } from "node:os";
 import { join, basename } from "node:path";
 import { stat, readdir, readFile, realpath, lstat } from "node:fs/promises";
 import type { Stats } from "node:fs";
+import { REPO_TYPES } from "../consts";
 import type { RepoType, RepoId } from "../types/public";
+import { typedInclude } from "../utils/typedInclude";
 
 function getDefaultHome(): string {
 	return join(homedir(), ".cache");
@@ -24,11 +26,10 @@ const FILES_TO_IGNORE: string[] = [".DS_Store"];
 
 export const REPO_ID_SEPARATOR: string = "--";
 
-const VALID_REPO_TYPES: ReadonlySet<string> = new Set<RepoType>(["model", "dataset", "space", "bucket", "kernel"]);
 const REGEX_REPO_NAME_SEGMENT = /^[A-Za-z0-9._-]+$/;
 
 export function getRepoFolderName({ name, type }: RepoId): string {
-	if (!VALID_REPO_TYPES.has(type)) {
+	if (!typedInclude(REPO_TYPES, type)) {
 		throw new TypeError(`Invalid repo type: ${type}`);
 	}
 
@@ -282,18 +283,9 @@ export async function getBlobStat(blobPath: string, blobStats: Map<string, Stats
 }
 
 export function parseRepoType(type: string): RepoType {
-	switch (type) {
-		case "models":
-			return "model";
-		case "datasets":
-			return "dataset";
-		case "spaces":
-			return "space";
-		case "buckets":
-			return "bucket";
-		case "kernels":
-			return "kernel";
-		default:
-			throw new TypeError(`Invalid repo type: ${type}`);
+	const repoType = REPO_TYPES.find((t) => `${t}s` === type);
+	if (!repoType) {
+		throw new TypeError(`Invalid repo type: ${type}`);
 	}
+	return repoType;
 }
