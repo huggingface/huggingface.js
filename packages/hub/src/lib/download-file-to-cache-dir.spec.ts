@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 import { lstat, mkdir, readFile, stat, symlink, rename, writeFile } from "node:fs/promises";
 import { pathsInfo } from "./paths-info";
 import { modelInfo } from "./model-info";
+import { datasetInfo } from "./dataset-info";
+import { spaceInfo } from "./space-info";
 import { createWriteStream, type Stats } from "node:fs";
 import { getHFHubCachePath, getRepoFolderName } from "./cache-management";
 import { toRepoId } from "../utils/toRepoId";
@@ -30,6 +32,14 @@ vi.mock("./paths-info", () => ({
 
 vi.mock("./model-info", () => ({
 	modelInfo: vi.fn(),
+}));
+
+vi.mock("./dataset-info", () => ({
+	datasetInfo: vi.fn(),
+}));
+
+vi.mock("./space-info", () => ({
+	spaceInfo: vi.fn(),
 }));
 
 vi.mock("../utils/symlink", () => ({
@@ -86,6 +96,8 @@ describe("downloadFileToCacheDir", () => {
 		);
 
 		vi.mocked(modelInfo).mockResolvedValue({ sha: DUMMY_COMMIT } as Awaited<ReturnType<typeof modelInfo>>);
+		vi.mocked(datasetInfo).mockResolvedValue({ sha: DUMMY_COMMIT } as Awaited<ReturnType<typeof datasetInfo>>);
+		vi.mocked(spaceInfo).mockResolvedValue({ sha: DUMMY_COMMIT } as Awaited<ReturnType<typeof spaceInfo>>);
 
 		// prevent to use caching
 		vi.mocked(stat).mockRejectedValue(new Error("Do not exists"));
@@ -123,6 +135,8 @@ describe("downloadFileToCacheDir", () => {
 				fetch: fetchMock,
 			}),
 		);
+		// failed lookup must not leave a dangling refs/main pointing to a missing snapshot
+		expect(writeFile).not.toHaveBeenCalled();
 	});
 
 	test("existing symlinked and blob should not re-download it", async () => {
@@ -449,5 +463,53 @@ describe("downloadFileToCacheDir", () => {
 		await downloadFileToCacheDir({ repo: DUMMY_REPO, path: "README.md", fetch: fetchMock });
 
 		expect(writeFile).not.toHaveBeenCalled();
+	});
+
+	test("resolves branch commits for dataset and space repos", async () => {
+		vi.mocked(stat).mockResolvedValue({} as Stats);
+
+		const dsRepo: RepoId = { type: "dataset", name: "org/ds" };
+		const spRepo: RepoId = { type: "space", name: "org/sp" };
+
+		const dsPath = await downloadFileToCacheDir({ repo: dsRepo, path: "README.md", fetch: fetchMock });
+		const spPath = await downloadFileToCacheDir({ repo: spRepo, path: "README.md", fetch: fetchMock });
+
+		expect(datasetInfo).toHaveBeenCalledWith(expect.objectContaining({ name: "org/ds", revision: "main" }));
+		expect(spaceInfo).toHaveBeenCalledWith(expect.objectContaining({ name: "org/sp", revision: "main" }));
+		expect(dsPath).toBe(_getSnapshotFile({ repo: dsRepo, path: "README.md", revision: DUMMY_COMMIT }));
+		expect(spPath).toBe(_getSnapshotFile({ repo: spRepo, path: "README.md", revision: DUMMY_COMMIT }));
+	});
+
+	test("should reject unsafe revision before any network call or filesystem write", async () => {
+		for (const revision of ["../evil", "a\\..\\..\\evil", "/etc/passwd", "C:\\evil", "refs/foo:bar"]) {
+			await expect(
+				downloadFileToCacheDir({
+					repo: DUMMY_REPO,
+					path: "README.md",
+					revision,
+					fetch: fetchMock,
+				}),
+			).rejects.toThrowError(/Invalid revision/);
+		}
+		expect(modelInfo).not.toHaveBeenCalled();
+		expect(pathsInfo).not.toHaveBeenCalled();
+		expect(writeFile).not.toHaveBeenCalled();
+	});
+
+	test("should reject unsafe commit hash returned by repo info before touching the filesystem", async () => {
+		for (const badSha of ["../../evil", "a\\..\\..\\evil", "/etc/passwd", "..", ""]) {
+			vi.mocked(modelInfo).mockResolvedValueOnce({ sha: badSha } as Awaited<ReturnType<typeof modelInfo>>);
+
+			await expect(
+				downloadFileToCacheDir({
+					repo: DUMMY_REPO,
+					path: "README.md",
+					fetch: fetchMock,
+				}),
+			).rejects.toThrowError(/Invalid commit hash/);
+		}
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(writeFile).not.toHaveBeenCalled();
+		expect(pathsInfo).not.toHaveBeenCalled();
 	});
 });

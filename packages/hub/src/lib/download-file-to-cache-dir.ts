@@ -1,5 +1,5 @@
 import { getHFHubCachePath, getRepoFolderName } from "./cache-management";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { rename, lstat, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import type { PathInfo } from "./paths-info";
 import { pathsInfo } from "./paths-info";
@@ -17,6 +17,30 @@ import { pipeline } from "node:stream/promises";
 import { createWriteStream } from "node:fs";
 
 export const REGEX_COMMIT_HASH: RegExp = new RegExp("^([0-9a-f]{40}|[0-9a-f]{64})$");
+const REGEX_SAFE_PATH_SEGMENT = /^[A-Za-z0-9_-]+$/;
+
+function validateRevision(revision: string): void {
+	if (revision.includes(":")) {
+		throw new TypeError(`Invalid revision "${revision}": cannot contain ":".`);
+	}
+	if (revision.replace(/\\/g, "/").split("/").includes("..")) {
+		throw new TypeError(`Invalid revision "${revision}": cannot contain a ".." path segment.`);
+	}
+	for (const part of [revision, ...revision.split("/")]) {
+		if (part.startsWith("/") || part.startsWith("\\") || /^[a-zA-Z]:/.test(part)) {
+			throw new TypeError(`Invalid revision "${revision}": cannot be an absolute, drive-relative or UNC path.`);
+		}
+	}
+}
+
+function assertPathWithin(baseDir: string, targetPath: string): void {
+	const resolvedBase = resolve(baseDir);
+	const resolvedTarget = resolve(targetPath);
+	const rel = relative(resolvedBase, resolvedTarget);
+	if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+		throw new TypeError(`Resolved path "${targetPath}" escapes base directory "${baseDir}".`);
+	}
+}
 
 function getFilePointer(storageFolder: string, revision: string, relativeFilename: string): string {
 	const snapshotPath = join(storageFolder, "snapshots");
@@ -97,6 +121,7 @@ export async function downloadFileToCacheDir(
 	const storageFolder = join(cacheDir, getRepoFolderName(repoId));
 
 	let commitHash: string | undefined;
+	let refPath: string | undefined;
 
 	if (revision && REGEX_COMMIT_HASH.test(revision)) {
 		commitHash = revision;
@@ -105,6 +130,7 @@ export async function downloadFileToCacheDir(
 			return pointerPath;
 		}
 	} else if (repoId.type === "model" || repoId.type === "dataset" || repoId.type === "space") {
+		validateRevision(revision);
 		// Same layout as huggingface_hub: files of a branch or tag go under the snapshot of the commit
 		// it points to, recorded in refs/<revision>, not under each file's own last commit.
 		// (kernel repos have no info endpoint here and keep the per-file layout)
@@ -115,18 +141,27 @@ export async function downloadFileToCacheDir(
 				: repoId.type === "dataset"
 					? await datasetInfo(infoParams)
 					: await spaceInfo(infoParams);
+		if (typeof repoInfo.sha !== "string" || !REGEX_SAFE_PATH_SEGMENT.test(repoInfo.sha)) {
+			throw new TypeError(`Invalid commit hash "${repoInfo.sha}" returned for ${repoId.name}@${revision}`);
+		}
 		commitHash = repoInfo.sha;
-		const refPath = join(storageFolder, "refs", revision);
+		if (revision !== commitHash) {
+			const refsDir = join(storageFolder, "refs");
+			const candidateRefPath = join(refsDir, revision);
+			assertPathWithin(refsDir, candidateRefPath);
+			refPath = candidateRefPath;
+		}
 		const pointerPath = getFilePointer(storageFolder, commitHash, params.path);
 		if (await exists(pointerPath, true)) {
-			try {
-				await updateRef(refPath, commitHash);
-			} catch {
-				// the file is already cached, a read-only cache must still serve it
+			if (refPath) {
+				try {
+					await updateRef(refPath, commitHash);
+				} catch {
+					// the file is already cached, a read-only cache must still serve it
+				}
 			}
 			return pointerPath;
 		}
-		await updateRef(refPath, commitHash);
 	}
 
 	// pin the metadata and the download to the same commit, even if the branch moves meanwhile
@@ -158,6 +193,13 @@ export async function downloadFileToCacheDir(
 	const blobPath = join(storageFolder, "blobs", etag);
 
 	if (await exists(pointerPath, true)) {
+		if (refPath && commitHash) {
+			try {
+				await updateRef(refPath, commitHash);
+			} catch {
+				// the file is already cached, a read-only cache must still serve it
+			}
+		}
 		return pointerPath;
 	}
 
@@ -170,6 +212,9 @@ export async function downloadFileToCacheDir(
 	if (await exists(blobPath)) {
 		// create symlinks in snapshot folder to blob object
 		await createSymlink({ sourcePath: blobPath, finalPath: pointerPath });
+		if (refPath && commitHash) {
+			await updateRef(refPath, commitHash);
+		}
 		return pointerPath;
 	}
 
@@ -191,5 +236,8 @@ export async function downloadFileToCacheDir(
 	await rename(incomplete, blobPath);
 	// create symlinks in snapshot folder to blob object
 	await createSymlink({ sourcePath: blobPath, finalPath: pointerPath });
+	if (refPath && commitHash) {
+		await updateRef(refPath, commitHash);
+	}
 	return pointerPath;
 }
