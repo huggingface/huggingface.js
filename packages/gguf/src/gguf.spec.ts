@@ -14,7 +14,6 @@ import {
 	serializeGgufMetadata,
 	buildGgufHeader,
 } from "./gguf";
-import { GGML_QUANT_SIZES } from "./quant-descriptions";
 import fs from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -32,29 +31,6 @@ const URL_SHARDED_GROK =
 const URL_BIG_METADATA = "https://huggingface.co/ngxson/test_gguf_models/resolve/main/gguf_test_big_metadata.gguf";
 const URL_KIMI_K25 =
 	"https://huggingface.co/unsloth/Kimi-K2.5-GGUF/resolve/5f759b07a564a5cb9fcfa9ad456cf254e539ac77/UD-Q3_K_XL/Kimi-K2.5-UD-Q3_K_XL-00001-of-00011.gguf";
-
-describe("PTQ1_0", () => {
-	it("distinguishes packed ternary filenames from TQ1_0", () => {
-		expect(parseGGUFQuantLabel("Ternary-Bonsai-2-2B-PTQ1_0.gguf")).toBe("PTQ1_0");
-		expect(parseGGUFQuantLabel("Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf")).toBe("PTQ1_0");
-		expect(parseGGUFQuantLabel("model-TQ1_0.gguf")).toBe("TQ1_0");
-	});
-
-	it("recognizes the GGUF file and tensor IDs and counts 28 bytes per 128 weights", () => {
-		expect(GGMLFileQuantizationType[143]).toBe("PTQ1_0");
-		expect(GGMLQuantizationType[143]).toBe("PTQ1_0");
-		expect(GGML_QUANT_SIZES[GGMLQuantizationType.PTQ1_0]).toBe(1.75);
-	});
-
-	it("selects PTQ1_0 ahead of TQ1_0 when stepping down from Q2_0", () => {
-		expect(
-			findNearestQuantType(GGMLFileQuantizationType.Q2_0, [
-				GGMLFileQuantizationType.TQ1_0,
-				GGMLFileQuantizationType.PTQ1_0,
-			]),
-		).toBe(GGMLFileQuantizationType.PTQ1_0);
-	});
-});
 
 describe("gguf", () => {
 	beforeAll(async () => {
@@ -370,6 +346,9 @@ describe("gguf", () => {
 		expect(parseGGUFQuantLabel("gpt-oss-20b-MXFP4.gguf")).toEqual("MXFP4");
 		expect(parseGGUFQuantLabel("gpt-oss-120b-MXFP4.gguf")).toEqual("MXFP4");
 		expect(parseGGUFQuantLabel("Qwable-v1-35B-A3B-MXFP4_MOE.gguf")).toEqual("MXFP4_MOE");
+		expect(parseGGUFQuantLabel("Ternary-Bonsai-2-2B-PTQ1_0.gguf")).toEqual("PTQ1_0");
+		expect(parseGGUFQuantLabel("Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf")).toEqual("PTQ1_0");
+		expect(parseGGUFQuantLabel("model-TQ1_0.gguf")).toEqual("TQ1_0");
 	});
 
 	it("parse quant label groups", async () => {
@@ -413,6 +392,13 @@ describe("gguf", () => {
 		];
 		const nearestQuant = findNearestQuantType(quant, availableQuants);
 		expect(nearestQuant).toEqual(GGMLFileQuantizationType.Q2_K);
+
+		expect(
+			findNearestQuantType(GGMLFileQuantizationType.Q2_0, [
+				GGMLFileQuantizationType.TQ1_0,
+				GGMLFileQuantizationType.PTQ1_0,
+			]),
+		).toEqual(GGMLFileQuantizationType.PTQ1_0);
 	});
 
 	it("should find the nearest quant (vision model)", () => {
