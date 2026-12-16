@@ -14,7 +14,6 @@ import {
 	kimi_audio,
 	litert_lm,
 	llama_cpp_python,
-	mantle,
 	microduck,
 	mlAgents,
 	mlxim,
