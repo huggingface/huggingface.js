@@ -12,7 +12,7 @@ const client = new OpenAI({
 
 const response = await client.embeddings.create({
 	model: "{{ providerInputs.asObj.model }}",
-	input: "{{ providerInputs.asObj.input }}",
+	input: {{ providerInputs.asObj.input | tojson }},
 });
 
 console.log(response.data[0].embedding);

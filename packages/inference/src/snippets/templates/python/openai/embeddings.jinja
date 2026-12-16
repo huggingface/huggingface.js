@@ -12,7 +12,7 @@ client = OpenAI(
 
 response = client.embeddings.create(
     model="{{ providerInputs.asObj.model }}",
-    input="{{ providerInputs.asObj.input }}",
+    input={{ providerInputs.asObj.input | tojson }},
 )
 
 print(response.data[0].embedding)
