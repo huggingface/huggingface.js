@@ -298,11 +298,15 @@ export interface ChatCompletionStreamOutputDelta {
 	tool_calls?: ChatCompletionStreamOutputDeltaToolCall[];
 	[property: string]: unknown;
 }
+/**
+ * A piece of a streamed tool call. Only the first piece of a call is guaranteed to carry
+ * `id` and `type`; later pieces carry `index` and `function.arguments`.
+ */
 export interface ChatCompletionStreamOutputDeltaToolCall {
 	function: ChatCompletionStreamOutputFunction;
-	id: string;
+	id?: string;
 	index: number;
-	type: string;
+	type?: string;
 	[property: string]: unknown;
 }
 export interface ChatCompletionStreamOutputFunction {
