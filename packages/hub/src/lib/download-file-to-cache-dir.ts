@@ -1,5 +1,5 @@
 import { getHFHubCachePath, getRepoFolderName } from "./cache-management";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { rename, lstat, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import type { PathInfo } from "./paths-info";
 import { pathsInfo } from "./paths-info";
@@ -10,39 +10,16 @@ import { downloadFile } from "./download-file";
 import { modelInfo } from "./model-info";
 import { datasetInfo } from "./dataset-info";
 import { spaceInfo } from "./space-info";
+import { kernelInfo } from "./kernel-info";
 import { createSymlink } from "../utils/symlink";
 import { assertPathWithin, validatePathSegment } from "../utils/validateCachePath";
-import { validateRelativeFilename } from "../utils/validateRelativeFilename";
+import { validateRelativeFilename, validateRelativePath } from "../utils/validateRelativeFilename";
 import { Readable } from "node:stream";
 import type { ReadableStream } from "node:stream/web";
 import { pipeline } from "node:stream/promises";
 import { createWriteStream } from "node:fs";
 
 export const REGEX_COMMIT_HASH: RegExp = new RegExp("^([0-9a-f]{40}|[0-9a-f]{64})$");
-const REGEX_SAFE_PATH_SEGMENT = /^[A-Za-z0-9_-]+$/;
-
-function validateRevision(revision: string): void {
-	if (revision.includes(":")) {
-		throw new TypeError(`Invalid revision "${revision}": cannot contain ":".`);
-	}
-	if (revision.replace(/\\/g, "/").split("/").includes("..")) {
-		throw new TypeError(`Invalid revision "${revision}": cannot contain a ".." path segment.`);
-	}
-	for (const part of [revision, ...revision.split("/")]) {
-		if (part.startsWith("/") || part.startsWith("\\") || /^[a-zA-Z]:/.test(part)) {
-			throw new TypeError(`Invalid revision "${revision}": cannot be an absolute, drive-relative or UNC path.`);
-		}
-	}
-}
-
-function assertPathWithin(baseDir: string, targetPath: string): void {
-	const resolvedBase = resolve(baseDir);
-	const resolvedTarget = resolve(targetPath);
-	const rel = relative(resolvedBase, resolvedTarget);
-	if (!rel || rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-		throw new TypeError(`Resolved path "${targetPath}" escapes base directory "${baseDir}".`);
-	}
-}
 
 function getFilePointer(storageFolder: string, revision: string, relativeFilename: string): string {
 	const snapshotPath = join(storageFolder, "snapshots");
@@ -126,7 +103,7 @@ export async function downloadFileToCacheDir(
 	const storageFolder = join(cacheDir, getRepoFolderName(repoId));
 	assertPathWithin(cacheDir, storageFolder);
 
-	let commitHash: string | undefined;
+	let commitHash: string;
 	let refPath: string | undefined;
 
 	if (revision && REGEX_COMMIT_HASH.test(revision)) {
@@ -135,21 +112,30 @@ export async function downloadFileToCacheDir(
 		if (await exists(pointerPath, true)) {
 			return pointerPath;
 		}
-	} else if (repoId.type === "model" || repoId.type === "dataset" || repoId.type === "space") {
-		validateRevision(revision);
+	} else {
+		validateRelativePath(revision, "revision");
+		if (revision.includes(":")) {
+			throw new TypeError(`Invalid revision "${revision}": cannot contain ":".`);
+		}
 		// Same layout as huggingface_hub: files of a branch or tag go under the snapshot of the commit
 		// it points to, recorded in refs/<revision>, not under each file's own last commit.
-		// (kernel repos have no info endpoint here and keep the per-file layout)
 		const infoParams = { ...params, name: repoId.name, additionalFields: ["sha" as const], revision };
-		const repoInfo =
-			repoId.type === "model"
-				? await modelInfo(infoParams)
-				: repoId.type === "dataset"
-					? await datasetInfo(infoParams)
-					: await spaceInfo(infoParams);
-		if (typeof repoInfo.sha !== "string" || !REGEX_SAFE_PATH_SEGMENT.test(repoInfo.sha)) {
-			throw new TypeError(`Invalid commit hash "${repoInfo.sha}" returned for ${repoId.name}@${revision}`);
+		let repoInfo: { sha: string };
+		switch (repoId.type) {
+			case "model":
+				repoInfo = await modelInfo(infoParams);
+				break;
+			case "dataset":
+				repoInfo = await datasetInfo(infoParams);
+				break;
+			case "space":
+				repoInfo = await spaceInfo(infoParams);
+				break;
+			case "kernel":
+				repoInfo = await kernelInfo(infoParams);
+				break;
 		}
+		validatePathSegment(repoInfo.sha, "commitHash");
 		commitHash = repoInfo.sha;
 		if (revision !== commitHash) {
 			const refsDir = join(storageFolder, "refs");
@@ -171,11 +157,10 @@ export async function downloadFileToCacheDir(
 	}
 
 	// pin the metadata and the download to the same commit, even if the branch moves meanwhile
-	const resolvedRevision = commitHash ?? revision;
 	const pathsInformation: PathInfo[] = await pathsInfo({
 		...params,
 		paths: [params.path],
-		revision: resolvedRevision,
+		revision: commitHash,
 		expand: true,
 	});
 	if (!pathsInformation || pathsInformation.length !== 1) {
@@ -196,16 +181,13 @@ export async function downloadFileToCacheDir(
 
 	validatePathSegment(etag, "etag");
 
-	const snapshotId = commitHash ?? info.lastCommit?.id ?? etag;
-	validatePathSegment(snapshotId, "snapshotId");
-
-	const pointerPath = getFilePointer(storageFolder, snapshotId, params.path);
+	const pointerPath = getFilePointer(storageFolder, commitHash, params.path);
 	const blobsDir = join(storageFolder, "blobs");
 	const blobPath = join(blobsDir, etag);
 	assertPathWithin(blobsDir, blobPath);
 
 	if (await exists(pointerPath, true)) {
-		if (refPath && commitHash) {
+		if (refPath) {
 			try {
 				await updateRef(refPath, commitHash);
 			} catch {
@@ -224,7 +206,7 @@ export async function downloadFileToCacheDir(
 	if (await exists(blobPath)) {
 		// create symlinks in snapshot folder to blob object
 		await createSymlink({ sourcePath: blobPath, finalPath: pointerPath });
-		if (refPath && commitHash) {
+		if (refPath) {
 			await updateRef(refPath, commitHash);
 		}
 		return pointerPath;
@@ -235,7 +217,7 @@ export async function downloadFileToCacheDir(
 
 	const blob: Blob | null = await downloadFile({
 		...params,
-		revision: resolvedRevision,
+		revision: commitHash,
 	});
 
 	if (!blob) {
@@ -248,7 +230,7 @@ export async function downloadFileToCacheDir(
 	await rename(incomplete, blobPath);
 	// create symlinks in snapshot folder to blob object
 	await createSymlink({ sourcePath: blobPath, finalPath: pointerPath });
-	if (refPath && commitHash) {
+	if (refPath) {
 		await updateRef(refPath, commitHash);
 	}
 	return pointerPath;

@@ -6,6 +6,7 @@ import { pathsInfo } from "./paths-info";
 import { modelInfo } from "./model-info";
 import { datasetInfo } from "./dataset-info";
 import { spaceInfo } from "./space-info";
+import { kernelInfo } from "./kernel-info";
 import { createWriteStream, type Stats } from "node:fs";
 import { getHFHubCachePath, getRepoFolderName } from "./cache-management";
 import { toRepoId } from "../utils/toRepoId";
@@ -40,6 +41,10 @@ vi.mock("./dataset-info", () => ({
 
 vi.mock("./space-info", () => ({
 	spaceInfo: vi.fn(),
+}));
+
+vi.mock("./kernel-info", () => ({
+	kernelInfo: vi.fn(),
 }));
 
 vi.mock("../utils/symlink", () => ({
@@ -98,6 +103,7 @@ describe("downloadFileToCacheDir", () => {
 		vi.mocked(modelInfo).mockResolvedValue({ sha: DUMMY_COMMIT } as Awaited<ReturnType<typeof modelInfo>>);
 		vi.mocked(datasetInfo).mockResolvedValue({ sha: DUMMY_COMMIT } as Awaited<ReturnType<typeof datasetInfo>>);
 		vi.mocked(spaceInfo).mockResolvedValue({ sha: DUMMY_COMMIT } as Awaited<ReturnType<typeof spaceInfo>>);
+		vi.mocked(kernelInfo).mockResolvedValue({ sha: DUMMY_COMMIT } as Awaited<ReturnType<typeof kernelInfo>>);
 
 		// prevent to use caching
 		vi.mocked(stat).mockRejectedValue(new Error("Do not exists"));
@@ -176,35 +182,6 @@ describe("downloadFileToCacheDir", () => {
 					fetch: fetchMock,
 				}),
 			).rejects.toThrowError(/Invalid etag/);
-		}
-		expect(mkdir).not.toHaveBeenCalled();
-		expect(createSymlink).not.toHaveBeenCalled();
-		expect(fetchMock).not.toHaveBeenCalled();
-	});
-
-	test("should reject unsafe snapshotId from API metadata before touching the filesystem", async () => {
-		for (const badCommit of ["../../evil", "a\\..\\..\\evil", "/etc/passwd", "C:\\evil", ".", "..", ""]) {
-			vi.mocked(pathsInfo).mockResolvedValueOnce([
-				{
-					oid: DUMMY_ETAG,
-					size: 55,
-					path: "README.md",
-					type: "file",
-					lastCommit: {
-						date: new Date(),
-						id: badCommit,
-						title: "Commit msg",
-					},
-				},
-			]);
-
-			await expect(
-				downloadFileToCacheDir({
-					repo: DUMMY_REPO,
-					path: "README.md",
-					fetch: fetchMock,
-				}),
-			).rejects.toThrowError(/Invalid snapshotId/);
 		}
 		expect(mkdir).not.toHaveBeenCalled();
 		expect(createSymlink).not.toHaveBeenCalled();
@@ -557,19 +534,23 @@ describe("downloadFileToCacheDir", () => {
 		expect(writeFile).not.toHaveBeenCalled();
 	});
 
-	test("resolves branch commits for dataset and space repos", async () => {
+	test("resolves branch commits for dataset, space, and kernel repos", async () => {
 		vi.mocked(stat).mockResolvedValue({} as Stats);
 
 		const dsRepo: RepoId = { type: "dataset", name: "org/ds" };
 		const spRepo: RepoId = { type: "space", name: "org/sp" };
+		const knRepo: RepoId = { type: "kernel", name: "org/kn" };
 
 		const dsPath = await downloadFileToCacheDir({ repo: dsRepo, path: "README.md", fetch: fetchMock });
 		const spPath = await downloadFileToCacheDir({ repo: spRepo, path: "README.md", fetch: fetchMock });
+		const knPath = await downloadFileToCacheDir({ repo: knRepo, path: "README.md", fetch: fetchMock });
 
 		expect(datasetInfo).toHaveBeenCalledWith(expect.objectContaining({ name: "org/ds", revision: "main" }));
 		expect(spaceInfo).toHaveBeenCalledWith(expect.objectContaining({ name: "org/sp", revision: "main" }));
+		expect(kernelInfo).toHaveBeenCalledWith(expect.objectContaining({ name: "org/kn", revision: "main" }));
 		expect(dsPath).toBe(_getSnapshotFile({ repo: dsRepo, path: "README.md", revision: DUMMY_COMMIT }));
 		expect(spPath).toBe(_getSnapshotFile({ repo: spRepo, path: "README.md", revision: DUMMY_COMMIT }));
+		expect(knPath).toBe(_getSnapshotFile({ repo: knRepo, path: "README.md", revision: DUMMY_COMMIT }));
 	});
 
 	test("should reject unsafe revision before any network call or filesystem write", async () => {
@@ -598,7 +579,7 @@ describe("downloadFileToCacheDir", () => {
 					path: "README.md",
 					fetch: fetchMock,
 				}),
-			).rejects.toThrowError(/Invalid commit hash/);
+			).rejects.toThrowError(/Invalid commitHash/);
 		}
 		expect(mkdir).not.toHaveBeenCalled();
 		expect(writeFile).not.toHaveBeenCalled();
