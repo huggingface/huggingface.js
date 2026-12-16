@@ -14,6 +14,7 @@ import {
 	kimi_audio,
 	litert_lm,
 	llama_cpp_python,
+	mantle,
 	microduck,
 	mlAgents,
 	mlxim,
@@ -581,6 +582,12 @@ print(output)`);
 			const [cartesia] = cartesia_pytorch(base as ModelData);
 			expect(cartesia).toContain("from cartesia_pytorch.Rene import ReneLMHeadModel");
 			expect(cartesia).toContain(`.from_pretrained("user/model").half().cuda()`);
+		});
+		it("mantle: uses repo id and avoids shell redirection placeholders", () => {
+			const [snippet] = mantle({ ...base, id: "samcharles93/LFM3-1.7B-MCF" } as ModelData);
+			expect(snippet).toContain(`hf download samcharles93/LFM3-1.7B-MCF --include "*.mcf" --local-dir ./LFM3-1.7B-MCF`);
+			expect(snippet).toContain(`mantle run ./LFM3-1.7B-MCF/model.mcf "Hello"`);
+			expect(snippet).not.toMatch(/[<>]/);
 		});
 	});
 });
