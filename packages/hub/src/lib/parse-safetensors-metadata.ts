@@ -345,24 +345,19 @@ export interface SafetensorsIndexJson {
 export type SafetensorsShardedHeaders = Record<FileName, SafetensorsFileHeader>;
 
 /**
- * Parameters of the parts of a checkpoint that sit beside the model's main network. They are
- * included in `parameterCount`, which is why a model can report many more parameters than the size
- * it is named after.
- *
- * A part is only reported when `config.json` declares it, and when the weights match what it
- * declares: a lookup table must add up to the declared size, and MTP modules stored as extra layers
- * and DFly draft layers must be as many as declared. A wrong guess from the tensor names is dropped, not reported.
+ * Parameters of the parts stored beside the main network, included in `parameterCount`.
+ * Reported only when `config.json` declares a part and the weights match it.
  */
 export interface SafetensorsParameterCountByComponent {
-	/** Hashed n-gram embedding tables (Qwen, LongCat): lookup tables, which can be kept off the GPU. */
+	/** n-gram embedding tables (Qwen, LongCat) */
 	ngram?: number;
-	/** Engram embedding tables (DeepSeek, Tencent Hy): same role as `ngram`. */
+	/** Engram embedding tables (DeepSeek, Tencent Hy) */
 	engram?: number;
-	/** Multi-token prediction head, used to speed up decoding. */
+	/** Multi-token prediction head */
 	mtp?: number;
-	/** DSpark draft model, stored where a multi-token prediction head would be. */
+	/** DSpark draft model */
 	dspark?: number;
-	/** DFly draft model (Tencent Hy), with layers of its own beside the main network's. */
+	/** DFly draft model (Tencent Hy) */
 	dfly?: number;
 }
 
@@ -984,37 +979,31 @@ function getQuantizationMethod(quantConfig: QuantizationConfig | undefined): str
 	return typeof quantConfig?.quant_method === "string" ? quantConfig.quant_method.toLowerCase() : undefined;
 }
 
-/** `config.json` fields declaring the parts reported in `SafetensorsParameterCountByComponent`. */
+/** `config.json` fields declaring the parts in `SafetensorsParameterCountByComponent`. */
 interface ComponentConfig {
-	/** Qwen n-gram embedding: about `ngram_vocab_size_base` rows of `ple_embed_dim` values. */
+	/** Qwen n-gram table */
 	ngram_vocab_size_base?: number;
 	ple_embed_dim?: number;
-	/**
-	 * LongCat n-gram embedding: about `ngram_vocab_size_ratio` rows per text token in each table, the
-	 * tables sharing `hidden_size` values per row.
-	 */
+	/** LongCat n-gram tables */
 	ngram_vocab_size_ratio?: number;
 	text_vocab_size?: number;
 	hidden_size?: number;
-	/** DeepSeek Engram: rows of each table, `engram_head_dim` values per row. */
+	/** DeepSeek Engram tables */
 	engram_num_embeddings?: number[];
 	engram_head_dim?: number;
-	/**
-	 * Tencent Hy Engram: rows of each head, by layer then by n-gram size. The
-	 * `engram_n_head_per_ngram` heads of an n-gram size share `engram_n_embed_per_ngram` values per row.
-	 */
+	/** Tencent Hy Engram tables: rows per head, by layer then n-gram size */
 	engram_layer_head_vocab_sizes?: Record<string, number[][]>;
 	engram_n_embed_per_ngram?: number;
 	engram_n_head_per_ngram?: number;
-	/** Number of multi-token prediction (MTP) layers, under the names in use. */
+	/** MTP layer count, under its various names */
 	mtp_num_hidden_layers?: number;
 	num_mtp_layers?: number;
 	num_nextn_predict_layers?: number;
-	/** Layers of the main network: MTP modules stored in the same list come after them. */
+	/** MTP modules stored as extra layers come after these */
 	num_hidden_layers?: number;
-	/** Declared when the MTP weights are a DSpark draft model. */
+	/** Set when the MTP weights are a DSpark draft model */
 	dspark_block_size?: number;
-	/** Layers of a DFly draft model, stored under `dfly_layers`. */
+	/** DFly draft layers, under `dfly_layers` */
 	dfly_num_hidden_layers?: number;
 }
 
@@ -1469,7 +1458,7 @@ function computeNumOfParamsByDtypeForHeader(
 	return counter;
 }
 
-/** Number of parameters a tensor holds, with packed weights expanded; `undefined` when it holds none. */
+/** Parameters a tensor holds, packed weights expanded; `undefined` if none. */
 function countTensorParameters(
 	tensorName: string,
 	info: TensorInfo,
@@ -1499,14 +1488,10 @@ function countTensorParameters(
 	return Math.round(elements * multiplier);
 }
 
-/**
- * How far the tensors of a lookup table may be from the size `config.json` declares for it. The rows
- * of each table are rounded up from the declared base (to a prime, for hashing), which adds about
- * 0.002%.
- */
+/** Table rows are rounded up from the declared base (to a prime, for hashing): about +0.002%. */
 const COMPONENT_SIZE_TOLERANCE = 0.01;
 
-/** Lookup tables stored beside the main network, with the size `config.json` declares for them. */
+/** Lookup tables, with the size `config.json` declares for them. */
 const LOOKUP_TABLES: Array<{
 	component: "ngram" | "engram";
 	pattern: RegExp;
@@ -1545,10 +1530,10 @@ const LOOKUP_TABLES: Array<{
 	},
 ];
 
-/** Sub-configs are nested one or two levels deep (`backbone_configs.text_config`); config is untrusted. */
+/** Real sub-configs nest at most two levels deep; the bound is there because config is untrusted. */
 const MAX_SUB_CONFIG_DEPTH = 4;
 
-/** `config.json` and its sub-configs (`text_config`, `mtp_config`...): each can declare a part. */
+/** `config.json` and its sub-configs (`text_config`, `mtp_config`...) */
 function* walkConfigs(config: unknown, depth = 0): Generator<ComponentConfig> {
 	if (config && typeof config === "object" && !Array.isArray(config) && depth <= MAX_SUB_CONFIG_DEPTH) {
 		yield config;
@@ -1558,15 +1543,13 @@ function* walkConfigs(config: unknown, depth = 0): Generator<ComponentConfig> {
 	}
 }
 
-/** Tensors of the parts beside the main network, with the part and the parameters of each. */
+/** Tensor name to its part and parameter count */
 type ComponentTensors = Map<TensorName, { component: keyof SafetensorsParameterCountByComponent; parameters: number }>;
 
 /**
  * @internal
- * Finds the tensors of the parts `config.json` declares beside the main network: n-gram / Engram
- * lookup tables, multi-token prediction (MTP) heads and DSpark / DFly draft models. Uses the same counting
- * rules as `parameterCount`, so each part can be subtracted from its total, and its tensors left out
- * of what is computed from the main network.
+ * Tensors of the parts `config.json` declares beside the main network, counted with the
+ * `parameterCount` rules.
  */
 export function findComponentTensors(
 	headers: SafetensorsFileHeader[],
@@ -1580,7 +1563,7 @@ export function findComponentTensors(
 	const mlxQuantizedModules = getMlxQuantizedModules(headers, quantConfig);
 
 	const isDspark = configs.some((config) => config.dspark_block_size);
-	/// a count of 0 still names the head: some checkpoints keep the weights of a head they switch off
+	/// a count of 0 still names the head: some checkpoints keep its weights
 	const declaresMtp =
 		isDspark ||
 		configs.some(
@@ -1590,8 +1573,7 @@ export function findComponentTensors(
 				config.num_nextn_predict_layers != null,
 		);
 
-	/// DeepSeek-V3 layout: each MTP module is one more entry in the list of layers, after the
-	/// `num_hidden_layers` of the main network. Only those entries have an `enorm`.
+	/// DeepSeek-V3 layout: MTP modules are extra layers after `num_hidden_layers`, the only ones with an `enorm`
 	const mtpLayers = new Map<string, number>();
 	for (const [tensorName] of tensors) {
 		const layer = /^((?:.*\.)?layers\.(\d+)\.)enorm\./.exec(tensorName);
