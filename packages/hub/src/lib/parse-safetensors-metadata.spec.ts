@@ -19,6 +19,50 @@ import type { Dtype, MlxQuantizationConfig, TensorInfo, SafetensorsFileHeader } 
 import { sum } from "../utils/sum";
 
 describe("parseSafetensorsMetadata", () => {
+	/**
+	 * Builds the bytes of a minimal safetensors file from a JSON header plus a data buffer,
+	 * and a fetch that serves it (including the `Range: bytes=0-0` probe `WebBlob.create`
+	 * uses to learn the file size).
+	 */
+	const fetchForFile = (
+		header: Record<string, unknown>,
+		dataBytes = 0,
+		config?: Record<string, unknown>,
+		declaredHeaderLength?: number,
+	): typeof fetch => {
+		const headerBytes = new TextEncoder().encode(JSON.stringify(header));
+		const file = new Uint8Array(8 + headerBytes.length + dataBytes);
+		new DataView(file.buffer).setBigUint64(0, BigInt(declaredHeaderLength ?? headerBytes.length), true);
+		file.set(headerBytes, 8);
+		const configFile = config ? new TextEncoder().encode(JSON.stringify(config)) : undefined;
+		return (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			const resource = url.endsWith(".safetensors") ? file : url.endsWith("config.json") ? configFile : undefined;
+			if (!resource) {
+				// The sharded index, existence probes... — `downloadFile` treats a 404 as "not
+				// found" only when the Hub's X-Error-Code says so.
+				return new Response(null, { status: 404, headers: { "X-Error-Code": "EntryNotFound" } });
+			}
+			const range = new Headers(init?.headers).get("range");
+			if (range?.startsWith("bytes=")) {
+				const [start, endRaw] = range.slice("bytes=".length).split("-");
+				const startByte = Number(start);
+				if (startByte >= resource.length) {
+					return new Response(null, { status: 416 });
+				}
+				const endByte = endRaw === "" ? resource.length - 1 : Math.min(Number(endRaw), resource.length - 1);
+				return new Response(resource.slice(startByte, endByte + 1), {
+					status: 206,
+					headers: {
+						"content-range": `bytes ${startByte}-${endByte}/${resource.length}`,
+						etag: '"hermetic-test-file"',
+					},
+				});
+			}
+			return new Response(resource, { status: 200, headers: { etag: '"hermetic-test-file"' } });
+		}) as typeof fetch;
+	};
+
 	it("fetch info for single-file (with the default conventional filename)", async () => {
 		const parse = await parseSafetensorsMetadata({
 			repo: "google-bert/bert-base-uncased",
@@ -251,50 +295,6 @@ describe("parseSafetensorsMetadata", () => {
 	});
 
 	describe("malformed headers (crafted parameter counts)", () => {
-		/**
-		 * Builds the bytes of a minimal safetensors file from a JSON header plus a data buffer,
-		 * and a fetch that serves it (including the `Range: bytes=0-0` probe `WebBlob.create`
-		 * uses to learn the file size).
-		 */
-		const fetchForFile = (
-			header: Record<string, unknown>,
-			dataBytes = 0,
-			config?: Record<string, unknown>,
-			declaredHeaderLength?: number,
-		): typeof fetch => {
-			const headerBytes = new TextEncoder().encode(JSON.stringify(header));
-			const file = new Uint8Array(8 + headerBytes.length + dataBytes);
-			new DataView(file.buffer).setBigUint64(0, BigInt(declaredHeaderLength ?? headerBytes.length), true);
-			file.set(headerBytes, 8);
-			const configFile = config ? new TextEncoder().encode(JSON.stringify(config)) : undefined;
-			return (async (input: RequestInfo | URL, init?: RequestInit) => {
-				const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-				const resource = url.endsWith(".safetensors") ? file : url.endsWith("config.json") ? configFile : undefined;
-				if (!resource) {
-					// The sharded index, existence probes... — `downloadFile` treats a 404 as "not
-					// found" only when the Hub's X-Error-Code says so.
-					return new Response(null, { status: 404, headers: { "X-Error-Code": "EntryNotFound" } });
-				}
-				const range = new Headers(init?.headers).get("range");
-				if (range?.startsWith("bytes=")) {
-					const [start, endRaw] = range.slice("bytes=".length).split("-");
-					const startByte = Number(start);
-					if (startByte >= resource.length) {
-						return new Response(null, { status: 416 });
-					}
-					const endByte = endRaw === "" ? resource.length - 1 : Math.min(Number(endRaw), resource.length - 1);
-					return new Response(resource.slice(startByte, endByte + 1), {
-						status: 206,
-						headers: {
-							"content-range": `bytes ${startByte}-${endByte}/${resource.length}`,
-							etag: '"hermetic-test-file"',
-						},
-					});
-				}
-				return new Response(resource, { status: 200, headers: { etag: '"hermetic-test-file"' } });
-			}) as typeof fetch;
-		};
-
 		it("rejects absurd tensor dims (the 1.8e308-param single-file PoC shape)", async () => {
 			const fetch = fetchForFile(
 				{
@@ -665,6 +665,183 @@ describe("parseSafetensorsMetadata", () => {
 			assert.strictEqual(parseTotalParameters("999000000000", undefined), 999000000000);
 			assert.strictEqual(parseTotalParameters("not-a-number", 200), undefined);
 			assert.strictEqual(parseTotalParameters(undefined, 200), undefined);
+		});
+	});
+
+	describe("MoE active parameter counts", () => {
+		it("uses logical counts for packed stacked experts and excludes quantization metadata", async () => {
+			const fetch = fetchForFile(
+				{
+					__metadata__: { format: "pt" },
+					"model.embed_tokens.weight": { dtype: "BF16", shape: [10], data_offsets: [0, 0] },
+					"model.layers.0.mlp.experts.down_proj.weight_packed": { dtype: "U8", shape: [4, 3], data_offsets: [0, 0] },
+					"model.layers.0.mlp.experts.down_proj.weight_scale": { dtype: "U8", shape: [4, 100], data_offsets: [0, 0] },
+				},
+				0,
+				{
+					moe_k: 2,
+					moe_num_experts: 4,
+					moe_num_shared_experts: 1,
+					quantization_config: {
+						quant_method: "compressed-tensors",
+						format: "pack-quantized",
+						config_groups: { group_0: { weights: { num_bits: 4 } } },
+					},
+				},
+			);
+
+			const parse = await parseSafetensorsMetadata({
+				repo: "some-user/synthetic-packed-moe",
+				path: "model.safetensors",
+				computeParametersCount: true,
+				fetch,
+			});
+
+			assert(!parse.sharded);
+			assert.deepStrictEqual(parse.parameterCount, { BF16: 10, U8: 24 });
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 4,
+				topK: 2,
+				perExpert: 6,
+				alwaysActive: 10,
+				active: 22,
+				hasSharedExpert: true,
+			});
+		});
+
+		it("omits model-level MoE stats for an explicitly requested shard", async () => {
+			const fetch = fetchForFile(
+				{
+					__metadata__: { format: "pt" },
+					"model.layers.0.mlp.experts.0.weight": { dtype: "F32", shape: [10], data_offsets: [0, 0] },
+				},
+				0,
+				{ num_experts_per_tok: 2, num_local_experts: 4 },
+			);
+
+			const parse = await parseSafetensorsMetadata({
+				repo: "some-user/synthetic-sharded-moe",
+				path: "model-00001-of-00002.safetensors",
+				computeParametersCount: true,
+				fetch,
+			});
+
+			assert(!parse.sharded);
+			assert.deepStrictEqual(parse.parameterCount, { F32: 10 });
+			assert.strictEqual(parse.moe, undefined);
+		});
+
+		it("leaves the MTP head and n-gram table out of the MoE split", async () => {
+			const fetch = fetchForFile(
+				{
+					__metadata__: { format: "pt" },
+					"model.embed_tokens.weight": { dtype: "BF16", shape: [10], data_offsets: [0, 0] },
+					"model.layers.0.mlp.experts.gate_up_proj": { dtype: "BF16", shape: [4, 5], data_offsets: [0, 0] },
+					"model.layers.1.ple.ple_embedding.ngram_embedding.weight": {
+						dtype: "BF16",
+						shape: [1_000, 4],
+						data_offsets: [0, 0],
+					},
+					"mtp.layers.0.mlp.experts.gate_up_proj": { dtype: "BF16", shape: [4, 25], data_offsets: [0, 0] },
+				},
+				0,
+				{
+					num_experts_per_tok: 2,
+					num_experts: 4,
+					ngram_vocab_size_base: 1_000,
+					ple_embed_dim: 4,
+					mtp_num_hidden_layers: 1,
+				},
+			);
+
+			const parse = await parseSafetensorsMetadata({
+				repo: "some-user/synthetic-moe-with-mtp",
+				path: "model.safetensors",
+				computeParametersCount: true,
+				fetch,
+			});
+
+			assert(!parse.sharded);
+			assert.deepStrictEqual(parse.parameterCountByComponent, { ngram: 4_000, mtp: 100 });
+			// Without the MTP experts in the routed pool and the table in the always-active part.
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 4,
+				topK: 2,
+				perExpert: 5,
+				alwaysActive: 10,
+				active: 20,
+				hasSharedExpert: false,
+			});
+		});
+
+		it("computes MoE active-params for Mixtral-style per-expert layout", async () => {
+			const parse = await parseSafetensorsMetadata({
+				repo: "mistralai/Mixtral-8x7B-v0.1",
+				computeParametersCount: true,
+				revision: "fc7ac94680e38d7348cfa806e51218e6273104b0",
+			});
+
+			assert(parse.sharded);
+			assert(parse.moe);
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 8,
+				topK: 2,
+				perExpert: 5_637_144_576,
+				alwaysActive: 1_605_636_096,
+				active: 12_879_925_248,
+				hasSharedExpert: false,
+			});
+			assert.strictEqual(
+				parse.moe.alwaysActive + parse.moe.numExperts * parse.moe.perExpert,
+				sum(Object.values(parse.parameterCount)),
+			);
+		});
+
+		it("computes MoE active-params for Qwen3's per-expert layout", async () => {
+			const parse = await parseSafetensorsMetadata({
+				repo: "Qwen/Qwen3-30B-A3B",
+				computeParametersCount: true,
+				revision: "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+			});
+
+			assert(parse.sharded);
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 128,
+				topK: 8,
+				perExpert: 226_492_416,
+				alwaysActive: 1_541_093_376,
+				active: 3_353_032_704,
+				hasSharedExpert: false,
+			});
+		});
+
+		it("detects shared experts (DeepSeek-V2-Lite)", async () => {
+			const parse = await parseSafetensorsMetadata({
+				repo: "deepseek-ai/DeepSeek-V2-Lite",
+				computeParametersCount: true,
+				revision: "604d5664dddd88a0433dbae533b7fe9472482de0",
+			});
+
+			assert(parse.sharded);
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 64,
+				topK: 6,
+				perExpert: 224_919_552,
+				alwaysActive: 1_311_632_896,
+				active: 2_661_150_208,
+				hasSharedExpert: true,
+			});
+		});
+
+		it("omits `moe` for dense models", async () => {
+			const parse = await parseSafetensorsMetadata({
+				repo: "google-bert/bert-base-uncased",
+				computeParametersCount: true,
+				revision: "86b5e0934494bd15c9632b12f734a8a67f723594",
+			});
+
+			assert(!parse.sharded);
+			assert.strictEqual(parse.moe, undefined);
 		});
 	});
 
@@ -1746,6 +1923,15 @@ describe("parseSafetensorsMetadata", () => {
 		// The Engram tables are exactly the `engram_num_embeddings` x `engram_head_dim` of the config.
 		// Without them and the DSpark draft model, 552.366B remain: the card's 552B.
 		assert.deepStrictEqual(parse.parameterCountByComponent, { engram: 196_613_849_600, dspark: 14_225_362_530 });
+		// The MoE split leaves out the Engram tables and the DSpark draft model with its experts.
+		assert.deepStrictEqual(parse.moe, {
+			numExperts: 384,
+			topK: 6,
+			perExpert: 1_415_577_600,
+			alwaysActive: 8_784_305_264,
+			active: 17_277_770_864,
+			hasSharedExpert: true,
+		});
 	});
 
 	it("reports the n-gram embedding table and MTP head (Qwen/Qwen4-35B-A3B)", async () => {
@@ -1761,6 +1947,15 @@ describe("parseSafetensorsMetadata", () => {
 		assert(parse.sharded);
 		assert.strictEqual(sum(Object.values(parse.parameterCount)), 56_823_261_843);
 		assert.deepStrictEqual(parse.parameterCountByComponent, { ngram: 20_480_458_752, mtp: 858_624_768 });
+		// The MoE split leaves out the n-gram table and the MTP head with its experts.
+		assert.deepStrictEqual(parse.moe, {
+			numExperts: 256,
+			topK: 8,
+			perExpert: 125_829_120,
+			alwaysActive: 3_271_923_603,
+			active: 4_278_556_563,
+			hasSharedExpert: true,
+		});
 	});
 
 	it("reports the Engram tables and DFly draft model (tencent/Hy4-flash)", async () => {
@@ -1790,6 +1985,15 @@ describe("parseSafetensorsMetadata", () => {
 		assert(parse.sharded);
 		assert.strictEqual(sum(Object.values(parse.parameterCount)), 684_489_845_504);
 		assert.deepStrictEqual(parse.parameterCountByComponent, { mtp: 13_463_426_304 });
+		// The card's 37B activated parameters, without the MTP module.
+		assert.deepStrictEqual(parse.moe, {
+			numExperts: 256,
+			topK: 8,
+			perExpert: 2_554_331_136,
+			alwaysActive: 17_117_648_384,
+			active: 37_552_297_472,
+			hasSharedExpert: true,
+		});
 	});
 
 	it("counts mxfp4 experts declared as store_dtype (XiaomiMiMo/MiMo-V2.6-Flash-RL)", async () => {

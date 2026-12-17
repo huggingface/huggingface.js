@@ -13,6 +13,10 @@ import { sum } from "../utils/sum";
 import { chunk } from "../utils/chunk";
 import { XetBlob } from "../utils/XetBlob";
 import { pathsInfo } from "./paths-info";
+import { computeMoeInfo } from "./safetensors-moe-analysis";
+import type { MoeConfigFields, MoeInfo, MoeModelConfig } from "./safetensors-moe-analysis";
+
+export type { MoeInfo } from "./safetensors-moe-analysis";
 
 export const SAFETENSORS_FILE = "model.safetensors";
 export const SAFETENSORS_INDEX_FILE = "model.safetensors.index.json";
@@ -368,6 +372,8 @@ export type SafetensorsParseFromRepo =
 			parameterCount?: Partial<Record<Dtype, number>>;
 			parameterTotal?: number;
 			parameterCountByComponent?: SafetensorsParameterCountByComponent;
+			/** Active-parameter breakdown, with `computeParametersCount` when `config.json` declares an MoE. */
+			moe?: MoeInfo;
 			filepaths: string[];
 	  }
 	| {
@@ -377,6 +383,8 @@ export type SafetensorsParseFromRepo =
 			parameterCount?: Partial<Record<Dtype, number>>;
 			parameterTotal?: number;
 			parameterCountByComponent?: SafetensorsParameterCountByComponent;
+			/** Active-parameter breakdown, with `computeParametersCount` when `config.json` declares an MoE. */
+			moe?: MoeInfo;
 			filepaths: string[];
 	  };
 
@@ -889,17 +897,27 @@ export async function parseSafetensorsMetadata(
 		const header = await parseSingleFile(location.path, params);
 		const paramStats = params.computeParametersCount
 			? (() => {
-					const parameterCount = computeNumOfParamsByDtypeSingleFile(header, quantConfig, expertDtype);
+					const tensorCounts = [...countParametersByTensor([header], quantConfig, expertDtype)];
+					const parameterCount = sumByDtype(tensorCounts);
+					const componentTensors = findComponentTensors([header], modelConfig, quantConfig, expertDtype);
+					// One shard of a sharded model holds only some of its experts.
+					const isExplicitShard = Boolean(
+						params.path && parseSafetensorsShardFilename(location.path.split("/").at(-1) ?? ""),
+					);
 					return {
 						parameterCount,
-						parameterCountByComponent: computeParameterCountByComponent(
-							findComponentTensors([header], modelConfig, quantConfig, expertDtype),
-						),
+						parameterCountByComponent: computeParameterCountByComponent(componentTensors),
 						/// shortcut: get param count directly from metadata
 						parameterTotal: parseTotalParameters(
 							header.__metadata__?.total_parameters,
 							sum(Object.values(parameterCount)),
 						),
+						moe: isExplicitShard
+							? undefined
+							: computeMoeInfo(
+									tensorCounts.filter(([tensorName]) => !componentTensors.has(tensorName)),
+									modelConfig,
+								),
 					};
 				})()
 			: undefined;
@@ -920,14 +938,23 @@ export async function parseSafetensorsMetadata(
 
 		const paramStats = params.computeParametersCount
 			? (() => {
-					const parameterCount = computeNumOfParamsByDtypeSharded(shardedMap, quantConfig, expertDtype);
+					const tensorCounts = [...countParametersByTensor(Object.values(shardedMap), quantConfig, expertDtype)];
+					const parameterCount = sumByDtype(tensorCounts);
+					const componentTensors = findComponentTensors(
+						Object.values(shardedMap),
+						modelConfig,
+						quantConfig,
+						expertDtype,
+					);
 					return {
 						parameterCount,
-						parameterCountByComponent: computeParameterCountByComponent(
-							findComponentTensors(Object.values(shardedMap), modelConfig, quantConfig, expertDtype),
-						),
+						parameterCountByComponent: computeParameterCountByComponent(componentTensors),
 						/// shortcut: get param count directly from metadata
 						parameterTotal: parseTotalParameters(index.metadata?.total_parameters, sum(Object.values(parameterCount))),
+						moe: computeMoeInfo(
+							tensorCounts.filter(([tensorName]) => !componentTensors.has(tensorName)),
+							modelConfig,
+						),
 					};
 				})()
 			: undefined;
@@ -1012,11 +1039,11 @@ interface ComponentConfig {
 	dfly_num_hidden_layers?: number;
 }
 
-export interface ModelConfig {
+export interface ModelConfig extends MoeModelConfig {
 	/** Current MLX format, optionally with per-module overrides keyed by module name. */
 	quantization?: MlxQuantizationConfig;
 	quantization_config?: QuantizationConfig | MlxQuantizationConfig;
-	text_config?: Pick<ModelConfig, "expert_dtype" | "quantization" | "quantization_config">;
+	text_config?: Pick<ModelConfig, "expert_dtype" | "quantization" | "quantization_config"> & MoeConfigFields;
 	/**
 	 * Some MoEs store their experts at a narrower precision than the rest of the model and declare
 	 * it here, outside `quantization_config` (e.g. DeepSeek-V4). Used as a fallback when the
@@ -1436,31 +1463,27 @@ export function computeNumOfParamsByDtypeSingleFile(
 	quantConfig?: QuantizationConfig,
 	expertDtype?: string,
 ): Partial<Record<Dtype, number>> {
-	return computeNumOfParamsByDtypeForHeader(
-		header,
-		quantConfig,
-		expertDtype,
-		getMlxQuantizedModules([header], quantConfig),
-	);
+	return sumByDtype(countParametersByTensor([header], quantConfig, expertDtype));
 }
 
-function computeNumOfParamsByDtypeForHeader(
-	header: SafetensorsFileHeader,
+/**
+ * Each counted tensor with its parameter count, read by both `parameterCount` and `moe` so the MoE
+ * split follows the same quantization rules.
+ */
+function* countParametersByTensor(
+	headers: SafetensorsFileHeader[],
 	quantConfig?: QuantizationConfig,
 	expertDtype?: string,
-	mlxQuantizedModules?: ReadonlySet<string>,
-): Partial<Record<Dtype, number>> {
-	const counter: Partial<Record<Dtype, number>> = {};
-	const tensors = omit(header, "__metadata__");
-
-	for (const [tensorName, v] of typedEntries(tensors)) {
-		const count = countTensorParameters(tensorName, v, quantConfig, expertDtype, mlxQuantizedModules);
-		if (count === undefined) {
-			continue;
+): Generator<[TensorName, TensorInfo, number]> {
+	const mlxQuantizedModules = getMlxQuantizedModules(headers, quantConfig);
+	for (const header of headers) {
+		for (const [tensorName, info] of typedEntries(omit(header, "__metadata__"))) {
+			const count = countTensorParameters(tensorName, info, quantConfig, expertDtype, mlxQuantizedModules);
+			if (count !== undefined) {
+				yield [tensorName, info, count];
+			}
 		}
-		counter[v.dtype] = (counter[v.dtype] ?? 0) + count;
 	}
-	return counter;
 }
 
 /** Parameters a tensor holds, packed weights expanded; `undefined` if none. */
@@ -1652,20 +1675,10 @@ export function computeParameterCountByComponent(
 	return Object.keys(counts).length ? counts : undefined;
 }
 
-function computeNumOfParamsByDtypeSharded(
-	shardedMap: SafetensorsShardedHeaders,
-	quantConfig?: QuantizationConfig,
-	expertDtype?: string,
-): Partial<Record<Dtype, number>> {
+function sumByDtype(tensorCounts: Iterable<[TensorName, TensorInfo, number]>): Partial<Record<Dtype, number>> {
 	const counter: Partial<Record<Dtype, number>> = {};
-	const headers = Object.values(shardedMap);
-	const mlxQuantizedModules = getMlxQuantizedModules(headers, quantConfig);
-	for (const header of headers) {
-		for (const [k, v] of typedEntries(
-			computeNumOfParamsByDtypeForHeader(header, quantConfig, expertDtype, mlxQuantizedModules),
-		)) {
-			counter[k] = (counter[k] ?? 0) + (v ?? 0);
-		}
+	for (const [, { dtype }, count] of tensorCounts) {
+		counter[dtype] = (counter[dtype] ?? 0) + count;
 	}
 	return counter;
 }
