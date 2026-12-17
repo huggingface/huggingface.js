@@ -2266,7 +2266,7 @@ export const pyannote_audio = (model: ModelData): string[] => {
 };
 
 export const recoverjev = (model: ModelData): string[] => [
-	`pip install "recoverjev[hub]"`,
+	`pip install "recoverjev[hub] @ https://huggingface.co/Ali0044/RecoverJEV-EVI/resolve/1e9f9866d4f12625fca225bf19c243c44fc0077f/sdk/1.1.1/recoverjev-1.1.1-py3-none-any.whl"`,
 	`from recoverjev import Observation, RecoverJEV
 
 model = RecoverJEV.from_pretrained("${model.id}")

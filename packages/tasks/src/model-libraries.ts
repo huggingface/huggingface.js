@@ -1782,8 +1782,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 	recoverjev: {
 		prettyLabel: "RecoverJEV",
 		repoName: "RecoverJEV",
-		repoUrl: "https://pypi.org/project/recoverjev/#files",
-		docsUrl: "https://huggingface.co/Ali0044/RecoverJEV-EVI/blob/main/docs/api.md",
+		repoUrl: "https://huggingface.co/Ali0044/RecoverJEV-EVI",
 		snippets: snippets.recoverjev,
 		filter: false,
 	},
