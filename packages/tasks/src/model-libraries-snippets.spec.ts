@@ -22,6 +22,7 @@ import {
 	peft,
 	phantom_wan,
 	pruna,
+	recoverjev,
 	sam2,
 	sam_3d_body,
 	sam_3d_objects,
@@ -36,6 +37,13 @@ import {
 } from "./model-libraries-snippets.js";
 
 describe("model-libraries-snippets", () => {
+	it("recoverjev installs Hub support and loads the selected repository", () => {
+		const [install, example] = recoverjev({ id: "org/recovery-model", inference: "", tags: ["recoverjev"] });
+		expect(install).toBe('pip install "recoverjev[hub]"');
+		expect(example).toContain('RecoverJEV.from_pretrained("org/recovery-model")');
+		expect(example).toContain("model.predict(obs).action");
+	});
+
 	it("llama_cpp_python conversational", async () => {
 		const model: ModelData = {
 			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",

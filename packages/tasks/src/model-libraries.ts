@@ -1779,6 +1779,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"rad"`,
 	},
+	recoverjev: {
+		prettyLabel: "RecoverJEV",
+		repoName: "RecoverJEV",
+		repoUrl: "https://pypi.org/project/recoverjev/#files",
+		docsUrl: "https://huggingface.co/Ali0044/RecoverJEV-EVI/blob/main/docs/api.md",
+		snippets: snippets.recoverjev,
+		filter: false,
+	},
 	recurrentgemma: {
 		prettyLabel: "RecurrentGemma",
 		repoName: "recurrentgemma",
