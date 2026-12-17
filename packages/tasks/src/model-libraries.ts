@@ -490,6 +490,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.describe_anything,
 		filter: false,
 	},
+	"desert-ant": {
+		prettyLabel: "Desert Ant",
+		repoName: "Desert Ant",
+		repoUrl: "https://github.com/Desert-Ant-Labs/desert-ant-core",
+		docsUrl: "https://desertant.com/docs/",
+		filter: false,
+		countDownloads: `path_extension:"antk"`,
+	},
 	dewml: {
 		prettyLabel: "Dew",
 		repoName: "Dew",
