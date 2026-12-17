@@ -815,6 +815,26 @@ describe("parseSafetensorsMetadata", () => {
 			});
 		});
 
+		it("reads Gemma 4's top_k_experts", async () => {
+			const parse = await parseSafetensorsMetadata({
+				repo: "google/gemma-4-26B-A4B-it",
+				computeParametersCount: true,
+				revision: "4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+			});
+
+			assert(parse.sharded);
+			// The card's 3.8B active, plus the 0.57B vision tower. Its shared expert is the dense
+			// `mlp`, which no config field names, so `hasSharedExpert` stays false.
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 128,
+				topK: 8,
+				perExpert: 178_421_760,
+				alwaysActive: 2_967_950_926,
+				active: 4_395_325_006,
+				hasSharedExpert: false,
+			});
+		});
+
 		it("detects shared experts (DeepSeek-V2-Lite)", async () => {
 			const parse = await parseSafetensorsMetadata({
 				repo: "deepseek-ai/DeepSeek-V2-Lite",

@@ -15,6 +15,8 @@ export interface MoeConfigFields {
 	moe_k?: number;
 	moe_top_k?: number;
 	moe_num_experts?: number;
+	/** Gemma 4 spelling, with `num_experts`. */
+	top_k_experts?: number;
 	/** Shared-expert aliases used by DeepSeek, Qwen, and Ernie families. */
 	n_shared_experts?: number;
 	num_shared_experts?: number;
@@ -68,6 +70,7 @@ function getMoeConfig(
 			source.num_selected_experts,
 			source.moe_k,
 			source.moe_top_k,
+			source.top_k_experts,
 		].find(isPositiveSafeInteger);
 		const numExperts = [
 			source.num_local_experts,
