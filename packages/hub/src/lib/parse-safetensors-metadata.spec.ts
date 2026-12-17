@@ -377,6 +377,28 @@ describe("parseSafetensorsMetadata", () => {
 			).rejects.toThrow(SafetensorParseError);
 		});
 
+		it.each([0, 4])("rejects a %i-byte file, too short to hold the header length", async (size) => {
+			const file = new Uint8Array(size);
+			const fetch: typeof globalThis.fetch = async (input) => {
+				const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+				if (!url.endsWith(".safetensors")) {
+					return new Response(null, { status: 404, headers: { "X-Error-Code": "EntryNotFound" } });
+				}
+				// No byte range of an empty file is satisfiable: the Hub serves it whole, with a 200
+				return new Response(file, {
+					status: size ? 206 : 200,
+					headers: {
+						"content-range": size ? `bytes 0-${size - 1}/${size}` : "bytes */0",
+						etag: '"hermetic-test-file"',
+					},
+				});
+			};
+
+			await expect(parseSafetensorsMetadata({ repo: "some-user/empty-shard-model", fetch })).rejects.toThrow(
+				SafetensorParseError,
+			);
+		});
+
 		it("caps a self-reported total_parameters above the computed count", async () => {
 			const fetch = fetchForFile(
 				{
