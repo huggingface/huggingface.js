@@ -891,10 +891,7 @@ export async function parseSafetensorsMetadata(
 					return {
 						parameterCount,
 						parameterCountByComponent: computeParameterCountByComponent(
-							[header],
-							modelConfig,
-							quantConfig,
-							expertDtype,
+							findComponentTensors([header], modelConfig, quantConfig, expertDtype),
 						),
 						/// shortcut: get param count directly from metadata
 						parameterTotal: parseTotalParameters(
@@ -925,10 +922,7 @@ export async function parseSafetensorsMetadata(
 					return {
 						parameterCount,
 						parameterCountByComponent: computeParameterCountByComponent(
-							Object.values(shardedMap),
-							modelConfig,
-							quantConfig,
-							expertDtype,
+							findComponentTensors(Object.values(shardedMap), modelConfig, quantConfig, expertDtype),
 						),
 						/// shortcut: get param count directly from metadata
 						parameterTotal: parseTotalParameters(index.metadata?.total_parameters, sum(Object.values(parameterCount))),
@@ -1560,19 +1554,23 @@ function* walkConfigs(config: unknown, depth = 0): Generator<ComponentConfig> {
 	}
 }
 
+/** Tensors of the parts beside the main network, with the part and the parameters of each. */
+type ComponentTensors = Map<TensorName, { component: keyof SafetensorsParameterCountByComponent; parameters: number }>;
+
 /**
  * @internal
- * Counts the parameters of the parts `config.json` declares beside the main network: n-gram /
- * Engram lookup tables, multi-token prediction (MTP) heads and DSpark draft models. Uses the same
- * counting rules as `parameterCount`, so each part can be subtracted from its total.
+ * Finds the tensors of the parts `config.json` declares beside the main network: n-gram / Engram
+ * lookup tables, multi-token prediction (MTP) heads and DSpark draft models. Uses the same counting
+ * rules as `parameterCount`, so each part can be subtracted from its total, and its tensors left out
+ * of what is computed from the main network.
  */
-export function computeParameterCountByComponent(
+export function findComponentTensors(
 	headers: SafetensorsFileHeader[],
 	/** Parsed `config.json` */
 	modelConfig: object | null,
 	quantConfig?: QuantizationConfig,
 	expertDtype?: string,
-): SafetensorsParameterCountByComponent | undefined {
+): ComponentTensors {
 	const configs = [...walkConfigs(modelConfig)];
 	const tensors = headers.flatMap((header) => typedEntries(omit(header, "__metadata__")));
 	const mlxQuantizedModules = getMlxQuantizedModules(headers, quantConfig);
@@ -1605,8 +1603,8 @@ export function computeParameterCountByComponent(
 		? [...mtpLayers.keys()]
 		: [];
 
-	const tableSizes = LOOKUP_TABLES.map(() => 0);
-	let speculatorSize = 0;
+	const tableTensors = LOOKUP_TABLES.map(() => new Map<TensorName, number>());
+	const speculatorTensors = new Map<TensorName, number>();
 	for (const [tensorName, info] of tensors) {
 		const table = LOOKUP_TABLES.findIndex(({ pattern }) => pattern.test(tensorName));
 		const isSpeculator =
@@ -1614,26 +1612,37 @@ export function computeParameterCountByComponent(
 			mtpLayerPrefixes.some((prefix) => tensorName.startsWith(prefix));
 		if (table !== -1 || isSpeculator) {
 			const size = countTensorParameters(tensorName, info, quantConfig, expertDtype, mlxQuantizedModules) ?? 0;
-			if (table !== -1) {
-				tableSizes[table] += size;
-			} else {
-				speculatorSize += size;
-			}
+			(table !== -1 ? tableTensors[table] : speculatorTensors).set(tensorName, size);
 		}
 	}
 
-	const counts: SafetensorsParameterCountByComponent = {};
+	const found: ComponentTensors = new Map();
 	LOOKUP_TABLES.forEach(({ component, declaredSize }, table) => {
-		const size = tableSizes[table];
+		const size = sum([...tableTensors[table].values()]);
 		if (
 			size &&
 			configs.some((config) => Math.abs(size - declaredSize(config)) <= declaredSize(config) * COMPONENT_SIZE_TOLERANCE)
 		) {
-			counts[component] = (counts[component] ?? 0) + size;
+			for (const [tensorName, parameters] of tableTensors[table]) {
+				found.set(tensorName, { component, parameters });
+			}
 		}
 	});
-	if (speculatorSize) {
-		counts[isDspark ? "dspark" : "mtp"] = speculatorSize;
+	for (const [tensorName, parameters] of speculatorTensors) {
+		found.set(tensorName, { component: isDspark ? "dspark" : "mtp", parameters });
+	}
+	return found;
+}
+
+/** @internal */
+export function computeParameterCountByComponent(
+	componentTensors: ComponentTensors,
+): SafetensorsParameterCountByComponent | undefined {
+	const counts: SafetensorsParameterCountByComponent = {};
+	for (const { component, parameters } of componentTensors.values()) {
+		if (parameters) {
+			counts[component] = (counts[component] ?? 0) + parameters;
+		}
 	}
 	return Object.keys(counts).length ? counts : undefined;
 }

@@ -7,6 +7,7 @@ import {
 	matchesCompressedTensorsTarget,
 	computeNumOfParamsByDtypeSingleFile,
 	computeParameterCountByComponent,
+	findComponentTensors,
 	getQuantizationMultiplier,
 	validateTensorEntry,
 	parseTotalParameters,
@@ -746,6 +747,8 @@ describe("parseSafetensorsMetadata", () => {
 	});
 
 	describe("computeParameterCountByComponent", () => {
+		const countByComponent = (...args: Parameters<typeof findComponentTensors>) =>
+			computeParameterCountByComponent(findComponentTensors(...args));
 		const tensor = (dtype: Dtype, shape: number[]): TensorInfo => ({ dtype, shape, data_offsets: [0, 0] });
 		const ngramShard = (index: number, rows: number): Record<string, TensorInfo> => ({
 			[`model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_${index}.weight`]: tensor("BF16", [
@@ -755,7 +758,7 @@ describe("parseSafetensorsMetadata", () => {
 		});
 
 		it("reports the n-gram table and MTP head a Qwen config declares", () => {
-			const components = computeParameterCountByComponent(
+			const components = countByComponent(
 				[
 					{ ...ngramShard(0, 8_032), "model.language_model.layers.1.ple.key_proj.weight": tensor("BF16", [64, 64]) },
 					{ ...ngramShard(1, 8_032), "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) },
@@ -768,7 +771,7 @@ describe("parseSafetensorsMetadata", () => {
 		});
 
 		it("drops a table that does not add up to the size the config declares", () => {
-			const components = computeParameterCountByComponent(
+			const components = countByComponent(
 				[{ ...ngramShard(0, 8_032), "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) }],
 				{ text_config: { ngram_vocab_size_base: 1_000, ple_embed_dim: 64, mtp_num_hidden_layers: 1 } },
 			);
@@ -777,7 +780,7 @@ describe("parseSafetensorsMetadata", () => {
 		});
 
 		it("reports nothing the config does not declare", () => {
-			const components = computeParameterCountByComponent(
+			const components = countByComponent(
 				[{ ...ngramShard(0, 16_000), "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) }],
 				{},
 			);
@@ -787,7 +790,7 @@ describe("parseSafetensorsMetadata", () => {
 
 		it("counts DeepSeek Engram tables and a packed DSpark draft model with the parameterCount rules", () => {
 			const quantConfig = { quant_method: "fp8", expert_dtype: "fp4" };
-			const components = computeParameterCountByComponent(
+			const components = countByComponent(
 				[
 					{
 						"layers.1.engram.embed.weight": tensor("F8_E4M3", [100, 8]),
@@ -817,18 +820,14 @@ describe("parseSafetensorsMetadata", () => {
 		it("reads the declaration from any sub-config", () => {
 			const header = { "model.mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) };
 
-			assert.deepStrictEqual(
-				computeParameterCountByComponent([header], { mtp_config: { num_nextn_predict_layers: 8 } }),
-				{ mtp: 100 },
-			);
-			assert.deepStrictEqual(
-				computeParameterCountByComponent([header], { backbone_configs: { text_config: { num_mtp_layers: 3 } } }),
-				{ mtp: 100 },
-			);
+			assert.deepStrictEqual(countByComponent([header], { mtp_config: { num_nextn_predict_layers: 8 } }), { mtp: 100 });
+			assert.deepStrictEqual(countByComponent([header], { backbone_configs: { text_config: { num_mtp_layers: 3 } } }), {
+				mtp: 100,
+			});
 		});
 
 		it("reports the weights of an MTP head the config switches off", () => {
-			const components = computeParameterCountByComponent([{ "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) }], {
+			const components = countByComponent([{ "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) }], {
 				text_config: { mtp_num_hidden_layers: 0 },
 			});
 
@@ -836,10 +835,10 @@ describe("parseSafetensorsMetadata", () => {
 		});
 
 		it("reports a DSpark draft model declared without an MTP layer count", () => {
-			const components = computeParameterCountByComponent(
-				[{ "model.mtp.0.self_attn.weight": tensor("BF16", [10, 10]) }],
-				{ dspark_block_size: 7, num_nextn_predict_layers: 0 },
-			);
+			const components = countByComponent([{ "model.mtp.0.self_attn.weight": tensor("BF16", [10, 10]) }], {
+				dspark_block_size: 7,
+				num_nextn_predict_layers: 0,
+			});
 
 			assert.deepStrictEqual(components, { dspark: 100 });
 		});
@@ -856,7 +855,7 @@ describe("parseSafetensorsMetadata", () => {
 			});
 
 			it("reports the layers that come after the declared ones", () => {
-				const components = computeParameterCountByComponent(
+				const components = countByComponent(
 					[
 						{ ...layer("model", 0), ...layer("model", 1) },
 						{ ...mtpModule(2), "lm_head.weight": tensor("BF16", [50, 10]) },
@@ -868,25 +867,25 @@ describe("parseSafetensorsMetadata", () => {
 			});
 
 			it("reports nothing when they are not as many as declared", () => {
-				const components = computeParameterCountByComponent(
-					[{ ...layer("model", 0), ...layer("model", 1), ...mtpModule(2) }],
-					{ num_hidden_layers: 2, num_nextn_predict_layers: 2 },
-				);
+				const components = countByComponent([{ ...layer("model", 0), ...layer("model", 1), ...mtpModule(2) }], {
+					num_hidden_layers: 2,
+					num_nextn_predict_layers: 2,
+				});
 
 				assert.strictEqual(components, undefined);
 			});
 
 			it("reports nothing when they are among the declared layers", () => {
-				const components = computeParameterCountByComponent(
-					[{ ...layer("model", 0), ...layer("model", 1), ...mtpModule(2) }],
-					{ num_hidden_layers: 3, num_nextn_predict_layers: 1 },
-				);
+				const components = countByComponent([{ ...layer("model", 0), ...layer("model", 1), ...mtpModule(2) }], {
+					num_hidden_layers: 3,
+					num_nextn_predict_layers: 1,
+				});
 
 				assert.strictEqual(components, undefined);
 			});
 
 			it("leaves alone another tower that happens to have as many layers", () => {
-				const components = computeParameterCountByComponent(
+				const components = countByComponent(
 					[
 						{
 							...layer("model", 0),
@@ -907,7 +906,7 @@ describe("parseSafetensorsMetadata", () => {
 		});
 
 		it("reports LongCat n-gram tables, without their projections", () => {
-			const components = computeParameterCountByComponent(
+			const components = countByComponent(
 				[
 					{
 						"model.ngram_embeddings.embedders.0.weight": tensor("BF16", [1_001, 4]),
@@ -923,7 +922,7 @@ describe("parseSafetensorsMetadata", () => {
 		});
 
 		it("reports Tencent Hy Engram tables, without their projections", () => {
-			const components = computeParameterCountByComponent(
+			const components = countByComponent(
 				[
 					{
 						"model.layers.1.engram_layer.multi_head_embedding.embedding.weight": tensor("BF16", [420, 4]),
@@ -949,7 +948,7 @@ describe("parseSafetensorsMetadata", () => {
 		});
 
 		it("does not throw on a config with unexpected values", () => {
-			const components = computeParameterCountByComponent(
+			const components = countByComponent(
 				[{ "model.layers.1.engram_layer.multi_head_embedding.embedding.weight": tensor("BF16", [420, 4]) }],
 				{ engram_layer_head_vocab_sizes: null, engram_num_embeddings: "many", text_config: null, mtp_config: [1] },
 			);
