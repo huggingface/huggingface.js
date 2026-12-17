@@ -351,7 +351,7 @@ export type SafetensorsShardedHeaders = Record<FileName, SafetensorsFileHeader>;
  *
  * A part is only reported when `config.json` declares it, and when the weights match what it
  * declares: a lookup table must add up to the declared size, and MTP modules stored as extra layers
- * must be as many as declared. A wrong guess from the tensor names is dropped, not reported.
+ * and DFly draft layers must be as many as declared. A wrong guess from the tensor names is dropped, not reported.
  */
 export interface SafetensorsParameterCountByComponent {
 	/** Hashed n-gram embedding tables (Qwen, LongCat): lookup tables, which can be kept off the GPU. */
@@ -362,6 +362,8 @@ export interface SafetensorsParameterCountByComponent {
 	mtp?: number;
 	/** DSpark draft model, stored where a multi-token prediction head would be. */
 	dspark?: number;
+	/** DFly draft model (Tencent Hy), with layers of its own beside the main network's. */
+	dfly?: number;
 }
 
 export type SafetensorsParseFromRepo =
@@ -1012,6 +1014,8 @@ interface ComponentConfig {
 	num_hidden_layers?: number;
 	/** Declared when the MTP weights are a DSpark draft model. */
 	dspark_block_size?: number;
+	/** Layers of a DFly draft model, stored under `dfly_layers`. */
+	dfly_num_hidden_layers?: number;
 }
 
 export interface ModelConfig {
@@ -1560,7 +1564,7 @@ type ComponentTensors = Map<TensorName, { component: keyof SafetensorsParameterC
 /**
  * @internal
  * Finds the tensors of the parts `config.json` declares beside the main network: n-gram / Engram
- * lookup tables, multi-token prediction (MTP) heads and DSpark draft models. Uses the same counting
+ * lookup tables, multi-token prediction (MTP) heads and DSpark / DFly draft models. Uses the same counting
  * rules as `parameterCount`, so each part can be subtracted from its total, and its tensors left out
  * of what is computed from the main network.
  */
@@ -1603,16 +1607,27 @@ export function findComponentTensors(
 		? [...mtpLayers.keys()]
 		: [];
 
+	const dflyLayers = new Set<string>();
+	for (const [tensorName] of tensors) {
+		const layer = /(?:^|\.)dfly_layers\.(\d+)\./.exec(tensorName);
+		if (layer) {
+			dflyLayers.add(layer[1]);
+		}
+	}
+	const hasDfly = dflyLayers.size > 0 && configs.some((config) => config.dfly_num_hidden_layers === dflyLayers.size);
+
 	const tableTensors = LOOKUP_TABLES.map(() => new Map<TensorName, number>());
 	const speculatorTensors = new Map<TensorName, number>();
+	const dflyTensors = new Map<TensorName, number>();
 	for (const [tensorName, info] of tensors) {
 		const table = LOOKUP_TABLES.findIndex(({ pattern }) => pattern.test(tensorName));
 		const isSpeculator =
 			(declaresMtp && /(?:^|\.)mtp\./.test(tensorName)) ||
 			mtpLayerPrefixes.some((prefix) => tensorName.startsWith(prefix));
-		if (table !== -1 || isSpeculator) {
+		const isDfly = hasDfly && /(?:^|\.)dfly_layers\./.test(tensorName);
+		if (table !== -1 || isSpeculator || isDfly) {
 			const size = countTensorParameters(tensorName, info, quantConfig, expertDtype, mlxQuantizedModules) ?? 0;
-			(table !== -1 ? tableTensors[table] : speculatorTensors).set(tensorName, size);
+			(table !== -1 ? tableTensors[table] : isSpeculator ? speculatorTensors : dflyTensors).set(tensorName, size);
 		}
 	}
 
@@ -1630,6 +1645,9 @@ export function findComponentTensors(
 	});
 	for (const [tensorName, parameters] of speculatorTensors) {
 		found.set(tensorName, { component: isDspark ? "dspark" : "mtp", parameters });
+	}
+	for (const [tensorName, parameters] of dflyTensors) {
+		found.set(tensorName, { component: "dfly", parameters });
 	}
 	return found;
 }

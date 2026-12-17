@@ -947,6 +947,27 @@ describe("parseSafetensorsMetadata", () => {
 			assert.deepStrictEqual(components, { engram: 1_680 });
 		});
 
+		describe("DFly draft model (Tencent Hy)", () => {
+			const dflyLayer = (index: number): Record<string, TensorInfo> => ({
+				[`model.dfly_layers.${index}.mlp.up_proj.weight`]: tensor("BF16", [10, 10]),
+			});
+			const header = {
+				...dflyLayer(0),
+				...dflyLayer(1),
+				"model.dfly_layers.mtp_fusion.eh_proj.weight": tensor("BF16", [10, 20]),
+				"model.layers.0.mlp.up_proj.weight": tensor("BF16", [10, 10]),
+			};
+
+			it("reports its layers and the modules around them", () => {
+				assert.deepStrictEqual(countByComponent([header], { dfly_num_hidden_layers: 2 }), { dfly: 400 });
+			});
+
+			it("reports nothing when its layers are not as many as declared", () => {
+				assert.strictEqual(countByComponent([header], { dfly_num_hidden_layers: 3 }), undefined);
+				assert.strictEqual(countByComponent([header], {}), undefined);
+			});
+		});
+
 		it("does not throw on a config with unexpected values", () => {
 			const components = countByComponent(
 				[{ "model.layers.1.engram_layer.multi_head_embedding.embedding.weight": tensor("BF16", [420, 4]) }],
@@ -1718,6 +1739,19 @@ describe("parseSafetensorsMetadata", () => {
 		assert(parse.sharded);
 		assert.strictEqual(sum(Object.values(parse.parameterCount)), 56_823_261_843);
 		assert.deepStrictEqual(parse.parameterCountByComponent, { ngram: 20_480_458_752, mtp: 858_624_768 });
+	});
+
+	it("reports the Engram tables and DFly draft model (tencent/Hy4-flash)", async () => {
+		// The config declares 5 DFly layers (`dfly_num_hidden_layers`), stored as `model.dfly_layers.0` to `.4`.
+		const parse = await parseSafetensorsMetadata({
+			repo: "tencent/Hy4-flash",
+			revision: "1e3e4005da28b6ef7f53c1298b09c8e00bfc659e",
+			computeParametersCount: true,
+		});
+
+		assert(parse.sharded);
+		assert.strictEqual(sum(Object.values(parse.parameterCount)), 220_251_201_958);
+		assert.deepStrictEqual(parse.parameterCountByComponent, { engram: 63_360_615_936, dfly: 845_686_433 });
 	});
 
 	it("reports the MTP module stored as an extra layer (deepseek-ai/DeepSeek-V3)", async () => {
