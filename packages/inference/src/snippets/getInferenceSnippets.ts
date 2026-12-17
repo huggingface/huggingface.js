@@ -290,8 +290,11 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 
 		/// Iterate over clients => check if a snippet exists => generate
 		/// Non-conversational tasks served through the router (speech, embeddings) expect OpenAI-style payloads
-		/// that the raw HTTP templates don't produce, so only the HF SDKs are shown for them, like for "auto"
-		const isRouterServedTask = Object.values(AUTO_ROUTER_TASKS).some((helper) => providerHelper instanceof helper);
+		/// that the raw HTTP templates don't produce, so only the HF SDKs are shown for them, like for "auto".
+		/// Zero-shot classification has no HF SDK templates and keeps its raw snippets, as before.
+		const isRouterServedTask =
+			task !== "zero-shot-classification" &&
+			Object.values(AUTO_ROUTER_TASKS).some((helper) => providerHelper instanceof helper);
 		const systemOne =
 			inferenceProviderMapping?.task === "zero-shot-classification" &&
 			inferenceProviderMapping.provider !== "hf-inference";
