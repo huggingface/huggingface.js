@@ -1517,7 +1517,8 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		prettyLabel: "NInfer",
 		repoName: "NInfer",
 		repoUrl: "https://github.com/Neroued/ninfer",
-		filter: false,
+		docsUrl: "https://github.com/Neroued/ninfer/blob/master/docs/README.md",
+		filter: true,
 		countDownloads: `path_extension:"ninfer"`,
 	},
 	nobg: {
