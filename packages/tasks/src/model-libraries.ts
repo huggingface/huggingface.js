@@ -1385,7 +1385,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "FLiTo",
 		repoUrl: "https://github.com/apple-aiml-research/ml-flito",
 		filter: false,
-		countDownloads: `path_extension:"ckpt"`,
+		countDownloads: `path:flito_*.ckpt`,
 	},
 	"ml-sharp": {
 		prettyLabel: "Sharp",
