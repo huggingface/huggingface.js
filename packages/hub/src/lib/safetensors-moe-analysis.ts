@@ -1,23 +1,23 @@
 import type { TensorInfo, TensorName } from "./parse-safetensors-metadata";
 
 export interface MoeConfigFields {
-	/** Common across Mixtral, Qwen2/3-MoE, Llama4, GPT-OSS, … */
+	/** Mixtral, Qwen-MoE, Llama 4, GPT-OSS... */
 	num_experts_per_tok?: number;
-	/** Alternative spelling used by some checkpoints. */
+	/** Alternative spelling */
 	num_experts_per_token?: number;
-	/** Switch Transformers spelling. */
+	/** Switch Transformers */
 	num_selected_experts?: number;
 	num_local_experts?: number;
 	num_experts?: number;
-	/** DeepSeek family. */
+	/** DeepSeek */
 	n_routed_experts?: number;
-	/** Ernie 4.5 / DBRX spellings. */
+	/** ERNIE 4.5, DBRX */
 	moe_k?: number;
 	moe_top_k?: number;
 	moe_num_experts?: number;
-	/** Gemma 4 spelling, with `num_experts`. */
+	/** Gemma 4 */
 	top_k_experts?: number;
-	/** Shared-expert aliases used by DeepSeek, Qwen, and Ernie families. */
+	/** Shared experts (DeepSeek, Qwen, ERNIE) */
 	n_shared_experts?: number;
 	num_shared_experts?: number;
 	moe_num_shared_experts?: number;
@@ -25,30 +25,24 @@ export interface MoeConfigFields {
 
 export interface MoeModelConfig extends MoeConfigFields {
 	text_config?: MoeConfigFields;
-	/** DBRX stores its MoE dimensions in this nested object. */
+	/** DBRX */
 	ffn_config?: MoeConfigFields;
 }
 
 /**
- * Active-parameter breakdown for Mixture-of-Experts models.
- *
- * For MoE models, only `topK` of `numExperts` routed experts run per token, so the
- * usable ("active") parameter count is much smaller than the total stored on disk.
- * `active = alwaysActive + topK * perExpert`. Counts use the same logical-parameter
- * rules as `parameterCount`: packed weights are expanded and quantization bookkeeping
- * tensors are excluded. The parts in `parameterCountByComponent` (MTP heads, lookup tables...)
- * are left out, so `alwaysActive + numExperts * perExpert` can be less than `parameterCount`.
+ * MoE active parameters, counted with the `parameterCount` rules. The parts in
+ * `parameterCountByComponent` (MTP heads, lookup tables...) are left out.
  */
 export interface MoeInfo {
 	numExperts: number;
 	topK: number;
-	/** Average parameter count per routed expert (= sum-of-routed / numExperts). */
+	/** Routed expert parameters / numExperts */
 	perExpert: number;
-	/** Everything that runs on every token: embeddings, attention, norms, lm_head, router, shared experts, … */
+	/** Everything but the routed experts: embeddings, attention, router, shared experts... */
 	alwaysActive: number;
 	/** alwaysActive + topK * perExpert */
 	active: number;
-	/** True when the model has a dense shared-expert MLP alongside routed experts (DeepSeek, Qwen-MoE, Command-A, …). */
+	/** A shared expert runs beside the routed ones (DeepSeek, Qwen-MoE, Command-A...) */
 	hasSharedExpert: boolean;
 }
 
@@ -81,8 +75,7 @@ function getMoeConfig(
 		const hasSharedExpert = [source.n_shared_experts, source.num_shared_experts, source.moe_num_shared_experts].some(
 			isPositiveSafeInteger,
 		);
-		// Both values come from one config object: mixing a partial multimodal root config with
-		// unrelated `text_config` fields can manufacture a plausible but false pair.
+		// Both from one config: mixing the root and `text_config` can make a false pair.
 		if (topK !== undefined && numExperts !== undefined && topK <= numExperts) {
 			return { topK, numExperts, hasSharedExpert };
 		}
@@ -90,7 +83,7 @@ function getMoeConfig(
 	return undefined;
 }
 
-/** `…experts.{j}.…` (Mixtral, Qwen-MoE, …) or `…experts.expert_{j}.…` (Switch Transformers). */
+/** `experts.{j}.`, or `experts.expert_{j}.` (Switch Transformers) */
 function getPerExpertIndex(name: string): number | null {
 	const match = /\.experts\.(?:expert_)?(\d+)\./.exec(name);
 	return match ? Number(match[1]) : null;
@@ -103,19 +96,15 @@ function isRoutedExpertTensor(name: string, info: TensorInfo, numExperts: number
 	if (expertIndex !== null) {
 		return true;
 	}
-	// Stacked layouts use names such as `gate_up_proj`, `down_proj_blocks` or `weight_packed`:
-	// the leading dimension, rather than a suffix allowlist, identifies them.
+	// Stacked experts are recognized by their leading dimension, not their name.
 	if (info.shape[0] === numExperts) {
 		return true;
 	}
-	// DBRX flattens the expert and intermediate dimensions into the leading dimension.
+	// DBRX flattens experts and intermediate size into the leading dimension.
 	return /\.experts\.mlp\.(?:w1|v1|w2)(?:\.|$)/.test(name) && info.shape[0] % numExperts === 0;
 }
 
-/**
- * Splits the parser's per-tensor logical counts into routed experts and everything else.
- * Returns `undefined` when the config isn't MoE or the tensors don't match a known expert layout.
- */
+/** Splits per-tensor counts into routed experts and the rest; `undefined` if no known MoE layout. */
 export function computeMoeInfo(
 	tensorCounts: Iterable<[TensorName, TensorInfo, number]>,
 	config: MoeModelConfig | null,
@@ -134,7 +123,7 @@ export function computeMoeInfo(
 	for (const [name, info, count] of tensorCounts) {
 		const expertIndex = getPerExpertIndex(name);
 		if (expertIndex !== null && (!Number.isSafeInteger(expertIndex) || expertIndex >= moeConfig.numExperts)) {
-			// A tensor/config mismatch means dividing by the configured expert count is unsafe.
+			// An expert index past the config's count: the split would be wrong.
 			return undefined;
 		}
 		total += count;
@@ -154,7 +143,7 @@ export function computeMoeInfo(
 		return undefined;
 	}
 	if (!hasStackedExperts && perExpertIndices.size !== moeConfig.numExperts) {
-		// A partial expert set can't produce a model-level average per expert.
+		// A partial expert set can't give a per-expert average.
 		return undefined;
 	}
 

@@ -372,7 +372,7 @@ export type SafetensorsParseFromRepo =
 			parameterCount?: Partial<Record<Dtype, number>>;
 			parameterTotal?: number;
 			parameterCountByComponent?: SafetensorsParameterCountByComponent;
-			/** Active-parameter breakdown, with `computeParametersCount` when `config.json` declares an MoE. */
+			/** MoE active parameters, with `computeParametersCount` */
 			moe?: MoeInfo;
 			filepaths: string[];
 	  }
@@ -383,7 +383,7 @@ export type SafetensorsParseFromRepo =
 			parameterCount?: Partial<Record<Dtype, number>>;
 			parameterTotal?: number;
 			parameterCountByComponent?: SafetensorsParameterCountByComponent;
-			/** Active-parameter breakdown, with `computeParametersCount` when `config.json` declares an MoE. */
+			/** MoE active parameters, with `computeParametersCount` */
 			moe?: MoeInfo;
 			filepaths: string[];
 	  };
@@ -900,7 +900,7 @@ export async function parseSafetensorsMetadata(
 					const tensorCounts = [...countParametersByTensor([header], quantConfig, expertDtype)];
 					const parameterCount = sumByDtype(tensorCounts);
 					const componentTensors = findComponentTensors([header], modelConfig, quantConfig, expertDtype);
-					// One shard of a sharded model holds only some of its experts.
+					// One shard holds only some of the experts.
 					const isExplicitShard = Boolean(
 						params.path && parseSafetensorsShardFilename(location.path.split("/").at(-1) ?? ""),
 					);
@@ -1466,10 +1466,7 @@ export function computeNumOfParamsByDtypeSingleFile(
 	return sumByDtype(countParametersByTensor([header], quantConfig, expertDtype));
 }
 
-/**
- * Each counted tensor with its parameter count, read by both `parameterCount` and `moe` so the MoE
- * split follows the same quantization rules.
- */
+/** Each counted tensor with its parameter count, read by `parameterCount` and `moe` */
 function* countParametersByTensor(
 	headers: SafetensorsFileHeader[],
 	quantConfig?: QuantizationConfig,
