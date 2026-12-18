@@ -1779,6 +1779,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"rad"`,
 	},
+	recoverjev: {
+		prettyLabel: "RecoverJEV",
+		repoName: "RecoverJEV",
+		repoUrl: "https://huggingface.co/Ali0044/RecoverJEV-EVI",
+		snippets: snippets.recoverjev,
+		filter: false,
+	},
 	recurrentgemma: {
 		prettyLabel: "RecurrentGemma",
 		repoName: "recurrentgemma",

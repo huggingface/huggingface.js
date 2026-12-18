@@ -2265,6 +2265,15 @@ export const pyannote_audio = (model: ModelData): string[] => {
 	return pyannote_audio_model(model);
 };
 
+export const recoverjev = (model: ModelData): string[] => [
+	`pip install "recoverjev[hub]"`,
+	`from recoverjev import Observation, RecoverJEV
+
+model = RecoverJEV.from_pretrained("${model.id}")
+obs = Observation(status="timeout", expected_records=28, received_records=0, verification_latency_ms=14)
+print(model.predict(obs).action)`,
+];
+
 export const redefiner = (model: ModelData): string[] => {
 	if (!model.config?.model_type) {
 		// a pointer repo: config.json names a base model and ships its own default rulebook
