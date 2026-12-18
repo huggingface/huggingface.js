@@ -77,6 +77,9 @@ describe("parseSafetensorsMetadata", () => {
 		const configFile = config ? new TextEncoder().encode(JSON.stringify(config)) : undefined;
 		return (async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url.endsWith(TRANSFORMERS_QUANTIZATION_METADATA_PATH)) {
+				return new Response(JSON.stringify(TEST_QUANTIZATION_METADATA), { status: 200 });
+			}
 			const resource = url.endsWith(".safetensors") ? file : url.endsWith("config.json") ? configFile : undefined;
 			if (!resource) {
 				// The sharded index, existence probes... — `downloadFile` treats a 404 as "not
@@ -1869,7 +1872,7 @@ describe("parseSafetensorsMetadata", () => {
 				assert.deepStrictEqual(metalCount, { U32: 512 });
 			});
 
-			it("fetches quantization.json from transformers-metadata and degrades gracefully on failure", async () => {
+			it("fetches quantization.json from transformers-metadata and throws on failure", async () => {
 				const urls: string[] = [];
 				const okFetch = (async (input: RequestInfo | URL) => {
 					urls.push(String(input));
@@ -1884,10 +1887,14 @@ describe("parseSafetensorsMetadata", () => {
 				assert.deepStrictEqual(fetched, TEST_QUANTIZATION_METADATA);
 
 				const missingFetch = (async () => new Response(null, { status: 404 })) as typeof fetch;
-				assert.strictEqual(
-					await fetchTransformersQuantizationMetadata({ hubUrl: "https://hub.example", fetch: missingFetch }),
-					undefined,
-				);
+				await expect(
+					fetchTransformersQuantizationMetadata({ hubUrl: "https://hub.example", fetch: missingFetch }),
+				).rejects.toThrow(/HTTP 404/);
+
+				const invalidFetch = (async () => new Response(JSON.stringify({}), { status: 200 })) as typeof fetch;
+				await expect(
+					fetchTransformersQuantizationMetadata({ hubUrl: "https://hub.example", fetch: invalidFetch }),
+				).rejects.toThrow(/Invalid Transformers quantization metadata/);
 			});
 		});
 	});

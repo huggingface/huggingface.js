@@ -17,7 +17,7 @@ export interface TransformersQuantizationMetadata {
 export const TRANSFORMERS_QUANTIZATION_METADATA_PATH =
 	"datasets/huggingface/transformers-metadata/raw/main/quantization.json";
 
-const metadataCache = new Map<string, Promise<TransformersQuantizationMetadata | undefined>>();
+const metadataCache = new Map<string, Promise<TransformersQuantizationMetadata>>();
 
 function isValidQuantizationMetadata(value: unknown): value is TransformersQuantizationMetadata {
 	return (
@@ -32,13 +32,14 @@ function isValidQuantizationMetadata(value: unknown): value is TransformersQuant
  * Fetches `quantization.json` from `huggingface/transformers-metadata`.
  *
  * Results are cached per `hubUrl` in memory when using the default `fetch`, so standalone callers
- * parsing many models only fetch once. Failures return `undefined` (and are not cached) so offline
- * or air-gapped environments degrade gracefully.
+ * parsing many models only fetch once. Failures throw a regular `Error` (not `SafetensorParseError`)
+ * and are not cached, so callers like the Hub backend preserve the last good parameter count and
+ * retry on the next refresh instead of silently writing wrong counts.
  */
 export async function fetchTransformersQuantizationMetadata(params?: {
 	hubUrl?: string;
 	fetch?: typeof fetch;
-}): Promise<TransformersQuantizationMetadata | undefined> {
+}): Promise<TransformersQuantizationMetadata> {
 	const hubUrl = params?.hubUrl ?? HUB_URL;
 	const useCache = !params?.fetch;
 
@@ -49,22 +50,24 @@ export async function fetchTransformersQuantizationMetadata(params?: {
 		}
 	}
 
-	const load = (async (): Promise<TransformersQuantizationMetadata | undefined> => {
+	const url = `${hubUrl}/${TRANSFORMERS_QUANTIZATION_METADATA_PATH}`;
+	const load = (async (): Promise<TransformersQuantizationMetadata> => {
 		try {
-			const res = await (params?.fetch ?? fetch)(`${hubUrl}/${TRANSFORMERS_QUANTIZATION_METADATA_PATH}`);
-			if (res.ok) {
-				const data: unknown = await res.json();
-				if (isValidQuantizationMetadata(data)) {
-					return data;
-				}
+			const res = await (params?.fetch ?? fetch)(url);
+			if (!res.ok) {
+				throw new Error(`Failed to fetch Transformers quantization metadata from ${url} (HTTP ${res.status}).`);
 			}
-		} catch {
-			// Fall through to graceful degradation
+			const data: unknown = await res.json();
+			if (!isValidQuantizationMetadata(data)) {
+				throw new Error(`Invalid Transformers quantization metadata payload from ${url}.`);
+			}
+			return data;
+		} catch (err) {
+			if (useCache) {
+				metadataCache.delete(hubUrl);
+			}
+			throw err;
 		}
-		if (useCache) {
-			metadataCache.delete(hubUrl);
-		}
-		return undefined;
 	})();
 
 	if (useCache) {
