@@ -398,6 +398,73 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(displayOnModelPage(model)).toBe(false);
 	});
 
+	it("ovms shown for OpenVINO text-generation model", async () => {
+		const { displayOnModelPage } = LOCAL_APPS.ovms;
+		const model: ModelData = {
+			id: "OpenVINO/Qwen3-8B-int4-ov",
+			pipeline_tag: "text-generation",
+			tags: ["openvino", "conversational"],
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(true);
+	});
+
+	it("ovms not shown for non-OpenVINO model", async () => {
+		const { displayOnModelPage } = LOCAL_APPS.ovms;
+		const model: ModelData = {
+			id: "meta-llama/Llama-3.2-3B-Instruct",
+			pipeline_tag: "text-generation",
+			tags: ["transformers", "conversational"],
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(false);
+	});
+
+	it("ovms conversational llm", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS.ovms;
+		const model: ModelData = {
+			id: "OpenVINO/Qwen3-8B-int4-ov",
+			pipeline_tag: "text-generation",
+			tags: ["openvino", "conversational"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect((snippet[0].content as string[]).join("\n")).toEqual(`# Start the server (on Windows use ovms.exe):
+ovms --model_repository_path models \\
+	--source_model "OpenVINO/Qwen3-8B-int4-ov" \\
+	--task text_generation \\
+	--rest_port 8000
+# Call the server using curl (OpenAI-compatible API):
+curl -X POST "http://localhost:8000/v1/chat/completions" \\
+	-H "Content-Type: application/json" \\
+	--data '{
+		"model": "OpenVINO/Qwen3-8B-int4-ov",
+		"messages": [
+			{
+				"role": "user",
+				"content": "What is the capital of France?"
+			}
+		]
+	}'`);
+	});
+
+	it("ovms embeddings model", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS.ovms;
+		const model: ModelData = {
+			id: "OpenVINO/bge-base-en-v1.5-fp16-ov",
+			pipeline_tag: "feature-extraction",
+			tags: ["openvino"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(snippet[1].content[0]).toContain("--task embeddings");
+		expect(snippet[1].content[0]).toContain("openvino/model_server:latest");
+	});
+
 	it("links as a function", async () => {
 		const model: ModelData = {
 			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",

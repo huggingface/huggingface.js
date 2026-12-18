@@ -591,6 +591,87 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 };
 
 /**
+ * Maps a Hub pipeline tag to the corresponding OpenVINO Model Server `--task` value.
+ */
+const OVMS_TASKS: Partial<Record<PipelineType, string>> = {
+	"text-generation": "text_generation",
+	"image-text-to-text": "text_generation",
+	"feature-extraction": "embeddings",
+	"sentence-similarity": "embeddings",
+	"text-ranking": "rerank",
+	"text-to-image": "image_generation",
+	"text-to-speech": "text2speech",
+	"automatic-speech-recognition": "speech2text",
+};
+
+function getOvmsTask(model: ModelData): string | undefined {
+	return model.pipeline_tag ? OVMS_TASKS[model.pipeline_tag] : undefined;
+}
+
+function isOvmsModel(model: ModelData): boolean {
+	return model.tags.includes("openvino") && !!getOvmsTask(model);
+}
+
+const snippetOvms = (model: ModelData): LocalAppSnippet[] => {
+	const task = getOvmsTask(model) ?? "text_generation";
+	const ovmsArgs = `--source_model "${model.id}" \\
+	--task ${task} \\
+	--rest_port 8000`;
+
+	let callCommand: string;
+	if (task === "text_generation" && model.tags.includes("conversational")) {
+		const messages = getModelInputSnippet(model) as ChatCompletionInputMessage[];
+		callCommand = `# Call the server using curl (OpenAI-compatible API):
+curl -X POST "http://localhost:8000/v1/chat/completions" \\
+	-H "Content-Type: application/json" \\
+	--data '{
+		"model": "${model.id}",
+		"messages": ${stringifyMessages(messages, {
+			indent: "\t\t",
+			attributeKeyQuotes: true,
+			customContentEscaper: (str) => str.replace(/'/g, "'\\''"),
+		})}
+	}'`;
+	} else if (task === "text_generation") {
+		callCommand = `# Call the server using curl (OpenAI-compatible API):
+curl -X POST "http://localhost:8000/v1/completions" \\
+	-H "Content-Type: application/json" \\
+	--data '{
+		"model": "${model.id}",
+		"prompt": "Once upon a time,",
+		"max_tokens": 512
+	}'`;
+	} else {
+		callCommand = `# Check that the model is ready:
+curl http://localhost:8000/v1/models`;
+	}
+
+	return [
+		{
+			title: "Serve the model with the OVMS binary",
+			setup: "# Download OpenVINO Model Server from https://github.com/openvinotoolkit/model_server/releases",
+			content: [
+				`# Start the server (on Windows use ovms.exe):
+ovms --model_repository_path models \\
+	${ovmsArgs}`,
+				callCommand,
+			],
+		},
+		{
+			title: "Serve the model with Docker",
+			setup: "# For Intel GPU, use the openvino/model_server:latest-gpu image and add --device /dev/dri",
+			content: [
+				`docker run --rm --user $(id -u):$(id -g) -p 8000:8000 -v "$(pwd)/models:/models:rw" \\
+	openvino/model_server:latest \\
+	--model_repository_path /models \\
+	${ovmsArgs}`,
+				callCommand,
+			],
+		},
+	];
+};
+
+/**
  * Add your new local app here.
  *
  * This is open to new suggestions and awesome upcoming apps.
@@ -797,6 +878,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: (model) => isLlamaCppGgufModel(model) || isAmdRyzenModel(model),
 		snippet: snippetLemonade,
+	},
+	ovms: {
+		prettyLabel: "OpenVINO Model Server",
+		docsUrl: "https://docs.openvino.ai/nightly/model-server/ovms_what_is_openvino_model_server.html",
+		mainTask: "text-generation",
+		displayOnModelPage: isOvmsModel,
+		snippet: snippetOvms,
 	},
 	pi: {
 		prettyLabel: "Pi",
