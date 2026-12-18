@@ -1370,7 +1370,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "miskal",
 		repoUrl: "https://github.com/freyavoiceai/miskal",
 		filter: false,
-		countDownloads: `path_extension:"lct2"`,
+		countDownloads: `path_extension:"fry" OR path_extension:"lct2"`,
 	},
 	mitie: {
 		prettyLabel: "MITIE",
