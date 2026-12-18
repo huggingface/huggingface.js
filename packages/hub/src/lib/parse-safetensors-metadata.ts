@@ -344,12 +344,30 @@ export interface SafetensorsIndexJson {
 
 export type SafetensorsShardedHeaders = Record<FileName, SafetensorsFileHeader>;
 
+/**
+ * Parameters of the parts stored beside the main network, included in `parameterCount`.
+ * Reported only when `config.json` declares a part and the weights match it.
+ */
+export interface SafetensorsParameterCountByComponent {
+	/** n-gram embedding tables (Qwen, LongCat) */
+	ngram?: number;
+	/** Engram embedding tables (DeepSeek, Tencent Hy) */
+	engram?: number;
+	/** Multi-token prediction head */
+	mtp?: number;
+	/** DSpark draft model */
+	dspark?: number;
+	/** DFly draft model (Tencent Hy) */
+	dfly?: number;
+}
+
 export type SafetensorsParseFromRepo =
 	| {
 			sharded: false;
 			header: SafetensorsFileHeader;
 			parameterCount?: Partial<Record<Dtype, number>>;
 			parameterTotal?: number;
+			parameterCountByComponent?: SafetensorsParameterCountByComponent;
 			filepaths: string[];
 	  }
 	| {
@@ -358,6 +376,7 @@ export type SafetensorsParseFromRepo =
 			headers: SafetensorsShardedHeaders;
 			parameterCount?: Partial<Record<Dtype, number>>;
 			parameterTotal?: number;
+			parameterCountByComponent?: SafetensorsParameterCountByComponent;
 			filepaths: string[];
 	  };
 
@@ -873,6 +892,9 @@ export async function parseSafetensorsMetadata(
 					const parameterCount = computeNumOfParamsByDtypeSingleFile(header, quantConfig, expertDtype);
 					return {
 						parameterCount,
+						parameterCountByComponent: computeParameterCountByComponent(
+							findComponentTensors([header], modelConfig, quantConfig, expertDtype),
+						),
 						/// shortcut: get param count directly from metadata
 						parameterTotal: parseTotalParameters(
 							header.__metadata__?.total_parameters,
@@ -901,6 +923,9 @@ export async function parseSafetensorsMetadata(
 					const parameterCount = computeNumOfParamsByDtypeSharded(shardedMap, quantConfig, expertDtype);
 					return {
 						parameterCount,
+						parameterCountByComponent: computeParameterCountByComponent(
+							findComponentTensors(Object.values(shardedMap), modelConfig, quantConfig, expertDtype),
+						),
 						/// shortcut: get param count directly from metadata
 						parameterTotal: parseTotalParameters(index.metadata?.total_parameters, sum(Object.values(parameterCount))),
 					};
@@ -957,6 +982,34 @@ export interface MlxQuantizationConfig extends QuantizationConfig {
 
 function getQuantizationMethod(quantConfig: QuantizationConfig | undefined): string | undefined {
 	return typeof quantConfig?.quant_method === "string" ? quantConfig.quant_method.toLowerCase() : undefined;
+}
+
+/** `config.json` fields declaring the parts in `SafetensorsParameterCountByComponent`. */
+interface ComponentConfig {
+	/** Qwen n-gram table */
+	ngram_vocab_size_base?: number;
+	ple_embed_dim?: number;
+	/** LongCat n-gram tables */
+	ngram_vocab_size_ratio?: number;
+	text_vocab_size?: number;
+	hidden_size?: number;
+	/** DeepSeek Engram tables */
+	engram_num_embeddings?: number[];
+	engram_head_dim?: number;
+	/** Tencent Hy Engram tables: rows per head, by layer then n-gram size */
+	engram_layer_head_vocab_sizes?: Record<string, number[][]>;
+	engram_n_embed_per_ngram?: number;
+	engram_n_head_per_ngram?: number;
+	/** MTP layer count, under its various names */
+	mtp_num_hidden_layers?: number;
+	num_mtp_layers?: number;
+	num_nextn_predict_layers?: number;
+	/** MTP modules stored as extra layers come after these */
+	num_hidden_layers?: number;
+	/** Set when the MTP weights are a DSpark draft model */
+	dspark_block_size?: number;
+	/** DFly draft layers, under `dfly_layers` */
+	dfly_num_hidden_layers?: number;
 }
 
 export interface ModelConfig {
@@ -1401,28 +1454,202 @@ function computeNumOfParamsByDtypeForHeader(
 	const tensors = omit(header, "__metadata__");
 
 	for (const [tensorName, v] of typedEntries(tensors)) {
-		if (shouldSkipTensor(tensorName, v.dtype, quantConfig, mlxQuantizedModules)) {
+		const count = countTensorParameters(tensorName, v, quantConfig, expertDtype, mlxQuantizedModules);
+		if (count === undefined) {
 			continue;
 		}
-		if (v.shape.length === 0) {
-			continue;
-		}
-
-		const elements = v.shape.reduce((a, b) => a * b);
-		if (!Number.isFinite(elements)) {
-			continue;
-		}
-		const multiplier = quantConfig
-			? getQuantizationMultiplier(tensorName, v.dtype, quantConfig, expertDtype, mlxQuantizedModules)
-			: 1;
-		if (multiplier === 0) {
-			continue;
-		}
-		// Rounded because the packing factor is a ratio, not necessarily a whole number (see
-		// `packingFactor`); a parameter count is always an integer.
-		counter[v.dtype] = (counter[v.dtype] ?? 0) + Math.round(elements * multiplier);
+		counter[v.dtype] = (counter[v.dtype] ?? 0) + count;
 	}
 	return counter;
+}
+
+/** Parameters a tensor holds, packed weights expanded; `undefined` if none. */
+function countTensorParameters(
+	tensorName: string,
+	info: TensorInfo,
+	quantConfig?: QuantizationConfig,
+	expertDtype?: string,
+	mlxQuantizedModules?: ReadonlySet<string>,
+): number | undefined {
+	if (shouldSkipTensor(tensorName, info.dtype, quantConfig, mlxQuantizedModules)) {
+		return undefined;
+	}
+	if (info.shape.length === 0) {
+		return undefined;
+	}
+
+	const elements = info.shape.reduce((a, b) => a * b);
+	if (!Number.isFinite(elements)) {
+		return undefined;
+	}
+	const multiplier = quantConfig
+		? getQuantizationMultiplier(tensorName, info.dtype, quantConfig, expertDtype, mlxQuantizedModules)
+		: 1;
+	if (multiplier === 0) {
+		return undefined;
+	}
+	// Rounded because the packing factor is a ratio, not necessarily a whole number (see
+	// `packingFactor`); a parameter count is always an integer.
+	return Math.round(elements * multiplier);
+}
+
+/** Table rows are rounded up from the declared base (to a prime, for hashing): about +0.002%. */
+const COMPONENT_SIZE_TOLERANCE = 0.01;
+
+/** Lookup tables, with the size `config.json` declares for them. */
+const LOOKUP_TABLES: Array<{
+	component: "ngram" | "engram";
+	pattern: RegExp;
+	/** NaN when the config does not declare the table */
+	declaredSize: (config: ComponentConfig) => number;
+}> = [
+	{
+		/// Qwen
+		component: "ngram",
+		pattern: /(?:^|\.)ngram_embedding\./,
+		declaredSize: (config) => (config.ngram_vocab_size_base ?? NaN) * (config.ple_embed_dim ?? NaN),
+	},
+	{
+		/// LongCat
+		component: "ngram",
+		pattern: /(?:^|\.)ngram_embeddings\.embedders\./,
+		declaredSize: (config) =>
+			(config.text_vocab_size ?? NaN) * (config.ngram_vocab_size_ratio ?? NaN) * (config.hidden_size ?? NaN),
+	},
+	{
+		/// DeepSeek
+		component: "engram",
+		pattern: /(?:^|\.)engram\.embed\./,
+		declaredSize: (config) =>
+			(Array.isArray(config.engram_num_embeddings) ? sum(config.engram_num_embeddings) : NaN) *
+			(config.engram_head_dim ?? NaN),
+	},
+	{
+		/// Tencent Hy
+		component: "engram",
+		pattern: /(?:^|\.)engram_layer\.multi_head_embedding\./,
+		declaredSize: (config) =>
+			(sum(Object.values(config.engram_layer_head_vocab_sizes ?? {}).flat(2)) *
+				(config.engram_n_embed_per_ngram ?? NaN)) /
+			(config.engram_n_head_per_ngram ?? NaN),
+	},
+];
+
+/** Real sub-configs nest at most two levels deep; the bound is there because config is untrusted. */
+const MAX_SUB_CONFIG_DEPTH = 4;
+
+/** `config.json` and its sub-configs (`text_config`, `mtp_config`...) */
+function* walkConfigs(config: unknown, depth = 0): Generator<ComponentConfig> {
+	if (config && typeof config === "object" && !Array.isArray(config) && depth <= MAX_SUB_CONFIG_DEPTH) {
+		yield config;
+		for (const value of Object.values(config)) {
+			yield* walkConfigs(value, depth + 1);
+		}
+	}
+}
+
+/** Tensor name to its part and parameter count */
+type ComponentTensors = Map<TensorName, { component: keyof SafetensorsParameterCountByComponent; parameters: number }>;
+
+/**
+ * @internal
+ * Tensors of the parts `config.json` declares beside the main network, counted with the
+ * `parameterCount` rules.
+ */
+export function findComponentTensors(
+	headers: SafetensorsFileHeader[],
+	/** Parsed `config.json` */
+	modelConfig: object | null,
+	quantConfig?: QuantizationConfig,
+	expertDtype?: string,
+): ComponentTensors {
+	const configs = [...walkConfigs(modelConfig)];
+	const tensors = headers.flatMap((header) => typedEntries(omit(header, "__metadata__")));
+	const mlxQuantizedModules = getMlxQuantizedModules(headers, quantConfig);
+
+	const isDspark = configs.some((config) => config.dspark_block_size);
+	/// a count of 0 still names the head: some checkpoints keep its weights
+	const declaresMtp =
+		isDspark ||
+		configs.some(
+			(config) =>
+				config.mtp_num_hidden_layers != null ||
+				config.num_mtp_layers != null ||
+				config.num_nextn_predict_layers != null,
+		);
+
+	/// DeepSeek-V3 layout: MTP modules are extra layers after `num_hidden_layers`, the only ones with an `enorm`
+	const mtpLayers = new Map<string, number>();
+	for (const [tensorName] of tensors) {
+		const layer = /^((?:.*\.)?layers\.(\d+)\.)enorm\./.exec(tensorName);
+		if (layer) {
+			mtpLayers.set(layer[1], Number(layer[2]));
+		}
+	}
+	const mtpLayerPrefixes = configs.some(
+		(config) =>
+			config.num_nextn_predict_layers === mtpLayers.size &&
+			[...mtpLayers.values()].every((index) => index >= (config.num_hidden_layers ?? NaN)),
+	)
+		? [...mtpLayers.keys()]
+		: [];
+
+	const dflyLayers = new Set<string>();
+	for (const [tensorName] of tensors) {
+		const layer = /(?:^|\.)dfly_layers\.(\d+)\./.exec(tensorName);
+		if (layer) {
+			dflyLayers.add(layer[1]);
+		}
+	}
+	const hasDfly = dflyLayers.size > 0 && configs.some((config) => config.dfly_num_hidden_layers === dflyLayers.size);
+
+	const tableTensors = LOOKUP_TABLES.map(() => new Map<TensorName, number>());
+	const speculatorTensors = new Map<TensorName, number>();
+	const dflyTensors = new Map<TensorName, number>();
+	for (const [tensorName, info] of tensors) {
+		const table = LOOKUP_TABLES.findIndex(({ pattern }) => pattern.test(tensorName));
+		const isSpeculator =
+			(declaresMtp && /(?:^|\.)mtp\./.test(tensorName)) ||
+			mtpLayerPrefixes.some((prefix) => tensorName.startsWith(prefix));
+		const isDfly = hasDfly && /(?:^|\.)dfly_layers\./.test(tensorName);
+		if (table !== -1 || isSpeculator || isDfly) {
+			const size = countTensorParameters(tensorName, info, quantConfig, expertDtype, mlxQuantizedModules) ?? 0;
+			(table !== -1 ? tableTensors[table] : isSpeculator ? speculatorTensors : dflyTensors).set(tensorName, size);
+		}
+	}
+
+	const found: ComponentTensors = new Map();
+	LOOKUP_TABLES.forEach(({ component, declaredSize }, table) => {
+		const size = sum([...tableTensors[table].values()]);
+		if (
+			size &&
+			configs.some((config) => Math.abs(size - declaredSize(config)) <= declaredSize(config) * COMPONENT_SIZE_TOLERANCE)
+		) {
+			for (const [tensorName, parameters] of tableTensors[table]) {
+				found.set(tensorName, { component, parameters });
+			}
+		}
+	});
+	for (const [tensorName, parameters] of speculatorTensors) {
+		found.set(tensorName, { component: isDspark ? "dspark" : "mtp", parameters });
+	}
+	for (const [tensorName, parameters] of dflyTensors) {
+		found.set(tensorName, { component: "dfly", parameters });
+	}
+	return found;
+}
+
+/** @internal */
+export function computeParameterCountByComponent(
+	componentTensors: ComponentTensors,
+): SafetensorsParameterCountByComponent | undefined {
+	const counts: SafetensorsParameterCountByComponent = {};
+	for (const { component, parameters } of componentTensors.values()) {
+		if (parameters) {
+			counts[component] = (counts[component] ?? 0) + parameters;
+		}
+	}
+	return Object.keys(counts).length ? counts : undefined;
 }
 
 function computeNumOfParamsByDtypeSharded(
