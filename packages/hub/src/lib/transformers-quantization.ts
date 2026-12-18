@@ -1,5 +1,5 @@
 import { HUB_URL } from "../consts";
-import type { Dtype, QuantizationConfig } from "./parse-safetensors-metadata";
+import type { QuantizationConfig } from "./parse-safetensors-metadata";
 
 export interface TransformersQuantizerMetadata {
 	/** Bytes per logical quantized weight (e.g. `0.5` for 4-bit, `0.25` for 2-bit BitNet, `1.0` for 8-bit). */
@@ -12,15 +12,6 @@ export interface TransformersQuantizerMetadata {
 
 export interface TransformersQuantizationMetadata {
 	quantizers: Record<string, TransformersQuantizerMetadata>;
-}
-
-export interface ResolvedTransformersTensorQuantization {
-	/** Canonical quantizer key in `transformers-metadata` (e.g. `"mxfp4"`, `"bitsandbytes_4bit"`, `"bitnet"`). */
-	method?: string;
-	/** Whether this tensor is quantization bookkeeping (scales, zero-points, quant state) rather than a parameter. */
-	isAuxiliary: boolean;
-	/** Packing multiplier (`containerBytes / quantized_element_size`), or `1` when unpacked / not applicable. */
-	multiplier: number;
 }
 
 export const TRANSFORMERS_QUANTIZATION_METADATA_PATH =
@@ -61,26 +52,19 @@ export async function fetchTransformersQuantizationMetadata(params?: {
 	const load = (async (): Promise<TransformersQuantizationMetadata | undefined> => {
 		try {
 			const res = await (params?.fetch ?? fetch)(`${hubUrl}/${TRANSFORMERS_QUANTIZATION_METADATA_PATH}`);
-			if (!res.ok) {
-				if (useCache) {
-					metadataCache.delete(hubUrl);
+			if (res.ok) {
+				const data: unknown = await res.json();
+				if (isValidQuantizationMetadata(data)) {
+					return data;
 				}
-				return undefined;
 			}
-			const data: unknown = await res.json();
-			if (!isValidQuantizationMetadata(data)) {
-				if (useCache) {
-					metadataCache.delete(hubUrl);
-				}
-				return undefined;
-			}
-			return data;
 		} catch {
-			if (useCache) {
-				metadataCache.delete(hubUrl);
-			}
-			return undefined;
+			// Fall through to graceful degradation
 		}
+		if (useCache) {
+			metadataCache.delete(hubUrl);
+		}
+		return undefined;
 	})();
 
 	if (useCache) {
@@ -94,7 +78,7 @@ export async function fetchTransformersQuantizationMetadata(params?: {
  * `quantization_config`. Mirrors `transformers`' `AUTO_QUANTIZER_MAPPING` lookup (notably splitting
  * `bitsandbytes` into `bitsandbytes_4bit` / `bitsandbytes_8bit`).
  */
-export function resolveTransformersQuantizerKey(quantConfig: QuantizationConfig | undefined): string | undefined {
+function resolveTransformersQuantizerKey(quantConfig: QuantizationConfig | undefined): string | undefined {
 	if (!quantConfig) {
 		return undefined;
 	}
@@ -109,9 +93,8 @@ export function resolveTransformersQuantizerKey(quantConfig: QuantizationConfig 
 
 /**
  * Matches a tensor name against a dot-delimited leaf or multi-segment suffix
- * (e.g. `"gate_up_proj_scales"`, `"SCB"`, `"weight.absmax"`, `"weight.quant_state.bitsandbytes__nf4"`).
  */
-export function matchesTensorNameSuffix(suffix: string, tensorName: string): boolean {
+function matchesTensorNameSuffix(suffix: string, tensorName: string): boolean {
 	return tensorName === suffix || tensorName.endsWith(`.${suffix}`);
 }
 
@@ -150,53 +133,14 @@ export function isTransformersAuxiliaryTensor(
 }
 
 /**
- * Returns the packing multiplier from `quantization.json` (`containerBytes / quantized_element_size`),
- * or `undefined` if metadata is unavailable or the quantizer does not declare a static `quantized_element_size`.
+ * Returns the logical bit width (`quantized_element_size * 8`) declared for `quantConfig` in
+ * `quantization.json`, or `undefined` if metadata is unavailable or has no static element size.
  */
-export function getTransformersQuantizationMultiplier(
-	dtype: Dtype,
+export function getTransformersQuantizedBits(
 	quantConfig: QuantizationConfig | undefined,
-	integerContainerBits: Partial<Record<Dtype, number>>,
 	metadata?: TransformersQuantizationMetadata,
 ): number | undefined {
-	if (!metadata) {
-		return undefined;
-	}
 	const key = resolveTransformersQuantizerKey(quantConfig);
-	if (!key) {
-		return undefined;
-	}
-	const elementSize = metadata.quantizers[key]?.quantized_element_size;
-	if (elementSize === undefined || elementSize <= 0) {
-		return undefined;
-	}
-	const containerBits = integerContainerBits[dtype];
-	if (!containerBits) {
-		return 1;
-	}
-	const containerBytes = containerBits / 8;
-	if (elementSize >= containerBytes) {
-		return 1;
-	}
-	return containerBytes / elementSize;
-}
-
-/**
- * Per-tensor resolution entry point backed by `quantization.json`, shared between
- * `parse-safetensors-metadata.ts` and downstream parameter/memory consumers.
- */
-export function resolveTransformersTensorQuantization(
-	tensorName: string,
-	dtype: Dtype,
-	quantConfig: QuantizationConfig | undefined,
-	integerContainerBits: Partial<Record<Dtype, number>>,
-	metadata?: TransformersQuantizationMetadata,
-): ResolvedTransformersTensorQuantization {
-	const method = resolveTransformersQuantizerKey(quantConfig);
-	const isAuxiliary = isTransformersAuxiliaryTensor(tensorName, quantConfig, metadata);
-	if (isAuxiliary) {
-		return { method, isAuxiliary: true, multiplier: 0 };
-	}
-	const multiplier = getTransformersQuantizationMultiplier(dtype, quantConfig, integerContainerBits, metadata) ?? 1;
-	return { method, isAuxiliary: false, multiplier };
+	const elementSize = key ? metadata?.quantizers[key]?.quantized_element_size : undefined;
+	return elementSize !== undefined && elementSize > 0 ? elementSize * 8 : undefined;
 }

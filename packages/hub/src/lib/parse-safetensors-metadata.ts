@@ -15,7 +15,7 @@ import { XetBlob } from "../utils/XetBlob";
 import { pathsInfo } from "./paths-info";
 import {
 	fetchTransformersQuantizationMetadata,
-	getTransformersQuantizationMultiplier,
+	getTransformersQuantizedBits,
 	isTransformersAuxiliaryTensor,
 	type TransformersQuantizationMetadata,
 } from "./transformers-quantization";
@@ -23,7 +23,6 @@ import {
 export {
 	fetchTransformersQuantizationMetadata,
 	TRANSFORMERS_QUANTIZATION_METADATA_PATH,
-	type ResolvedTransformersTensorQuantization,
 	type TransformersQuantizationMetadata,
 	type TransformersQuantizerMetadata,
 } from "./transformers-quantization";
@@ -850,7 +849,7 @@ export async function parseSafetensorsMetadata(
 		getModelQuantizationConfig(modelConfig) ?? getModelQuantizationConfig(modelConfig?.text_config ?? null);
 	const expertDtype = modelConfig?.expert_dtype ?? modelConfig?.text_config?.expert_dtype;
 	const quantizationMetadata =
-		params.computeParametersCount && quantConfig
+		params.computeParametersCount && quantConfig && getQuantizationMethod(quantConfig) !== MLX_QUANTIZATION_METHOD
 			? (params.quantizationMetadata ??
 				(await fetchTransformersQuantizationMetadata({ hubUrl: params.hubUrl, fetch: params.fetch })))
 			: params.quantizationMetadata;
@@ -1396,14 +1395,9 @@ export function getQuantizationMultiplier(
 		default: {
 			// Transformers-declared quantizers (`mxfp4`, `bitnet`, `nvfp4`, etc)
 			// resolve directly from `huggingface/transformers-metadata` (`quantization.json`).
-			const metadataMultiplier = getTransformersQuantizationMultiplier(
-				dtype,
-				quantConfig,
-				INTEGER_CONTAINER_BITS,
-				quantizationMetadata,
-			);
-			if (metadataMultiplier !== undefined) {
-				return metadataMultiplier;
+			const metadataBits = getTransformersQuantizedBits(quantConfig, quantizationMetadata);
+			if (metadataBits !== undefined) {
+				return packingFactor(dtype, metadataBits);
 			}
 			if (dtype === "U8" && (quantConfig.load_in_4bit || quantConfig.bits === 4)) {
 				return 2;
