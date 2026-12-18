@@ -740,6 +740,47 @@ Similarily to the OpenAI JS client, `InferenceClient` can be used to run Chat Co
 
 </Tip>
 
+## Running inference locally in JS
+
+Instead of calling a remote server, you can also run the model directly in your JavaScript application, either in the browser or in Node.js. This only works for a subset of models on the Hub: the model needs to be available in a format that a JS runtime can execute, such as ONNX or TensorFlow.js.
+
+### ONNX Runtime (Transformers.js)
+
+[Transformers.js](https://huggingface.co/docs/transformers.js) from Hugging Face wraps [ONNX Runtime](https://onnxruntime.ai/docs/get-started/with-javascript.html) and lets you run ONNX-exported models with the familiar `pipeline` API. It works in both the browser and Node.js:
+
+```console
+npm install @huggingface/transformers
+```
+
+```javascript
+import { pipeline } from "@huggingface/transformers";
+
+const classifier = await pipeline("sentiment-analysis", "Xenova/distilbert-base-uncased-finetuned-sst-2-english");
+
+const output = await classifier("I love local inference in JavaScript!");
+console.log(output);
+```
+
+### TensorFlow.js
+
+Models that have TensorFlow.js weights can be loaded with [TensorFlow.js](https://github.com/tensorflow/tfjs) in the browser or Node.js:
+
+```console
+npm install @tensorflow/tfjs
+```
+
+```javascript
+import * as tf from "@tensorflow/tfjs";
+
+const model = await tf.loadLayersModel("https://huggingface.co/<user>/<your-tfjs-model>/resolve/main/model.json");
+
+const input = tf.tensor([1, 2, 3, 4]);
+const output = model.predict(input);
+output.print();
+```
+
+Check the model page on the Hub for the available formats (e.g. ONNX or TensorFlow.js) and for the expected preprocessing before running it. For a full list of supported models and tasks, see the [Transformers.js documentation](https://huggingface.co/docs/transformers.js/supported-models).
+
 ## Running tests
 
 ```console
