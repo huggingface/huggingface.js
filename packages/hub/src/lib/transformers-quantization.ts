@@ -8,8 +8,6 @@ export interface TransformersQuantizerMetadata {
 	weight_names?: string[];
 	/** Canonical auxiliary (scale / zero-point / quant-state) tensor names to exclude from parameter counts. */
 	auxiliary_names?: string[];
-	/** Checkpoint alias renames (populated once Transformers PR #50245 lands; consumed in Phase 2). */
-	checkpoint_renames?: Record<string, string>;
 }
 
 export interface TransformersQuantizationMetadata {
