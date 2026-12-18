@@ -1701,6 +1701,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"PixelDense_XXL_T2I.ckpt"`,
 	},
+	"pleias-ocr": {
+		prettyLabel: "Pleias-OCR",
+		repoName: "pleias-ocr",
+		repoUrl: "https://github.com/Pleias/pleias-ocr",
+		snippets: snippets.pleias_ocr,
+		filter: false,
+		/// ONNX (onnx/) and PyTorch (torch/) weights each ship one manifest read once per load.
+		countDownloads: `path:"onnx/manifest.json" OR path:"torch/manifest.json"`,
+	},
 	"pocket-tts": {
 		prettyLabel: "Pocket-TTS",
 		repoName: "PocketTTS",

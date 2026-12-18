@@ -3872,6 +3872,15 @@ tts.generate(
 	];
 };
 
+export const pleias_ocr = (model: ModelData): string[] => [
+	`# pip install git+https://github.com/Pleias/pleias-ocr
+from pleias_ocr import PleiasOCR
+
+ocr = PleiasOCR.from_pretrained("${model.id}", threads=4)
+res = ocr.predict_file("page.png")
+print(res["markdown"])`,
+];
+
 export const pxia = (model: ModelData): string[] => [
 	`from pxia import AutoModel
 
