@@ -25,25 +25,27 @@
  * Note: on POSIX, `node:path.join` treats a backslash as an ordinary filename character, so
  * `a\..\..\evil` is harmless there but escapes on Windows. Both are rejected.
  */
-export function validateRelativeFilename(filename: string): void {
+export function validateRelativePath(value: string, label: string): void {
+	const suffix = label === "filename" ? " Please ask the repository owner to rename this file." : "";
+
 	// Reject parent-directory traversal ('..' as any segment, whether '/'- or '\'-separated).
-	if (filename.replace(/\\/g, "/").split("/").includes("..")) {
-		throw new TypeError(
-			`Invalid filename "${filename}": cannot contain a ".." path segment. Please ask the repository owner to rename this file.`,
-		);
+	if (value.replace(/\\/g, "/").split("/").includes("..")) {
+		throw new TypeError(`Invalid ${label} "${value}": cannot contain a ".." path segment.${suffix}`);
 	}
 
 	// Reject anchored paths (absolute / drive-relative / root-relative / UNC) under either OS's rules.
 	// Check each POSIX segment under Windows rules too, because path.join handles them separately.
-	for (const part of [filename, ...filename.split("/")]) {
+	for (const part of [value, ...value.split("/")]) {
 		if (
 			part.startsWith("/") || // POSIX absolute
 			part.startsWith("\\") || // Windows root-relative, or UNC when doubled
 			/^[a-zA-Z]:/.test(part) // Windows drive-absolute (C:\foo, C:/foo) or drive-relative (C:foo)
 		) {
-			throw new TypeError(
-				`Invalid filename "${filename}": cannot be an absolute, drive-relative or UNC path. Please ask the repository owner to rename this file.`,
-			);
+			throw new TypeError(`Invalid ${label} "${value}": cannot be an absolute, drive-relative or UNC path.${suffix}`);
 		}
 	}
+}
+
+export function validateRelativeFilename(filename: string): void {
+	validateRelativePath(filename, "filename");
 }
