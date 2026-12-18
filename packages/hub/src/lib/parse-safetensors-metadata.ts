@@ -13,6 +13,20 @@ import { sum } from "../utils/sum";
 import { chunk } from "../utils/chunk";
 import { XetBlob } from "../utils/XetBlob";
 import { pathsInfo } from "./paths-info";
+import {
+	fetchTransformersQuantizationMetadata,
+	getTransformersQuantizationMultiplier,
+	isTransformersAuxiliaryTensor,
+	type TransformersQuantizationMetadata,
+} from "./transformers-quantization";
+
+export {
+	fetchTransformersQuantizationMetadata,
+	TRANSFORMERS_QUANTIZATION_METADATA_PATH,
+	type ResolvedTransformersTensorQuantization,
+	type TransformersQuantizationMetadata,
+	type TransformersQuantizerMetadata,
+} from "./transformers-quantization";
 
 export const SAFETENSORS_FILE = "model.safetensors";
 export const SAFETENSORS_INDEX_FILE = "model.safetensors.index.json";
@@ -93,26 +107,12 @@ const QUANTIZATION_AUXILIARY_SUFFIXES = [
 	"weight_g_idx",
 ];
 
-/** MXFP4 block scales: `..._scales` in gpt-oss, `..._scale` elsewhere. Underscore-joined, so the suffix list above misses them. */
-const MXFP4_SCALES_SUFFIXES = ["_scales", "_scale"];
-
 /**
  * Underscore-joined scale names ModelOpt uses for fused expert tensors (see `shouldSkipTensor`).
  * Some fp8 checkpoints use the same naming, e.g. `model.llm.layers.0.mlp.experts.w1_weight_scale`
  * in thinkingmachines/Inkling-2-Small-MXFP8 (one UE8M0 exponent per 32 weights stored as `U8`).
  */
 const MODELOPT_FUSED_SCALE_SUFFIXES = ["_weight_scale", "_weight_scale_2", "_input_scale"];
-
-/**
- * bitsandbytes keeps its double-quantization state beside each 4-bit weight: `absmax` (one value
- * per 64-weight block), the nested quantization of those absmax values, and the NF4/FP4 lookup
- * table. All bookkeeping — and because they share the weight's U8 container they were also
- * multiplied by the 4-bit packing factor, the same double error `weight_shape` had.
- */
-const BITSANDBYTES_AUXILIARY_SUFFIXES = ["absmax", "quant_map", "nested_absmax", "nested_quant_map"];
-
-/** Serialized quant state, e.g. `weight.quant_state.bitsandbytes__nf4` / `...__fp4`. */
-const BITSANDBYTES_QUANT_STATE_PREFIX = "bitsandbytes__";
 
 /**
  * Exponent-only float formats. These exist solely to hold MX-style block scales (`scale_fmt`
@@ -771,6 +771,12 @@ export async function parseSafetensorsMetadata(
 		 */
 		useSafetensorsMetadataEndpoint?: boolean;
 		/**
+		 * Optional quantization metadata from `huggingface/transformers-metadata` (`quantization.json`).
+		 * When omitted and the model declares a `quantization_config`, lazily fetched once from
+		 * `huggingface/transformers-metadata` and cached in memory. The Hub backend passes its own copy.
+		 */
+		quantizationMetadata?: TransformersQuantizationMetadata;
+		/**
 		 * Custom fetch function to use instead of the default one, for example to use a proxy or edit headers.
 		 */
 		fetch?: typeof fetch;
@@ -805,6 +811,12 @@ export async function parseSafetensorsMetadata(
 		 */
 		useSafetensorsMetadataEndpoint?: boolean;
 		/**
+		 * Optional quantization metadata from `huggingface/transformers-metadata` (`quantization.json`).
+		 * When omitted and the model declares a `quantization_config`, lazily fetched once from
+		 * `huggingface/transformers-metadata` and cached in memory.
+		 */
+		quantizationMetadata?: TransformersQuantizationMetadata;
+		/**
 		 * Custom fetch function to use instead of the default one, for example to use a proxy or edit headers.
 		 */
 		fetch?: typeof fetch;
@@ -819,6 +831,7 @@ export async function parseSafetensorsMetadata(
 		hubUrl?: string;
 		revision?: string;
 		useSafetensorsMetadataEndpoint?: boolean;
+		quantizationMetadata?: TransformersQuantizationMetadata;
 		/**
 		 * Custom fetch function to use instead of the default one, for example to use a proxy or edit headers.
 		 */
@@ -836,6 +849,11 @@ export async function parseSafetensorsMetadata(
 	const quantConfig =
 		getModelQuantizationConfig(modelConfig) ?? getModelQuantizationConfig(modelConfig?.text_config ?? null);
 	const expertDtype = modelConfig?.expert_dtype ?? modelConfig?.text_config?.expert_dtype;
+	const quantizationMetadata =
+		params.computeParametersCount && quantConfig
+			? (params.quantizationMetadata ??
+				(await fetchTransformersQuantizationMetadata({ hubUrl: params.hubUrl, fetch: params.fetch })))
+			: params.quantizationMetadata;
 
 	// Resolve which file to parse, in order:
 	//  1. An explicit `params.path` (single file or sharded index, detected from the filename).
@@ -870,7 +888,12 @@ export async function parseSafetensorsMetadata(
 		const header = await parseSingleFile(location.path, params);
 		const paramStats = params.computeParametersCount
 			? (() => {
-					const parameterCount = computeNumOfParamsByDtypeSingleFile(header, quantConfig, expertDtype);
+					const parameterCount = computeNumOfParamsByDtypeSingleFile(
+						header,
+						quantConfig,
+						expertDtype,
+						quantizationMetadata,
+					);
 					return {
 						parameterCount,
 						/// shortcut: get param count directly from metadata
@@ -898,7 +921,12 @@ export async function parseSafetensorsMetadata(
 
 		const paramStats = params.computeParametersCount
 			? (() => {
-					const parameterCount = computeNumOfParamsByDtypeSharded(shardedMap, quantConfig, expertDtype);
+					const parameterCount = computeNumOfParamsByDtypeSharded(
+						shardedMap,
+						quantConfig,
+						expertDtype,
+						quantizationMetadata,
+					);
 					return {
 						parameterCount,
 						/// shortcut: get param count directly from metadata
@@ -1184,11 +1212,22 @@ export function globMatch(pattern: string, str: string): boolean {
 }
 
 /**
+ * Matches a module name or glob from `modules_to_not_convert` on dot-delimited module boundaries.
+ */
+function matchesModulePattern(pattern: string, tensorName: string): boolean {
+	if (!pattern.includes("*")) {
+		return (
+			tensorName === pattern ||
+			tensorName.startsWith(`${pattern}.`) ||
+			tensorName.endsWith(`.${pattern}`) ||
+			tensorName.includes(`.${pattern}.`)
+		);
+	}
+	return globMatch(pattern, tensorName) || (!pattern.endsWith("*") && globMatch(`${pattern}.*`, tensorName));
+}
+
+/**
  * Determines if a tensor is quantized based on quantization config and tensor name.
- *
- * Python's transformers uses plain substring matching for `modules_to_not_convert`,
- * so bare names like `"lm_head"` must match `"model.lm_head.weight"`. When the
- * pattern contains a `*` we fall back to proper glob matching for flexibility.
  */
 export function isQuantizedTensor(
 	tensorName: string,
@@ -1216,9 +1255,7 @@ export function isQuantizedTensor(
 	if (!patterns?.length) {
 		return true;
 	}
-	return !patterns.some((pattern) =>
-		pattern.includes("*") ? globMatch(pattern, tensorName) : tensorName.includes(pattern),
-	);
+	return !patterns.some((pattern) => matchesModulePattern(pattern, tensorName));
 }
 
 /**
@@ -1266,6 +1303,7 @@ export function getQuantizationMultiplier(
 	quantConfig?: QuantizationConfig,
 	expertDtype?: string,
 	mlxQuantizedModules?: ReadonlySet<string>,
+	quantizationMetadata?: TransformersQuantizationMetadata,
 ): number {
 	if (!quantConfig || !isQuantizedTensor(tensorName, quantConfig, mlxQuantizedModules)) {
 		return 1;
@@ -1282,10 +1320,6 @@ export function getQuantizationMultiplier(
 			}
 			return packingFactor(dtype, getMlxQuantizationParameters(tensorName, quantConfig)?.bits);
 		}
-
-		case "mxfp4":
-			/// scales are skipped before this, so any remaining U8 is two packed values
-			return dtype === "U8" ? 2 : 1;
 
 		case "gptq":
 		case "awq":
@@ -1359,17 +1393,23 @@ export function getQuantizationMultiplier(
 			);
 		}
 
-		case "bitsandbytes":
-			if (quantConfig.load_in_4bit && dtype === "U8") {
-				return 2;
+		default: {
+			// Transformers-declared quantizers (`mxfp4`, `bitnet`, `nvfp4`, etc)
+			// resolve directly from `huggingface/transformers-metadata` (`quantization.json`).
+			const metadataMultiplier = getTransformersQuantizationMultiplier(
+				dtype,
+				quantConfig,
+				INTEGER_CONTAINER_BITS,
+				quantizationMetadata,
+			);
+			if (metadataMultiplier !== undefined) {
+				return metadataMultiplier;
 			}
-			return 1;
-
-		default:
 			if (dtype === "U8" && (quantConfig.load_in_4bit || quantConfig.bits === 4)) {
 				return 2;
 			}
 			return 1;
+		}
 	}
 }
 
@@ -1382,12 +1422,14 @@ export function computeNumOfParamsByDtypeSingleFile(
 	header: SafetensorsFileHeader,
 	quantConfig?: QuantizationConfig,
 	expertDtype?: string,
+	quantizationMetadata?: TransformersQuantizationMetadata,
 ): Partial<Record<Dtype, number>> {
 	return computeNumOfParamsByDtypeForHeader(
 		header,
 		quantConfig,
 		expertDtype,
 		getMlxQuantizedModules([header], quantConfig),
+		quantizationMetadata,
 	);
 }
 
@@ -1396,12 +1438,13 @@ function computeNumOfParamsByDtypeForHeader(
 	quantConfig?: QuantizationConfig,
 	expertDtype?: string,
 	mlxQuantizedModules?: ReadonlySet<string>,
+	quantizationMetadata?: TransformersQuantizationMetadata,
 ): Partial<Record<Dtype, number>> {
 	const counter: Partial<Record<Dtype, number>> = {};
 	const tensors = omit(header, "__metadata__");
 
 	for (const [tensorName, v] of typedEntries(tensors)) {
-		if (shouldSkipTensor(tensorName, v.dtype, quantConfig, mlxQuantizedModules)) {
+		if (shouldSkipTensor(tensorName, v.dtype, quantConfig, mlxQuantizedModules, quantizationMetadata)) {
 			continue;
 		}
 		if (v.shape.length === 0) {
@@ -1413,7 +1456,14 @@ function computeNumOfParamsByDtypeForHeader(
 			continue;
 		}
 		const multiplier = quantConfig
-			? getQuantizationMultiplier(tensorName, v.dtype, quantConfig, expertDtype, mlxQuantizedModules)
+			? getQuantizationMultiplier(
+					tensorName,
+					v.dtype,
+					quantConfig,
+					expertDtype,
+					mlxQuantizedModules,
+					quantizationMetadata,
+				)
 			: 1;
 		if (multiplier === 0) {
 			continue;
@@ -1429,13 +1479,14 @@ function computeNumOfParamsByDtypeSharded(
 	shardedMap: SafetensorsShardedHeaders,
 	quantConfig?: QuantizationConfig,
 	expertDtype?: string,
+	quantizationMetadata?: TransformersQuantizationMetadata,
 ): Partial<Record<Dtype, number>> {
 	const counter: Partial<Record<Dtype, number>> = {};
 	const headers = Object.values(shardedMap);
 	const mlxQuantizedModules = getMlxQuantizedModules(headers, quantConfig);
 	for (const header of headers) {
 		for (const [k, v] of typedEntries(
-			computeNumOfParamsByDtypeForHeader(header, quantConfig, expertDtype, mlxQuantizedModules),
+			computeNumOfParamsByDtypeForHeader(header, quantConfig, expertDtype, mlxQuantizedModules, quantizationMetadata),
 		)) {
 			counter[k] = (counter[k] ?? 0) + (v ?? 0);
 		}
@@ -1453,6 +1504,7 @@ function shouldSkipTensor(
 	dtype: Dtype,
 	quantConfig?: QuantizationConfig,
 	mlxQuantizedModules?: ReadonlySet<string>,
+	quantizationMetadata?: TransformersQuantizationMetadata,
 ): boolean {
 	// Exponent-only dtypes only ever hold MX block scales, so they're never parameters — true even
 	// with no quantization_config at all, since a model can ship scales without declaring a config.
@@ -1461,6 +1513,11 @@ function shouldSkipTensor(
 	}
 	if (!quantConfig) {
 		return false;
+	}
+	// Auxiliary tensors declared by the matching Transformers quantizer in transformers-metadata
+	// (e.g. gpt-oss `*_scales`, bitsandbytes `weight.absmax` / `quant_state` / `SCB`, `fbgemm_fp8`, `sinq`, `metal`).
+	if (isTransformersAuxiliaryTensor(tensorName, quantConfig, quantizationMetadata)) {
+		return true;
 	}
 	// Scales / zero-points accompanying quantized weights are bookkeeping, not parameters.
 	if (QUANTIZATION_AUXILIARY_SUFFIXES.includes(getTensorSuffix(tensorName))) {
@@ -1474,10 +1531,10 @@ function shouldSkipTensor(
 		return suffix === "scales" || (suffix === "biases" && mode === "affine");
 	}
 
-	/// U8-gated, so a learnable `*_scale` in another architecture is left alone
+	// Non-gpt-oss MXFP4 checkpoints (e.g. Amazon-FMR/Ergo `up_proj_scale`) use underscore-joined `_scale`
+	// in U8; gpt-oss `gate_up_proj_scales` / `down_proj_scales` are already handled via `quantization.json`.
 	if (quantMethod === "mxfp4") {
-		const suffix = getTensorSuffix(tensorName);
-		return dtype === "U8" && MXFP4_SCALES_SUFFIXES.some((s) => suffix.endsWith(s));
+		return dtype === "U8" && getTensorSuffix(tensorName).endsWith("_scale");
 	}
 
 	// ModelOpt and some fp8 checkpoints name the scales of fused (3D) expert tensors after the tensor
@@ -1486,11 +1543,6 @@ function shouldSkipTensor(
 	if (quantMethod === "modelopt" || quantMethod === "fp8") {
 		const suffix = getTensorSuffix(tensorName);
 		return MODELOPT_FUSED_SCALE_SUFFIXES.some((s) => suffix.endsWith(s));
-	}
-
-	if (quantMethod === "bitsandbytes") {
-		const bnbSuffix = getTensorSuffix(tensorName);
-		return BITSANDBYTES_AUXILIARY_SUFFIXES.includes(bnbSuffix) || bnbSuffix.startsWith(BITSANDBYTES_QUANT_STATE_PREFIX);
 	}
 
 	if (quantMethod !== "gptq" && quantMethod !== "awq") {
