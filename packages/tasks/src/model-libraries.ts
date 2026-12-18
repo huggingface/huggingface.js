@@ -229,6 +229,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.bertopic,
 		filter: true,
 	},
+	"bi-jros": {
+		prettyLabel: "Bi-JROS",
+		repoName: "Bi-JROS",
+		repoUrl: "https://github.com/Coradlut/Bi-JROS",
+		filter: false,
+		countDownloads: `path:"95.ckpt"`,
+	},
 	big_vision: {
 		prettyLabel: "Big Vision",
 		repoName: "big_vision",
@@ -1598,6 +1605,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.opendecision,
 		filter: false,
 	},
+	openocrv2: {
+		prettyLabel: "OpenOCRv2",
+		repoName: "OpenOCRv2",
+		repoUrl: "https://github.com/YesianRohn/OpenOCRv2",
+		filter: false,
+		countDownloads: `path:"det/config.json"`,
+	},
 	openpeerllm: {
 		prettyLabel: "OpenPeerLLM",
 		repoName: "OpenPeerLLM",
@@ -1778,6 +1792,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://codeberg.org/StillDeadcode/radiance",
 		filter: false,
 		countDownloads: `path_extension:"rad"`,
+	},
+	recoverjev: {
+		prettyLabel: "RecoverJEV",
+		repoName: "RecoverJEV",
+		repoUrl: "https://huggingface.co/Ali0044/RecoverJEV-EVI",
+		snippets: snippets.recoverjev,
+		filter: false,
 	},
 	recurrentgemma: {
 		prettyLabel: "RecurrentGemma",

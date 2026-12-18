@@ -6,6 +6,8 @@ import {
 	isQuantizedTensor,
 	matchesCompressedTensorsTarget,
 	computeNumOfParamsByDtypeSingleFile,
+	computeParameterCountByComponent,
+	findComponentTensors,
 	getQuantizationMultiplier,
 	validateTensorEntry,
 	parseTotalParameters,
@@ -57,6 +59,50 @@ const TEST_QUANTIZATION_METADATA: TransformersQuantizationMetadata = {
 };
 
 describe("parseSafetensorsMetadata", () => {
+	/**
+	 * Builds the bytes of a minimal safetensors file from a JSON header plus a data buffer,
+	 * and a fetch that serves it (including the `Range: bytes=0-0` probe `WebBlob.create`
+	 * uses to learn the file size).
+	 */
+	const fetchForFile = (
+		header: Record<string, unknown>,
+		dataBytes = 0,
+		config?: Record<string, unknown>,
+		declaredHeaderLength?: number,
+	): typeof fetch => {
+		const headerBytes = new TextEncoder().encode(JSON.stringify(header));
+		const file = new Uint8Array(8 + headerBytes.length + dataBytes);
+		new DataView(file.buffer).setBigUint64(0, BigInt(declaredHeaderLength ?? headerBytes.length), true);
+		file.set(headerBytes, 8);
+		const configFile = config ? new TextEncoder().encode(JSON.stringify(config)) : undefined;
+		return (async (input: RequestInfo | URL, init?: RequestInit) => {
+			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			const resource = url.endsWith(".safetensors") ? file : url.endsWith("config.json") ? configFile : undefined;
+			if (!resource) {
+				// The sharded index, existence probes... — `downloadFile` treats a 404 as "not
+				// found" only when the Hub's X-Error-Code says so.
+				return new Response(null, { status: 404, headers: { "X-Error-Code": "EntryNotFound" } });
+			}
+			const range = new Headers(init?.headers).get("range");
+			if (range?.startsWith("bytes=")) {
+				const [start, endRaw] = range.slice("bytes=".length).split("-");
+				const startByte = Number(start);
+				if (startByte >= resource.length) {
+					return new Response(null, { status: 416 });
+				}
+				const endByte = endRaw === "" ? resource.length - 1 : Math.min(Number(endRaw), resource.length - 1);
+				return new Response(resource.slice(startByte, endByte + 1), {
+					status: 206,
+					headers: {
+						"content-range": `bytes ${startByte}-${endByte}/${resource.length}`,
+						etag: '"hermetic-test-file"',
+					},
+				});
+			}
+			return new Response(resource, { status: 200, headers: { etag: '"hermetic-test-file"' } });
+		}) as typeof fetch;
+	};
+
 	it("fetch info for single-file (with the default conventional filename)", async () => {
 		const parse = await parseSafetensorsMetadata({
 			repo: "google-bert/bert-base-uncased",
@@ -289,50 +335,6 @@ describe("parseSafetensorsMetadata", () => {
 	});
 
 	describe("malformed headers (crafted parameter counts)", () => {
-		/**
-		 * Builds the bytes of a minimal safetensors file from a JSON header plus a data buffer,
-		 * and a fetch that serves it (including the `Range: bytes=0-0` probe `WebBlob.create`
-		 * uses to learn the file size).
-		 */
-		const fetchForFile = (
-			header: Record<string, unknown>,
-			dataBytes = 0,
-			config?: Record<string, unknown>,
-			declaredHeaderLength?: number,
-		): typeof fetch => {
-			const headerBytes = new TextEncoder().encode(JSON.stringify(header));
-			const file = new Uint8Array(8 + headerBytes.length + dataBytes);
-			new DataView(file.buffer).setBigUint64(0, BigInt(declaredHeaderLength ?? headerBytes.length), true);
-			file.set(headerBytes, 8);
-			const configFile = config ? new TextEncoder().encode(JSON.stringify(config)) : undefined;
-			return (async (input: RequestInfo | URL, init?: RequestInit) => {
-				const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-				const resource = url.endsWith(".safetensors") ? file : url.endsWith("config.json") ? configFile : undefined;
-				if (!resource) {
-					// The sharded index, existence probes... — `downloadFile` treats a 404 as "not
-					// found" only when the Hub's X-Error-Code says so.
-					return new Response(null, { status: 404, headers: { "X-Error-Code": "EntryNotFound" } });
-				}
-				const range = new Headers(init?.headers).get("range");
-				if (range?.startsWith("bytes=")) {
-					const [start, endRaw] = range.slice("bytes=".length).split("-");
-					const startByte = Number(start);
-					if (startByte >= resource.length) {
-						return new Response(null, { status: 416 });
-					}
-					const endByte = endRaw === "" ? resource.length - 1 : Math.min(Number(endRaw), resource.length - 1);
-					return new Response(resource.slice(startByte, endByte + 1), {
-						status: 206,
-						headers: {
-							"content-range": `bytes ${startByte}-${endByte}/${resource.length}`,
-							etag: '"hermetic-test-file"',
-						},
-					});
-				}
-				return new Response(resource, { status: 200, headers: { etag: '"hermetic-test-file"' } });
-			}) as typeof fetch;
-		};
-
 		it("rejects absurd tensor dims (the 1.8e308-param single-file PoC shape)", async () => {
 			const fetch = fetchForFile(
 				{
@@ -706,6 +708,203 @@ describe("parseSafetensorsMetadata", () => {
 		});
 	});
 
+	describe("MoE active parameter counts", () => {
+		it("uses logical counts for packed stacked experts and excludes quantization metadata", async () => {
+			const fetch = fetchForFile(
+				{
+					__metadata__: { format: "pt" },
+					"model.embed_tokens.weight": { dtype: "BF16", shape: [10], data_offsets: [0, 0] },
+					"model.layers.0.mlp.experts.down_proj.weight_packed": { dtype: "U8", shape: [4, 3], data_offsets: [0, 0] },
+					"model.layers.0.mlp.experts.down_proj.weight_scale": { dtype: "U8", shape: [4, 100], data_offsets: [0, 0] },
+				},
+				0,
+				{
+					moe_k: 2,
+					moe_num_experts: 4,
+					moe_num_shared_experts: 1,
+					quantization_config: {
+						quant_method: "compressed-tensors",
+						format: "pack-quantized",
+						config_groups: { group_0: { weights: { num_bits: 4 } } },
+					},
+				},
+			);
+
+			const parse = await parseSafetensorsMetadata({
+				repo: "some-user/synthetic-packed-moe",
+				path: "model.safetensors",
+				computeParametersCount: true,
+				fetch,
+			});
+
+			assert(!parse.sharded);
+			assert.deepStrictEqual(parse.parameterCount, { BF16: 10, U8: 24 });
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 4,
+				topK: 2,
+				perExpert: 6,
+				alwaysActive: 10,
+				active: 22,
+				hasSharedExpert: true,
+			});
+		});
+
+		it("omits model-level MoE stats for an explicitly requested shard", async () => {
+			const fetch = fetchForFile(
+				{
+					__metadata__: { format: "pt" },
+					"model.layers.0.mlp.experts.0.weight": { dtype: "F32", shape: [10], data_offsets: [0, 0] },
+				},
+				0,
+				{ num_experts_per_tok: 2, num_local_experts: 4 },
+			);
+
+			const parse = await parseSafetensorsMetadata({
+				repo: "some-user/synthetic-sharded-moe",
+				path: "model-00001-of-00002.safetensors",
+				computeParametersCount: true,
+				fetch,
+			});
+
+			assert(!parse.sharded);
+			assert.deepStrictEqual(parse.parameterCount, { F32: 10 });
+			assert.strictEqual(parse.moe, undefined);
+		});
+
+		it("leaves the MTP head and n-gram table out of the MoE split", async () => {
+			const fetch = fetchForFile(
+				{
+					__metadata__: { format: "pt" },
+					"model.embed_tokens.weight": { dtype: "BF16", shape: [10], data_offsets: [0, 0] },
+					"model.layers.0.mlp.experts.gate_up_proj": { dtype: "BF16", shape: [4, 5], data_offsets: [0, 0] },
+					"model.layers.1.ple.ple_embedding.ngram_embedding.weight": {
+						dtype: "BF16",
+						shape: [1_000, 4],
+						data_offsets: [0, 0],
+					},
+					"mtp.layers.0.mlp.experts.gate_up_proj": { dtype: "BF16", shape: [4, 25], data_offsets: [0, 0] },
+				},
+				0,
+				{
+					num_experts_per_tok: 2,
+					num_experts: 4,
+					ngram_vocab_size_base: 1_000,
+					ple_embed_dim: 4,
+					mtp_num_hidden_layers: 1,
+				},
+			);
+
+			const parse = await parseSafetensorsMetadata({
+				repo: "some-user/synthetic-moe-with-mtp",
+				path: "model.safetensors",
+				computeParametersCount: true,
+				fetch,
+			});
+
+			assert(!parse.sharded);
+			assert.deepStrictEqual(parse.parameterCountByComponent, { ngram: 4_000, mtp: 100 });
+			// Without the MTP experts in the routed pool and the table in the always-active part.
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 4,
+				topK: 2,
+				perExpert: 5,
+				alwaysActive: 10,
+				active: 20,
+				hasSharedExpert: false,
+			});
+		});
+
+		it("computes MoE active-params for Mixtral-style per-expert layout", async () => {
+			const parse = await parseSafetensorsMetadata({
+				repo: "mistralai/Mixtral-8x7B-v0.1",
+				computeParametersCount: true,
+				revision: "fc7ac94680e38d7348cfa806e51218e6273104b0",
+			});
+
+			assert(parse.sharded);
+			assert(parse.moe);
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 8,
+				topK: 2,
+				perExpert: 5_637_144_576,
+				alwaysActive: 1_605_636_096,
+				active: 12_879_925_248,
+				hasSharedExpert: false,
+			});
+			assert.strictEqual(
+				parse.moe.alwaysActive + parse.moe.numExperts * parse.moe.perExpert,
+				sum(Object.values(parse.parameterCount)),
+			);
+		});
+
+		it("computes MoE active-params for Qwen3's per-expert layout", async () => {
+			const parse = await parseSafetensorsMetadata({
+				repo: "Qwen/Qwen3-30B-A3B",
+				computeParametersCount: true,
+				revision: "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+			});
+
+			assert(parse.sharded);
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 128,
+				topK: 8,
+				perExpert: 226_492_416,
+				alwaysActive: 1_541_093_376,
+				active: 3_353_032_704,
+				hasSharedExpert: false,
+			});
+		});
+
+		it("reads Gemma 4's top_k_experts", async () => {
+			const parse = await parseSafetensorsMetadata({
+				repo: "google/gemma-4-26B-A4B-it",
+				computeParametersCount: true,
+				revision: "4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+			});
+
+			assert(parse.sharded);
+			// The card's 3.8B active, plus the 0.57B vision tower. Its shared expert is the dense
+			// `mlp`, which no config field names, so `hasSharedExpert` stays false.
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 128,
+				topK: 8,
+				perExpert: 178_421_760,
+				alwaysActive: 2_967_950_926,
+				active: 4_395_325_006,
+				hasSharedExpert: false,
+			});
+		});
+
+		it("detects shared experts (DeepSeek-V2-Lite)", async () => {
+			const parse = await parseSafetensorsMetadata({
+				repo: "deepseek-ai/DeepSeek-V2-Lite",
+				computeParametersCount: true,
+				revision: "604d5664dddd88a0433dbae533b7fe9472482de0",
+			});
+
+			assert(parse.sharded);
+			assert.deepStrictEqual(parse.moe, {
+				numExperts: 64,
+				topK: 6,
+				perExpert: 224_919_552,
+				alwaysActive: 1_311_632_896,
+				active: 2_661_150_208,
+				hasSharedExpert: true,
+			});
+		});
+
+		it("omits `moe` for dense models", async () => {
+			const parse = await parseSafetensorsMetadata({
+				repo: "google-bert/bert-base-uncased",
+				computeParametersCount: true,
+				revision: "86b5e0934494bd15c9632b12f734a8a67f723594",
+			});
+
+			assert(!parse.sharded);
+			assert.strictEqual(parse.moe, undefined);
+		});
+	});
+
 	it("should detect sharded safetensors filename", async () => {
 		const safetensorsFilename = "model_00005-of-00072.safetensors"; // https://huggingface.co/bigscience/bloom/blob/4d8e28c67403974b0f17a4ac5992e4ba0b0dbb6f/model_00005-of-00072.safetensors
 		const safetensorsShardFileInfo = parseSafetensorsShardFilename(safetensorsFilename);
@@ -805,6 +1004,238 @@ describe("parseSafetensorsMetadata", () => {
 			);
 
 			assert.deepStrictEqual(parameterCount, { U8: 20 });
+		});
+	});
+
+	describe("computeParameterCountByComponent", () => {
+		const countByComponent = (...args: Parameters<typeof findComponentTensors>) =>
+			computeParameterCountByComponent(findComponentTensors(...args));
+		const tensor = (dtype: Dtype, shape: number[]): TensorInfo => ({ dtype, shape, data_offsets: [0, 0] });
+		const ngramShard = (index: number, rows: number): Record<string, TensorInfo> => ({
+			[`model.language_model.layers.1.ple.ple_embedding.ngram_embedding.shard_${index}.weight`]: tensor("BF16", [
+				rows,
+				4,
+			]),
+		});
+
+		it("reports the n-gram table and MTP head a Qwen config declares", () => {
+			const components = countByComponent(
+				[
+					{ ...ngramShard(0, 8_032), "model.language_model.layers.1.ple.key_proj.weight": tensor("BF16", [64, 64]) },
+					{ ...ngramShard(1, 8_032), "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) },
+				],
+				{ text_config: { ngram_vocab_size_base: 1_000, ple_embed_dim: 64, mtp_num_hidden_layers: 1 } },
+			);
+
+			// 64_256 stored for 64_000 declared: each head's rows are rounded up from the base
+			assert.deepStrictEqual(components, { ngram: 64_256, mtp: 100 });
+		});
+
+		it("drops a table that does not add up to the size the config declares", () => {
+			const components = countByComponent(
+				[{ ...ngramShard(0, 8_032), "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) }],
+				{ text_config: { ngram_vocab_size_base: 1_000, ple_embed_dim: 64, mtp_num_hidden_layers: 1 } },
+			);
+
+			assert.deepStrictEqual(components, { mtp: 100 });
+		});
+
+		it("reports nothing the config does not declare", () => {
+			const components = countByComponent(
+				[{ ...ngramShard(0, 16_000), "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) }],
+				{},
+			);
+
+			assert.strictEqual(components, undefined);
+		});
+
+		it("counts DeepSeek Engram tables and a packed DSpark draft model with the parameterCount rules", () => {
+			const quantConfig = { quant_method: "fp8", expert_dtype: "fp4" };
+			const components = countByComponent(
+				[
+					{
+						"layers.1.engram.embed.weight": tensor("F8_E4M3", [100, 8]),
+						"layers.1.engram.embed.scale": tensor("F8_E8M0", [100, 1]),
+						"layers.14.engram.embed.weight": tensor("F8_E4M3", [200, 8]),
+						"layers.1.engram.wkv.weight": tensor("F8_E4M3", [8, 8]),
+						"mtp.0.ffn.experts.0.w1.weight": tensor("I8", [4, 4]),
+						"mtp.0.attn.wq.weight": tensor("F8_E4M3", [4, 4]),
+					},
+				],
+				{
+					quantization_config: quantConfig,
+					text_config: {
+						engram_num_embeddings: [100, 200],
+						engram_head_dim: 8,
+						num_nextn_predict_layers: 3,
+						dspark_block_size: 5,
+					},
+				},
+				quantConfig,
+			);
+
+			// the I8 experts hold two FP4 parameters per byte, and the block scales none
+			assert.deepStrictEqual(components, { engram: 2_400, dspark: 48 });
+		});
+
+		it("reads the declaration from any sub-config", () => {
+			const header = { "model.mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) };
+
+			assert.deepStrictEqual(countByComponent([header], { mtp_config: { num_nextn_predict_layers: 8 } }), { mtp: 100 });
+			assert.deepStrictEqual(countByComponent([header], { backbone_configs: { text_config: { num_mtp_layers: 3 } } }), {
+				mtp: 100,
+			});
+		});
+
+		it("reports the weights of an MTP head the config switches off", () => {
+			const components = countByComponent([{ "mtp.layers.0.mlp.weight": tensor("BF16", [10, 10]) }], {
+				text_config: { mtp_num_hidden_layers: 0 },
+			});
+
+			assert.deepStrictEqual(components, { mtp: 100 });
+		});
+
+		it("reports a DSpark draft model declared without an MTP layer count", () => {
+			const components = countByComponent([{ "model.mtp.0.self_attn.weight": tensor("BF16", [10, 10]) }], {
+				dspark_block_size: 7,
+				num_nextn_predict_layers: 0,
+			});
+
+			assert.deepStrictEqual(components, { dspark: 100 });
+		});
+
+		describe("MTP modules stored as extra layers (DeepSeek-V3 layout)", () => {
+			const layer = (prefix: string, index: number): Record<string, TensorInfo> => ({
+				[`${prefix}.layers.${index}.mlp.weight`]: tensor("BF16", [10, 10]),
+			});
+			const mtpModule = (index: number): Record<string, TensorInfo> => ({
+				...layer("model", index),
+				[`model.layers.${index}.enorm.weight`]: tensor("BF16", [10]),
+				[`model.layers.${index}.eh_proj.weight`]: tensor("BF16", [10, 20]),
+				[`model.layers.${index}.embed_tokens.weight`]: tensor("BF16", [50, 10]),
+			});
+
+			it("reports the layers that come after the declared ones", () => {
+				const components = countByComponent(
+					[
+						{ ...layer("model", 0), ...layer("model", 1) },
+						{ ...mtpModule(2), "lm_head.weight": tensor("BF16", [50, 10]) },
+					],
+					{ num_hidden_layers: 2, num_nextn_predict_layers: 1 },
+				);
+
+				assert.deepStrictEqual(components, { mtp: 810 });
+			});
+
+			it("reports nothing when they are not as many as declared", () => {
+				const components = countByComponent([{ ...layer("model", 0), ...layer("model", 1), ...mtpModule(2) }], {
+					num_hidden_layers: 2,
+					num_nextn_predict_layers: 2,
+				});
+
+				assert.strictEqual(components, undefined);
+			});
+
+			it("reports nothing when they are among the declared layers", () => {
+				const components = countByComponent([{ ...layer("model", 0), ...layer("model", 1), ...mtpModule(2) }], {
+					num_hidden_layers: 3,
+					num_nextn_predict_layers: 1,
+				});
+
+				assert.strictEqual(components, undefined);
+			});
+
+			it("leaves alone another tower that happens to have as many layers", () => {
+				const components = countByComponent(
+					[
+						{
+							...layer("model", 0),
+							...layer("model", 1),
+							...layer("vision", 0),
+							...layer("vision", 1),
+							...layer("vision", 2),
+						},
+					],
+					{
+						text_config: { num_hidden_layers: 2, num_nextn_predict_layers: 1 },
+						vision_config: { num_hidden_layers: 3 },
+					},
+				);
+
+				assert.strictEqual(components, undefined);
+			});
+		});
+
+		it("reports LongCat n-gram tables, without their projections", () => {
+			const components = countByComponent(
+				[
+					{
+						"model.ngram_embeddings.embedders.0.weight": tensor("BF16", [1_001, 4]),
+						"model.ngram_embeddings.embedders.1.weight": tensor("BF16", [1_003, 4]),
+						"model.ngram_embeddings.post_projs.0.weight": tensor("BF16", [8, 4]),
+					},
+				],
+				// 100 text tokens x 10 rows each, 8 values per row split between the 2 tables
+				{ text_vocab_size: 100, ngram_vocab_size_ratio: 10, hidden_size: 8, vision_config: { hidden_size: 32 } },
+			);
+
+			assert.deepStrictEqual(components, { ngram: 8_016 });
+		});
+
+		it("reports Tencent Hy Engram tables, without their projections", () => {
+			const components = countByComponent(
+				[
+					{
+						"model.layers.1.engram_layer.multi_head_embedding.embedding.weight": tensor("BF16", [420, 4]),
+						"model.layers.1.engram_layer.key_projs.0.weight": tensor("BF16", [8, 8]),
+					},
+				],
+				{
+					text_config: {
+						// one layer, two n-gram sizes of two heads each
+						engram_layer_head_vocab_sizes: {
+							"2": [
+								[101, 103],
+								[107, 109],
+							],
+						},
+						engram_n_embed_per_ngram: 8,
+						engram_n_head_per_ngram: 2,
+					},
+				},
+			);
+
+			assert.deepStrictEqual(components, { engram: 1_680 });
+		});
+
+		describe("DFly draft model (Tencent Hy)", () => {
+			const dflyLayer = (index: number): Record<string, TensorInfo> => ({
+				[`model.dfly_layers.${index}.mlp.up_proj.weight`]: tensor("BF16", [10, 10]),
+			});
+			const header = {
+				...dflyLayer(0),
+				...dflyLayer(1),
+				"model.dfly_layers.mtp_fusion.eh_proj.weight": tensor("BF16", [10, 20]),
+				"model.layers.0.mlp.up_proj.weight": tensor("BF16", [10, 10]),
+			};
+
+			it("reports its layers and the modules around them", () => {
+				assert.deepStrictEqual(countByComponent([header], { dfly_num_hidden_layers: 2 }), { dfly: 400 });
+			});
+
+			it("reports nothing when its layers are not as many as declared", () => {
+				assert.strictEqual(countByComponent([header], { dfly_num_hidden_layers: 3 }), undefined);
+				assert.strictEqual(countByComponent([header], {}), undefined);
+			});
+		});
+
+		it("does not throw on a config with unexpected values", () => {
+			const components = countByComponent(
+				[{ "model.layers.1.engram_layer.multi_head_embedding.embedding.weight": tensor("BF16", [420, 4]) }],
+				{ engram_layer_head_vocab_sizes: null, engram_num_embeddings: "many", text_config: null, mtp_config: [1] },
+			);
+
+			assert.strictEqual(components, undefined);
 		});
 	});
 
@@ -1697,6 +2128,80 @@ describe("parseSafetensorsMetadata", () => {
 			I8: 557_171_343_360, // 278_585_671_680 packed bytes x 2
 		});
 		assert.strictEqual(sum(Object.values(parse.parameterCount)), 763_205_315_794);
+		// The Engram tables are exactly the `engram_num_embeddings` x `engram_head_dim` of the config.
+		// Without them and the DSpark draft model, 552.366B remain: the card's 552B.
+		assert.deepStrictEqual(parse.parameterCountByComponent, { engram: 196_613_849_600, dspark: 14_225_362_530 });
+		// The MoE split leaves out the Engram tables and the DSpark draft model with its experts.
+		assert.deepStrictEqual(parse.moe, {
+			numExperts: 384,
+			topK: 6,
+			perExpert: 1_415_577_600,
+			alwaysActive: 8_784_305_264,
+			active: 17_277_770_864,
+			hasSharedExpert: true,
+		});
+	});
+
+	it("reports the n-gram embedding table and MTP head (Qwen/Qwen4-35B-A3B)", async () => {
+		// The checkpoint holds 56.823B parameters for a model named 35B: 20.480B are the n-gram
+		// embedding table (`ngram_vocab_size_base` 10M x `ple_embed_dim` 2048 in the config) and
+		// 0.859B the MTP head, which leaves 35.484B.
+		const parse = await parseSafetensorsMetadata({
+			repo: "Qwen/Qwen4-35B-A3B",
+			revision: "849378c8db0d4537b7c6731738147378729d8920",
+			computeParametersCount: true,
+		});
+
+		assert(parse.sharded);
+		assert.strictEqual(sum(Object.values(parse.parameterCount)), 56_823_261_843);
+		assert.deepStrictEqual(parse.parameterCountByComponent, { ngram: 20_480_458_752, mtp: 858_624_768 });
+		// The MoE split leaves out the n-gram table and the MTP head with its experts.
+		assert.deepStrictEqual(parse.moe, {
+			numExperts: 256,
+			topK: 8,
+			perExpert: 125_829_120,
+			alwaysActive: 3_271_923_603,
+			active: 4_278_556_563,
+			hasSharedExpert: true,
+		});
+	});
+
+	it("reports the Engram tables and DFly draft model (tencent/Hy4-flash)", async () => {
+		// The config declares 5 DFly layers (`dfly_num_hidden_layers`), stored as `model.dfly_layers.0` to `.4`.
+		const parse = await parseSafetensorsMetadata({
+			repo: "tencent/Hy4-flash",
+			revision: "1e3e4005da28b6ef7f53c1298b09c8e00bfc659e",
+			computeParametersCount: true,
+		});
+
+		assert(parse.sharded);
+		assert.strictEqual(sum(Object.values(parse.parameterCount)), 220_251_201_958);
+		assert.deepStrictEqual(parse.parameterCountByComponent, { engram: 63_360_615_936, dfly: 845_686_433 });
+	});
+
+	it("reports the MTP module stored as an extra layer (deepseek-ai/DeepSeek-V3)", async () => {
+		// The model card: "The total size of DeepSeek-V3 models on HuggingFace is 685B, which includes
+		// 671B of the Main Model weights and 14B of the Multi-Token Prediction (MTP) Module weights."
+		// The config declares 61 layers (0 to 60) and 1 MTP module, which is `model.layers.61`:
+		// 684.490B - 13.463B = 671.026B.
+		const parse = await parseSafetensorsMetadata({
+			repo: "deepseek-ai/DeepSeek-V3",
+			revision: "e815299b0bcbac849fa540c768ef21845365c9eb",
+			computeParametersCount: true,
+		});
+
+		assert(parse.sharded);
+		assert.strictEqual(sum(Object.values(parse.parameterCount)), 684_489_845_504);
+		assert.deepStrictEqual(parse.parameterCountByComponent, { mtp: 13_463_426_304 });
+		// The card's 37B activated parameters, without the MTP module.
+		assert.deepStrictEqual(parse.moe, {
+			numExperts: 256,
+			topK: 8,
+			perExpert: 2_554_331_136,
+			alwaysActive: 17_117_648_384,
+			active: 37_552_297_472,
+			hasSharedExpert: true,
+		});
 	});
 
 	it("counts mxfp4 experts declared as store_dtype (XiaomiMiMo/MiMo-V2.6-Flash-RL)", async () => {
