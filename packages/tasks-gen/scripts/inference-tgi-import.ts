@@ -112,7 +112,7 @@ async function _extractAndAdapt(task: string, mainComponentName: string, type: "
 		description:
 			prettyName +
 			".\n\nAuto-generated from TGI specs." +
-			"\nFor more details, check out https://github.com/huggingface/huggingface.js/blob/main/packages/tasks/scripts/inference-tgi-import.ts.",
+			"\nFor more details, check out https://github.com/huggingface/huggingface.js/blob/main/packages/tasks-gen/scripts/inference-tgi-import.ts.",
 		title: camelFullName,
 		type: "object",
 		required: mainComponent["required"],

@@ -18,7 +18,7 @@ const PYTHON_HEADER_FILE = `
 # Inference code generated from the JSON schema spec in @huggingface/tasks.
 #
 # See:
-#   - script: https://github.com/huggingface/huggingface.js/blob/main/packages/tasks/scripts/inference-codegen.ts
+#   - script: https://github.com/huggingface/huggingface.js/blob/main/packages/tasks-gen/scripts/inference-codegen.ts
 #   - specs:  https://github.com/huggingface/huggingface.js/tree/main/packages/tasks/src/tasks.
 `;
 
