@@ -229,6 +229,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.bertopic,
 		filter: true,
 	},
+	"bi-jros": {
+		prettyLabel: "Bi-JROS",
+		repoName: "Bi-JROS",
+		repoUrl: "https://github.com/Coradlut/Bi-JROS",
+		filter: false,
+		countDownloads: `path:"95.ckpt"`,
+	},
 	big_vision: {
 		prettyLabel: "Big Vision",
 		repoName: "big_vision",
