@@ -1605,6 +1605,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.opendecision,
 		filter: false,
 	},
+	openocrv2: {
+		prettyLabel: "OpenOCRv2",
+		repoName: "OpenOCRv2",
+		repoUrl: "https://github.com/YesianRohn/OpenOCRv2",
+		filter: false,
+		countDownloads: `path:"det/config.json"`,
+	},
 	openpeerllm: {
 		prettyLabel: "OpenPeerLLM",
 		repoName: "OpenPeerLLM",
