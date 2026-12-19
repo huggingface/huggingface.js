@@ -243,7 +243,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"npz"`,
 	},
-		"bihaba-serve": {
+	"bihaba-serve": {
 		prettyLabel: "bihaba-serve",
 		repoName: "bihaba-serve",
 		repoUrl: "https://github.com/boybarley/bihaba-serve",
