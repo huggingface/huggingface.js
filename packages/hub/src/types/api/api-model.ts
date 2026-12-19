@@ -36,6 +36,8 @@ export interface ApiModelInfo {
 	safetensors?: {
 		parameters: Record<string, number>;
 		total: number;
+		/** Total size in bytes of the safetensors weight files */
+		totalFileSize?: number;
 	};
 	siblings: Array<{ rfilename: string }>;
 	transformersInfo?: TransformersInfo;
