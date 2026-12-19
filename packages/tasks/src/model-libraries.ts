@@ -243,6 +243,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"npz"`,
 	},
+	"bihaba-serve": {
+		prettyLabel: "bihaba-serve",
+		repoName: "bihaba-serve",
+		repoUrl: "https://github.com/boybarley/bihaba-serve",
+		docsUrl: "https://github.com/boybarley/kisi-format",
+		filter: false,
+		countDownloads: `path_extension:"kisi4"`,
+	},
 	bionemo: {
 		prettyLabel: "BioNeMo",
 		repoName: "BioNeMo",
