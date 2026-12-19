@@ -2531,6 +2531,18 @@ output = output.to(torch.float32).div(torch.max(torch.abs(output))).clamp(-1, 1)
 torchaudio.save("output.wav", output, sample_rate)`,
 ];
 
+export const euphon_vad_r = (model: ModelData): string[] => [
+	`# pip install euphon-vad-r
+from euphon_vadr import Listener
+
+listener = Listener.from_pretrained("${model.id}")
+
+# 16 kHz mono float32 audio, in chunks of any size
+for user_chunk, agent_chunk in audio_stream():
+    for event in listener.push(user_chunk, agent_chunk):
+        print(event.to_json())  # speech_start, end_of_turn, barge_in, backchannel, ...`,
+];
+
 export const fastai = (model: ModelData): string[] => [
 	`from huggingface_hub import from_pretrained_fastai
 

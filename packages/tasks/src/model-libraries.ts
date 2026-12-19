@@ -666,6 +666,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pt"`,
 	},
+	"euphon-vad-r": {
+		prettyLabel: "Euphon VAD-R",
+		repoName: "Euphon VAD-R",
+		repoUrl: "https://huggingface.co/tetiai/euphon-vad-r",
+		snippets: snippets.euphon_vad_r,
+		filter: false,
+	},
 	f2edit: {
 		prettyLabel: "F2Edit",
 		repoName: "F2Edit",
