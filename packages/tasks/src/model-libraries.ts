@@ -668,7 +668,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 	},
 	"euphon-vad-r": {
 		prettyLabel: "Euphon VAD-R",
-		repoName: "euphon-vad-r",
+		repoName: "Euphon VAD-R",
 		repoUrl: "https://huggingface.co/tetiai/euphon-vad-r",
 		snippets: snippets.euphon_vad_r,
 		filter: false,
