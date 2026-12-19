@@ -432,8 +432,8 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		};
 		const snippet = snippetFunc(model);
 
-		expect((snippet[0].content as string[]).join("\n")).toEqual(`# Start the server (on Windows use ovms.exe):
-ovms --model_repository_path models \\
+		expect((snippet[0].content as string[]).join("\n")).toEqual(`# Start the server:
+./ovms/bin/ovms --model_repository_path models \\
 	--source_model "OpenVINO/Qwen3-8B-int4-ov" \\
 	--task text_generation \\
 	--rest_port 8000
@@ -461,8 +461,55 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		};
 		const snippet = snippetFunc(model);
 
-		expect(snippet[1].content[0]).toContain("--task embeddings");
-		expect(snippet[1].content[0]).toContain("openvino/model_server:latest");
+		expect(snippet[2].content[0]).toContain("--task embeddings");
+		expect(snippet[2].content[0]).toContain("openvino/model_server:latest");
+		expect(snippet[2].content[0]).not.toContain("--allowed_media_domains");
+	});
+
+	it("ovms vision model uses chat and allows the sample image domain", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS.ovms;
+		const model: ModelData = {
+			id: "OpenVINO/Qwen2.5-VL-7B-Instruct-int4-ov",
+			pipeline_tag: "image-text-to-text",
+			tags: ["openvino"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		for (const s of snippet) {
+			expect(s.content[0]).toContain("--allowed_media_domains cdn.britannica.com");
+		}
+		expect(snippet[0].content[1]).toContain("/v1/chat/completions");
+		expect(snippet[0].content[1]).toContain("image_url");
+	});
+
+	it("ovms windows command is a single line", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS.ovms;
+		const model: ModelData = {
+			id: "OpenVINO/Qwen3-8B-int4-ov",
+			pipeline_tag: "text-generation",
+			tags: ["openvino", "conversational"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect((snippet[1].content as string[]).join("\n")).toEqual(`# Start the server:
+.\\ovms\\ovms.exe --model_repository_path models --source_model "OpenVINO/Qwen3-8B-int4-ov" --task text_generation --rest_port 8000
+# Check that the model is ready:
+curl.exe http://localhost:8000/v1/models`);
+	});
+
+	it("ovms docker creates the model directory first", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS.ovms;
+		const model: ModelData = {
+			id: "OpenVINO/Qwen3-8B-int4-ov",
+			pipeline_tag: "text-generation",
+			tags: ["openvino", "conversational"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(snippet[2].content[0]).toMatch(/^mkdir -p models\ndocker run /);
 	});
 
 	it("links as a function", async () => {
