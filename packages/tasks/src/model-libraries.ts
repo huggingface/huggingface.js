@@ -1379,6 +1379,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.minicpmOcr,
 		filter: false,
 	},
+	miskal: {
+		prettyLabel: "Miskal",
+		repoName: "miskal",
+		repoUrl: "https://github.com/freyavoiceai/miskal",
+		filter: false,
+		countDownloads: `path_extension:"fry" OR path_extension:"lct2"`,
+	},
 	mitie: {
 		prettyLabel: "MITIE",
 		repoName: "MITIE",
