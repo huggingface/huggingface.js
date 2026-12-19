@@ -689,6 +689,7 @@ curl http://localhost:8000/v1/models`;
 			setup: `# Download and extract OpenVINO Model Server to ./ovms: ${OVMS_INSTALL_DOCS}`,
 			content: [
 				`# Start the server:
+mkdir -p models
 ./ovms/bin/ovms ${bashArgs("models")}`,
 				callCommand,
 			],
@@ -698,6 +699,7 @@ curl http://localhost:8000/v1/models`;
 			setup: `# Download and extract OpenVINO Model Server to .\\ovms: ${OVMS_INSTALL_DOCS}`,
 			content: [
 				`# Start the server:
+mkdir models
 .\\ovms\\ovms.exe ${windowsArgs}`,
 				`# Check that the model is ready:
 curl.exe http://localhost:8000/v1/models`,

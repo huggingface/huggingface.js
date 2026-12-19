@@ -433,6 +433,7 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		const snippet = snippetFunc(model);
 
 		expect((snippet[0].content as string[]).join("\n")).toEqual(`# Start the server:
+mkdir -p models
 ./ovms/bin/ovms --model_repository_path models \\
 	--source_model "OpenVINO/Qwen3-8B-int4-ov" \\
 	--task text_generation \\
@@ -494,6 +495,7 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		const snippet = snippetFunc(model);
 
 		expect((snippet[1].content as string[]).join("\n")).toEqual(`# Start the server:
+mkdir models
 .\\ovms\\ovms.exe --model_repository_path models --source_model "OpenVINO/Qwen3-8B-int4-ov" --task text_generation --rest_port 8000
 # Check that the model is ready:
 curl.exe http://localhost:8000/v1/models`);
