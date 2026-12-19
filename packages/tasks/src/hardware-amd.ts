@@ -382,6 +382,14 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		releaseYear: 2018,
 		aliases: ["Radeon Pro V340L"],
 	},
+	"Radeon Pro WX 3100": {
+		tflops: 1.25,
+		memory: [4],
+		gfxVersion: "gfx804",
+		msrp: 199,
+		power: 50,
+		releaseYear: 2017,
+	},
 	"Radeon Pro WX 2100": {
 		tflops: 1.25,
 		memory: [2],
@@ -487,5 +495,21 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		power: 120,
 		releaseYear: 2026,
 		aliases: ["Gorgon Halo", "Radeon 8065S"],
+	},
+	"RX 470": {
+		tflops: 4.94,
+		memory: [4, 8],
+		gfxVersion: "gfx803",
+		msrp: 179,
+		power: 120,
+		releaseYear: 2016,
+	},
+	"RX 460": {
+		tflops: 2.15,
+		memory: [2, 4],
+		gfxVersion: "gfx803",
+		msrp: 109,
+		power: 75,
+		releaseYear: 2016,
 	},
 };
