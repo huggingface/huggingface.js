@@ -149,6 +149,13 @@ export const AGENT_HARNESSES = {
 		description: "AWS's agentic IDE for spec-driven AI software development.",
 		envVars: { AGENT_CONTEXT_OUT: "*" },
 	},
+	omega: {
+		prettyLabel: "OMega",
+		repoUrl: "https://github.com/code10/OMega",
+		docsUrl: "https://github.com/code10/OMega#readme",
+		description: "Local-first AI agent harness with zero-port model execution, multi-model routing, and sandboxed tools.",
+		envVars: { OM_PROVIDER: "*", OM_WORKSPACE_DIR: "*" },
+	},
 	openclaw: {
 		prettyLabel: "OpenClaw",
 		repoUrl: "https://github.com/openclaw/openclaw",
