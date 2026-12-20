@@ -48,13 +48,13 @@ jobs:
       - run: |
           pnpm install --frozen-lockfile --filter .
           pnpm install --frozen-lockfile --filter ...[${{ steps.since.outputs.SINCE }}]...
-          pnpm --filter ...[${{ steps.since.outputs.SINCE }}]... build
+          pnpm --filter ...[${{ steps.since.outputs.SINCE }}]... --if-present build
       - name: "Checking lint errors"
         run: |
-          pnpm --filter ...[${{ steps.since.outputs.SINCE }}] lint:check
+          pnpm --filter ...[${{ steps.since.outputs.SINCE }}] --if-present lint:check
 
       - name: Check types
-        run: pnpm --filter ...[${{ steps.since.outputs.SINCE }}] check
+        run: pnpm --filter ...[${{ steps.since.outputs.SINCE }}] --if-present check
 
   format:
     permissions:
