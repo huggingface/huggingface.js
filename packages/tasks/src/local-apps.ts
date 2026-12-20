@@ -590,6 +590,24 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	];
 };
 
+const snippetSwarmLLM = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
+	return [
+		{
+			title: "Fetch the model",
+			setup: "# Install SwarmLLM from https://github.com/enapt/SwarmLLM/releases/latest and start it",
+			content: `swarmllm get-model ${model.id}${getQuantTag(filepath)}`,
+		},
+		{
+			title: "Chat with it",
+			setup: "# Check that the model's parts have arrived",
+			content: [
+				"swarmllm status",
+				"# then chat at http://localhost:8800, or use its OpenAI-compatible API at http://localhost:8800/v1",
+			].join("\n"),
+		},
+	];
+};
+
 /**
  * Add your new local app here.
  *
@@ -818,6 +836,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: isToolCallingLocalAgentModel,
 		snippet: snippetOpenClaw,
+	},
+	swarmllm: {
+		prettyLabel: "SwarmLLM",
+		docsUrl: "https://github.com/enapt/SwarmLLM",
+		mainTask: "text-generation",
+		displayOnModelPage: (model) => isLlamaCppGgufModel(model) && !isEmbeddingModel(model),
+		snippet: snippetSwarmLLM,
 	},
 } satisfies Record<string, LocalApp>;
 
