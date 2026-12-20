@@ -585,6 +585,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_filename:"source-identity" AND path_extension:"json"`,
 	},
+	"dudz-fusion": {
+		prettyLabel: "DudZ Fusion",
+		repoName: "DudZ-Fusion-Qwen3-4B",
+		repoUrl: "https://huggingface.co/jamescaden/DudZ-Fusion-Qwen3-4B",
+		docsUrl: "https://huggingface.co/jamescaden/DudZ-Fusion-Qwen3-4B#get-started-on-windows",
+		filter: false,
+		countDownloads: `path_extension:"mwready"`,
+	},
 	"dudz-kestrel": {
 		prettyLabel: "DudZ Kestrel",
 		repoName: "Kestrel",
