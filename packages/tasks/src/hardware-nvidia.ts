@@ -1068,7 +1068,7 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		tflops: 1.894, // float32 (GPU does not support native float16)
 		memory: [4],
 		computeCapability: 6.1,
-		msrp: 375,
+		msrp: 469,
 		power: 47,
 		releaseYear: 2017,
 	},
