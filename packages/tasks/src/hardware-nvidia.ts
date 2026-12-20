@@ -1080,6 +1080,14 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		power: 265,
 		releaseYear: 2018,
 	},
+	"Quadro RTX 3000 Mobile": {
+		tflops: 10.6,
+		memory: [6],
+		computeCapability: 7.5,
+		msrp: 700,
+		power: 80,
+		releaseYear: 2019,
+	},
 	"Quadro P1000": {
 		tflops: 1.894, // float32 (limited float16 support on Pascal cards)
 		memory: [4],
