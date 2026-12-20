@@ -107,6 +107,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.allennlp,
 		filter: true,
 	},
+	alphanovo: {
+		prettyLabel: "AlphaNovo",
+		repoName: "AlphaNovo",
+		repoUrl: "https://github.com/MannLabs/alphanovo",
+		snippets: snippets.alphanovo,
+		filter: false,
+		countDownloads: `path_extension:"ckpt"`,
+	},
 	amafloat: {
 		prettyLabel: "AmaFloat",
 		repoName: "AmaFloat",
