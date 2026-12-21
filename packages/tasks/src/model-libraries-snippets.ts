@@ -130,6 +130,15 @@ export const allennlp = (model: ModelData): string[] => {
 	return allennlpUnknown(model);
 };
 
+export const alphanovo = (model: ModelData): string[] => [
+	`pip install alphanovo
+hf download ${model.id} alphanovo.ckpt --local-dir checkpoints`,
+	`alphanovo-inference \\
+  inference.model.checkpoint=checkpoints/alphanovo.ckpt \\
+  inference.peak_path=run.raw \\
+  inference.output_path=outputs/run`,
+];
+
 export const araclip = (model: ModelData): string[] => [
 	`from araclip import AraClip
 

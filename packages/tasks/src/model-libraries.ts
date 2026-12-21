@@ -107,6 +107,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.allennlp,
 		filter: true,
 	},
+	alphanovo: {
+		prettyLabel: "AlphaNovo",
+		repoName: "AlphaNovo",
+		repoUrl: "https://github.com/MannLabs/alphanovo",
+		snippets: snippets.alphanovo,
+		filter: false,
+		countDownloads: `path_extension:"ckpt"`,
+	},
 	amafloat: {
 		prettyLabel: "AmaFloat",
 		repoName: "AmaFloat",
@@ -583,7 +591,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/skidneydudz/Kestrel",
 		docsUrl: "https://github.com/skidneydudz/Kestrel/tree/main/integration",
 		filter: false,
-		countDownloads: `path_extension:"kz" OR path_extension:"dosm"`,
+		countDownloads: `path_extension:"kz" OR path_extension:"dosm" OR path_extension:"dudz"`,
 	},
 	"duo-world-model": {
 		prettyLabel: "Duo",
