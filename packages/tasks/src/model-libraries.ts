@@ -601,6 +601,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"kz" OR path_extension:"dosm" OR path_extension:"dudz"`,
 	},
+	"dudz-photo": {
+		prettyLabel: "DudZ Photo Reader",
+		repoName: "DudZ Photo Reader",
+		repoUrl: "https://huggingface.co/jamescaden/DudZ-DreamShaper-8",
+		docsUrl: "https://huggingface.co/jamescaden/DudZ-DreamShaper-8#try-the-desktop-gpu-reader",
+		filter: false,
+		countDownloads: `path_extension:"dzphoto"`,
+	},
 	"duo-world-model": {
 		prettyLabel: "Duo",
 		repoName: "Duo",
