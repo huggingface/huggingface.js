@@ -600,6 +600,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"realization/dcp/.metadata" OR path:"realization/diffusion_pytorch_model.safetensors.index.json"`,
 	},
+	duolm: {
+		prettyLabel: "DuoLM",
+		repoName: "DuoLM",
+		repoUrl: "https://github.com/jiangLLM/DuoLM",
+		filter: false,
+		countDownloads: `path:"model.safetensors"`,
+	},
 	easydetect: {
 		prettyLabel: "easydetect",
 		repoName: "easydetect",
