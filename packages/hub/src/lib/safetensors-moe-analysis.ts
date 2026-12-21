@@ -1,0 +1,160 @@
+import type { TensorInfo, TensorName } from "./parse-safetensors-metadata";
+
+export interface MoeConfigFields {
+	/** Mixtral, Qwen-MoE, Llama 4, GPT-OSS... */
+	num_experts_per_tok?: number;
+	/** Alternative spelling */
+	num_experts_per_token?: number;
+	/** Switch Transformers */
+	num_selected_experts?: number;
+	num_local_experts?: number;
+	num_experts?: number;
+	/** DeepSeek */
+	n_routed_experts?: number;
+	/** ERNIE 4.5, DBRX */
+	moe_k?: number;
+	moe_top_k?: number;
+	moe_num_experts?: number;
+	/** Gemma 4 */
+	top_k_experts?: number;
+	/** Shared experts (DeepSeek, Qwen, ERNIE) */
+	n_shared_experts?: number;
+	num_shared_experts?: number;
+	moe_num_shared_experts?: number;
+}
+
+export interface MoeModelConfig extends MoeConfigFields {
+	text_config?: MoeConfigFields;
+	/** DBRX */
+	ffn_config?: MoeConfigFields;
+}
+
+/**
+ * MoE active parameters, counted with the `parameterCount` rules. The parts in
+ * `parameterCountByComponent` (MTP heads, lookup tables...) are left out.
+ */
+export interface MoeInfo {
+	numExperts: number;
+	topK: number;
+	/** Routed expert parameters / numExperts */
+	perExpert: number;
+	/** Everything but the routed experts: embeddings, attention, router, shared experts... */
+	alwaysActive: number;
+	/** alwaysActive + topK * perExpert */
+	active: number;
+	/** A shared expert runs beside the routed ones (DeepSeek, Qwen-MoE, Command-A...) */
+	hasSharedExpert: boolean;
+}
+
+function isPositiveSafeInteger(value: unknown): value is number {
+	return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
+}
+
+function getMoeConfig(
+	config: MoeModelConfig | null,
+): Pick<MoeInfo, "topK" | "numExperts" | "hasSharedExpert"> | undefined {
+	if (!config) {
+		return undefined;
+	}
+	const sources = [config, config.text_config, config.ffn_config].filter((source) => source !== undefined);
+	for (const source of sources) {
+		const topK = [
+			source.num_experts_per_tok,
+			source.num_experts_per_token,
+			source.num_selected_experts,
+			source.moe_k,
+			source.moe_top_k,
+			source.top_k_experts,
+		].find(isPositiveSafeInteger);
+		const numExperts = [
+			source.num_local_experts,
+			source.num_experts,
+			source.n_routed_experts,
+			source.moe_num_experts,
+		].find(isPositiveSafeInteger);
+		const hasSharedExpert = [source.n_shared_experts, source.num_shared_experts, source.moe_num_shared_experts].some(
+			isPositiveSafeInteger,
+		);
+		// Both from one config: mixing the root and `text_config` can make a false pair.
+		if (topK !== undefined && numExperts !== undefined && topK <= numExperts) {
+			return { topK, numExperts, hasSharedExpert };
+		}
+	}
+	return undefined;
+}
+
+/** `experts.{j}.`, or `experts.expert_{j}.` (Switch Transformers) */
+function getPerExpertIndex(name: string): number | null {
+	const match = /\.experts\.(?:expert_)?(\d+)\./.exec(name);
+	return match ? Number(match[1]) : null;
+}
+
+function isRoutedExpertTensor(name: string, info: TensorInfo, numExperts: number, expertIndex: number | null): boolean {
+	if (!name.includes(".experts.") || name.includes("shared_expert")) {
+		return false;
+	}
+	if (expertIndex !== null) {
+		return true;
+	}
+	// Stacked experts are recognized by their leading dimension, not their name.
+	if (info.shape[0] === numExperts) {
+		return true;
+	}
+	// DBRX flattens experts and intermediate size into the leading dimension.
+	return /\.experts\.mlp\.(?:w1|v1|w2)(?:\.|$)/.test(name) && info.shape[0] % numExperts === 0;
+}
+
+/** Splits per-tensor counts into routed experts and the rest; `undefined` if no known MoE layout. */
+export function computeMoeInfo(
+	tensorCounts: Iterable<[TensorName, TensorInfo, number]>,
+	config: MoeModelConfig | null,
+): MoeInfo | undefined {
+	const moeConfig = getMoeConfig(config);
+	if (!moeConfig) {
+		return undefined;
+	}
+
+	let total = 0;
+	let routedExpert = 0;
+	let hasSharedExpert = moeConfig.hasSharedExpert;
+	let hasStackedExperts = false;
+	const perExpertIndices = new Set<number>();
+
+	for (const [name, info, count] of tensorCounts) {
+		const expertIndex = getPerExpertIndex(name);
+		if (expertIndex !== null && (!Number.isSafeInteger(expertIndex) || expertIndex >= moeConfig.numExperts)) {
+			// An expert index past the config's count: the split would be wrong.
+			return undefined;
+		}
+		total += count;
+		if (isRoutedExpertTensor(name, info, moeConfig.numExperts, expertIndex)) {
+			routedExpert += count;
+			if (expertIndex === null) {
+				hasStackedExperts = true;
+			} else {
+				perExpertIndices.add(expertIndex);
+			}
+		} else if (name.includes("shared_expert")) {
+			hasSharedExpert = true;
+		}
+	}
+
+	if (routedExpert === 0) {
+		return undefined;
+	}
+	if (!hasStackedExperts && perExpertIndices.size !== moeConfig.numExperts) {
+		// A partial expert set can't give a per-expert average.
+		return undefined;
+	}
+
+	const perExpert = routedExpert / moeConfig.numExperts;
+	const alwaysActive = total - routedExpert;
+	return {
+		numExperts: moeConfig.numExperts,
+		topK: moeConfig.topK,
+		perExpert,
+		alwaysActive,
+		active: alwaysActive + moeConfig.topK * perExpert,
+		hasSharedExpert,
+	};
+}

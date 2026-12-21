@@ -2,16 +2,11 @@ import type { WidgetType } from "@huggingface/tasks";
 import { HF_HUB_URL } from "../config.js";
 import { HARDCODED_MODEL_INFERENCE_MAPPING } from "../providers/consts.js";
 import { EQUIVALENT_SENTENCE_TRANSFORMERS_TASKS } from "../providers/hf-inference.js";
-import type {
-	InferenceProvider,
-	InferenceProviderMappingEntry,
-	InferenceProviderOrPolicy,
-	ModelId,
-	Options,
-} from "../types.js";
+import type { InferenceProvider, InferenceProviderMappingEntry, InferenceTask, ModelId, Options } from "../types.js";
 import { typedInclude } from "../utils/typedInclude.js";
 import { InferenceClientHubApiError, InferenceClientInputError } from "../errors.js";
 import { getLogger } from "./logger.js";
+import { AUTO_ROUTER_TASKS, PROVIDERS } from "./getProviderHelper.js";
 
 export const inferenceProviderMappingCache = new Map<ModelId, InferenceProviderMappingEntry[]>();
 
@@ -130,15 +125,17 @@ export async function getInferenceProviderMapping(
 	},
 ): Promise<InferenceProviderMappingEntry | null> {
 	const logger = getLogger();
-	if (params.provider === ("auto" as InferenceProvider) && params.task === "conversational") {
-		// Special case for auto + conversational to avoid extra API calls
-		// Call directly the server-side auto router
+	if (
+		params.provider === ("auto" as InferenceProvider) &&
+		(params.task === "conversational" || params.task in AUTO_ROUTER_TASKS)
+	) {
+		// Special case for the server-side auto router, which resolves the Hub model id itself: no extra API call
 		return {
 			hfModelId: params.modelId,
 			provider: "auto",
 			providerId: params.modelId,
 			status: "live",
-			task: "conversational",
+			task: params.task,
 		};
 	}
 	if (HARDCODED_MODEL_INFERENCE_MAPPING[params.provider][params.modelId]) {
@@ -167,7 +164,7 @@ export async function getInferenceProviderMapping(
 }
 
 export async function resolveProvider(
-	provider?: InferenceProviderOrPolicy,
+	provider?: string,
 	modelId?: string,
 	endpointUrl?: string,
 	options?: Pick<Options, "fetch">,
@@ -191,11 +188,15 @@ export async function resolveProvider(
 			throw new InferenceClientInputError("Specifying a model is required when provider is 'auto'");
 		}
 		const mappings = await fetchInferenceProviderMappingForModel(modelId, undefined, options);
-		provider = mappings[0]?.provider as InferenceProvider | undefined;
+		const isDirect = (mapping: InferenceProviderMappingEntry) =>
+			!!PROVIDERS[mapping.provider as InferenceProvider]?.[mapping.task as InferenceTask];
+		const mapping = mappings.find((mapping) => isDirect(mapping) || mapping.task in AUTO_ROUTER_TASKS);
+		/// The other providers are OpenRouter's: the router picks one
+		provider = mapping && !isDirect(mapping) ? "auto" : mapping?.provider;
 		logger.log("Auto selected provider:", provider);
 	}
 	if (!provider) {
 		throw new InferenceClientInputError(`No Inference Provider available for model ${modelId}.`);
 	}
-	return provider;
+	return provider as InferenceProvider;
 }

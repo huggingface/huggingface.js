@@ -10,6 +10,12 @@ If you want to format the whole codebase, you can do `pnpm -r format` at the roo
 
 Other than that, we avoid runtime dependencies unless they're strictly needed. Even then, we prefer vendoring the code.
 
+## Issues and bug reports
+
+For every bug-related issue or PR, please state how the bug was discovered: did you hit it while using the libraries in a real-life situation (briefly describe the use case), or did you find it through static code analysis (reading the code, or running an AI agent or analysis tool on it)?
+
+**Issues and pull requests that originate only from a static analysis of the codebase are not welcome.** Reading the code (or running an AI agent or analysis tool on it) will always surface some theoretical edge cases, but fixing them adds review and maintenance cost for little benefit to our users. We are much more interested in contributions that come from a real failure that happened while using the libraries in a real use case: tell us what you were doing, what went wrong and how it affected you. Static-analysis findings with no real-world failure behind them will usually be closed.
+
 ## Pull requests
 
 Keep your changes scoped to the subject of the PR!
