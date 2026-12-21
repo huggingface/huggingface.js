@@ -107,6 +107,7 @@ interface ApiCollectionItemModel extends ApiCollectionItemBase {
 			| "table-to-text"
 			| "multiple-choice"
 			| "text-ranking"
+			| "decision"
 			| "text-retrieval"
 			| "time-series-forecasting"
 			| "text-to-video"
