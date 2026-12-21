@@ -896,14 +896,6 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		power: 75,
 		releaseYear: 2016,
 	},
-	M40: {
-		tflops: 6.83, // float32 (GPU does not support native float16)
-		memory: [12, 24],
-		computeCapability: 5.2,
-		msrp: 5_000,
-		power: 250,
-		releaseYear: 2015,
-	},
 	"GTX 980": {
 		tflops: 4.98, // float32 (GPU does not support native float16)
 		memory: [4],
@@ -1095,6 +1087,14 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		msrp: 7_000,
 		power: 300,
 		releaseYear: 2016,
+	},
+		M40: {
+		tflops: 6.83, // float32 (GPU does not support native float16)
+		memory: [12, 24],
+		computeCapability: 5.2,
+		msrp: 5_000,
+		power: 250,
+		releaseYear: 2015,
 	},
 	"Jetson T5000": {
 		tflops: 258.5, // half the sparse fp16 figure
