@@ -174,6 +174,18 @@ export function createPoser(
 			followers.set(reference, [...(followers.get(reference) ?? []), joint]);
 		}
 	}
+	// The joint each mimic takes along when set, but for a link that would close a loop: one joint of the loop leads the others.
+	const references = new Map<UsdJoint, UsdJoint>();
+	for (const joint of movable) {
+		const reference = joint.mimic?.gearing ? byPath.get(joint.mimic.reference) : undefined;
+		let above = reference;
+		while (above && above !== joint) {
+			above = references.get(above);
+		}
+		if (reference && !above) {
+			references.set(joint, reference);
+		}
+	}
 	const valueOf = (joint: UsdJoint) => values.get(joint.path) ?? joint.rest;
 
 	// The authored pose can lie outside the limits: it stays reachable.
@@ -192,18 +204,15 @@ export function createPoser(
 	/** The joint to move to put `joint` at `value`: itself, or the one its mimic chain starts from. Null if `positions` sets a joint it follows. */
 	function leaderOf(joint: UsdJoint, value: number, positions: Readonly<Record<string, number>>) {
 		value = clamp(joint, value);
-		const seen = new Set([joint]);
 		while (joint.mimic) {
-			const { reference, gearing, offset } = joint.mimic;
-			const next = byPath.get(reference);
-			if (!next || !gearing || seen.has(next)) {
+			const next = references.get(joint);
+			if (!next) {
 				break;
 			}
-			if (Object.hasOwn(positions, reference)) {
+			if (Object.hasOwn(positions, next.path)) {
 				return null;
 			}
-			seen.add(next);
-			value = clamp(next, -(value + offset) / gearing);
+			value = clamp(next, -(value + joint.mimic.offset) / joint.mimic.gearing);
 			joint = next;
 		}
 		return { joint, value };
@@ -223,6 +232,8 @@ export function createPoser(
 		setJointPositions(positions) {
 			// Checked before any is set, so a bad entry moves nothing.
 			const moves = new Map<UsdJoint, number>();
+			// Joints given a position through a mimic: it follows even if they are there already, as it may be authored out of step.
+			const led = new Set<UsdJoint>();
 			for (const [path, value] of Object.entries(positions)) {
 				const joint = byPath.get(path);
 				if (!joint) {
@@ -238,22 +249,29 @@ export function createPoser(
 				const leader = leaderOf(joint, value, positions);
 				if (leader) {
 					moves.set(leader.joint, leader.value);
+					if (leader.joint !== joint) {
+						led.add(leader.joint);
+					}
 				}
 			}
-			// Only a joint that moves takes its followers along: a lid opened by hand stays open while its pedal rests.
-			const settled = new Set(moves.keys());
-			const moved = [...moves].filter(([joint, value]) => value !== valueOf(joint)).map(([joint]) => joint);
+			const before = new Map(values);
 			for (const [joint, value] of moves) {
 				values.set(joint.path, value);
 			}
-			for (const joint of moved) {
+			// Only a joint that moves takes its followers along: a lid opened by hand stays open while its pedal rests.
+			const settled = new Set(moves.keys());
+			for (const joint of settled) {
+				const moved = valueOf(joint) !== (before.get(joint.path) ?? joint.rest);
 				for (const follower of followers.get(joint.path) ?? []) {
-					if (settled.has(follower)) {
-						continue; // Set in this call, or already followed in a loop of links.
+					// A settled one was set in this call, or already followed in a loop of links.
+					if (settled.has(follower) || !(moved || (follower.mimic && led.has(joint)))) {
+						continue;
 					}
-					settled.add(follower);
 					values.set(follower.path, clamp(follower, followedValue(follower, valueOf(joint))));
-					moved.push(follower);
+					settled.add(follower);
+					if (led.has(joint)) {
+						led.add(follower);
+					}
 				}
 			}
 			apply();
