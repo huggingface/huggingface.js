@@ -337,6 +337,18 @@ export interface LoadInfo {
 	readonly dependencies: readonly UsdDependency[];
 }
 
+/** A mesh as drawn once: a `THREE.Mesh`, or one instance of a `THREE.InstancedMesh`. */
+export interface UsdPart {
+	/** The mesh prim's path. */
+	readonly path: string;
+	/** The rigid body it moves with; null for one that never moves. */
+	readonly body: string | null;
+	/** Shares its geometry and materials with other parts: to highlight a part, draw a copy over it. */
+	readonly mesh: THREE.Mesh;
+	/** Which instance of `mesh` it is; null when `mesh` is not an `InstancedMesh`. */
+	readonly instanceId: number | null;
+}
+
 export interface LoadResult {
 	/** Y-up, in meters. */
 	readonly root: THREE.Group;
@@ -367,11 +379,23 @@ export interface LoadResult {
 	 */
 	getJointRange(path: string): readonly [number | null, number | null] | null;
 	/**
-	 * Where a rigid body, a frame in `info.physics.frames` or a drawn mesh under a body is now and which way it faces, after
+	 * Where a rigid body, a joint (its `frame0`), a frame in `info.physics.frames` or a drawn mesh under a body is now and which way it faces, after
 	 * `setJointPositions` and wherever `root` has been moved: in the scene's space, like `Object3D.matrixWorld` and so with `root`'s scale,
 	 * not the stage space of `info.physics`. Null for any other path.
 	 */
 	getWorldMatrix(path: string): THREE.Matrix4 | null;
+	/**
+	 * Where `setJointPositions(positions)` would put every rigid body, by path, without moving anything: as `getWorldMatrix` would
+	 * give it, e.g. to draw a ghost of a door open. Throws for what `setJointPositions` throws for.
+	 */
+	previewJointPositions(positions: Readonly<Record<string, number>>): Map<string, THREE.Matrix4>;
+	/**
+	 * The rigid bodies that move when a joint in `joints`, by path, does: its `own`, which hang from it, and those of the joints
+	 * `linked` to it. Null for any other path.
+	 */
+	getMovedBodies(path: string): { readonly own: readonly string[]; readonly linked: readonly string[] } | null;
+	/** The meshes drawn for a rigid body, by path, without those of bodies nested under it. */
+	getParts(body: string): readonly UsdPart[];
 	/** Frees geometries, materials and textures and stops any textures still streaming. */
 	dispose(): void;
 }
@@ -395,6 +419,15 @@ export interface ToBlobOptions {
 	height?: number | undefined;
 }
 
+/** What `viewer.pick` found. */
+export interface PickResult {
+	readonly part: UsdPart;
+	/** The joint to move to drag the part: the nearest one above its body in `joints`; null when nothing moves it. */
+	readonly joint: UsdJoint | null;
+	/** Where on the part, in the scene's space. */
+	readonly point: THREE.Vector3;
+}
+
 export interface Viewer {
 	readonly renderer: THREE.WebGLRenderer;
 	readonly scene: THREE.Scene;
@@ -408,6 +441,12 @@ export interface Viewer {
 	 * default: the canvas's). Rejects when the viewer is disposed or its WebGL context is lost.
 	 */
 	toBlob(options?: ToBlobOptions): Promise<Blob>;
+	/**
+	 * The part of the current stage drawn at a point of the page (a pointer event's `clientX` and `clientY`); null when there is none.
+	 * It renders one pixel and waits for it: fine for each pointer move, but once a frame at most. Use it instead of `THREE.Raycaster`, which
+	 * cannot read the stage's meshes: their vertices are only on the GPU.
+	 */
+	pick(clientX: number, clientY: number): PickResult | null;
 	/** Removes and frees the current stage, and aborts any load in flight. */
 	clear(): void;
 	/** Points the camera at `object`, by default the current stage. */

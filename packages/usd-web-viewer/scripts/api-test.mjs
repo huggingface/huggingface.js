@@ -325,6 +325,93 @@ test("framing drops the orbit and pan still easing out, so the camera stays wher
 	assert.ok(out < 1e-6, `the camera drifted ${out} from its framed pose`);
 });
 
+test("pick finds the front part under the pointer, posed, instanced or in an offset view, and leaves the renderer as it was", async () => {
+	const usda = `#usda 1.0
+(
+	defaultPrim = "Root"
+	metersPerUnit = 1
+	upAxis = "Y"
+)
+def Xform "Root" {
+	def Xform "Slider" (prepend apiSchemas = ["PhysicsRigidBodyAPI"]) {
+		double3 xformOp:translate = (0, 0, 2)
+		uniform token[] xformOpOrder = ["xformOp:translate"]
+		def Cube "Mesh" { double size = 1 }
+	}
+	def PointInstancer "Row" {
+		int[] protoIndices = [0, 0, 0, 0, 0]
+		point3f[] positions = [(0, 0, 0), (2, 0, 0), (4, 0, 0), (6, 0, 0), (8, 0, 0)]
+		rel prototypes = </Root/Row/Block>
+		def Cube "Block" { double size = 1 }
+	}
+	def PhysicsPrismaticJoint "Slide" {
+		uniform token physics:axis = "X"
+		rel physics:body1 = </Root/Slider>
+		point3f physics:localPos0 = (0, 0, 2)
+	}
+}`;
+	const result = await page.evaluate(
+		async ([module, usda]) => {
+			const { createViewer } = await import(module);
+			const container = document.body.appendChild(document.createElement("div"));
+			container.style.cssText = "position:fixed;left:40px;top:30px;width:400px;height:300px";
+			const viewer = createViewer(container);
+			const at = (x, y, z) => {
+				viewer.camera.updateMatrixWorld();
+				const p = viewer.controls.target.clone().set(x, y, z).project(viewer.camera);
+				return [40 + ((p.x + 1) / 2) * 400, 30 + ((1 - p.y) / 2) * 300];
+			};
+			const pick = (...point) => {
+				const hit = viewer.pick(...at(...point));
+				return (
+					hit && [
+						hit.part.path,
+						hit.part.instanceId,
+						hit.joint?.path ?? null,
+						hit.point.toArray().map((v) => +v.toFixed(2)),
+					]
+				);
+			};
+			const empty = viewer.pick(100, 100);
+			const loaded = await viewer.load("a.usda", { files: new Map([["a.usda", new Blob([usda])]]) });
+			viewer.controls.enableDamping = false;
+			viewer.controls.target.set(2, 0, 0);
+			viewer.camera.position.set(2, 0, 14);
+			viewer.controls.update();
+			const instanced = loaded.root.children.some((mesh) => mesh.isInstancedMesh);
+			const front = pick(0.1, 0.2, 2.5);
+			const instance = pick(4.1, -0.2, 0.5);
+			loaded.setJointPositions({ "/Root/Slide": 4 });
+			const uncovered = pick(0.1, 0.2, 0.5);
+			const moved = pick(4.1, 0.2, 2.5);
+			viewer.camera.setViewOffset(400, 300, 60, -20, 400, 300);
+			const offset = pick(4.1, 0.2, 2.5);
+			const view = { ...viewer.camera.view };
+			const state = [viewer.renderer.getRenderTarget(), viewer.renderer.getClearAlpha(), view.offsetX, view.width];
+			const nothing = [pick(2, 3, 0), viewer.pick(10, 10)];
+			viewer.clear();
+			const cleared = viewer.pick(...at(4.1, 0.2, 2.5));
+			viewer.dispose();
+			container.remove();
+			return { empty, instanced, front, instance, uncovered, moved, offset, state, nothing, cleared };
+		},
+		[MODULE, usda],
+	);
+	const slider = ["/Root/Slider/Mesh", null, "/Root/Slide"];
+	assert.deepEqual(result, {
+		empty: null,
+		instanced: true,
+		front: [...slider, [0.1, 0.2, 2.5]],
+		instance: ["/Root/Row/Block[2]", 2, null, [4.1, -0.2, 0.5]],
+		uncovered: ["/Root/Row/Block[0]", 0, null, [0.1, 0.2, 0.5]],
+		moved: [...slider, [4.1, 0.2, 2.5]],
+		offset: [...slider, [4.1, 0.2, 2.5]],
+		state: [null, 0, 60, 400],
+		nothing: [null, null],
+		cleared: null,
+	});
+});
+
 test("loads sharing one caller signal leave no listener on it once complete", async () => {
 	const live = await page.evaluate(
 		async ([module, url]) => {

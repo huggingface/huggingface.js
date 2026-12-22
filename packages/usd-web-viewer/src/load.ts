@@ -2,8 +2,8 @@ import * as THREE from "three";
 import { UsdLoadError } from "./errors.js";
 import { OUT_OF_MEMORY, localKey, localUrl } from "./load-core.js";
 import { createPoser } from "./pose.js";
-import { SHOW } from "./show.js";
-import type { InternalOptions } from "./show.js";
+import { PICKING, SHOW } from "./show.js";
+import type { InternalOptions, InternalResult } from "./show.js";
 import { applyFallback, attachTexture, configureTexture, createMaterial, variant } from "./materials.js";
 import type { UsdMaterial } from "./materials.js";
 import type {
@@ -285,7 +285,7 @@ export async function loadUsd(url: string, options: LoadOptions = {}): Promise<L
 	worker.postMessage(request);
 
 	const scene = await scenePromise;
-	return {
+	const result: InternalResult = {
 		root: scene.root,
 		info: scene.info as LoadInfo,
 		complete,
@@ -295,11 +295,16 @@ export async function loadUsd(url: string, options: LoadOptions = {}): Promise<L
 		getJointPositions: scene.poser.getJointPositions,
 		getJointRange: scene.poser.getJointRange,
 		getWorldMatrix: scene.poser.getWorldMatrix,
+		previewJointPositions: scene.poser.previewJointPositions,
+		getMovedBodies: scene.poser.getMovedBodies,
+		getParts: scene.poser.getParts,
+		[PICKING]: scene.poser,
 		dispose() {
 			stop(aborted());
 			scene.dispose();
 		},
 	};
+	return result;
 }
 
 type BuiltScene = ReturnType<typeof buildScene>;

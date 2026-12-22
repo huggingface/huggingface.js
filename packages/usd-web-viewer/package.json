@@ -21,7 +21,7 @@
 	},
 	"files": [
 		"dist",
-		"!dist/esm/{hub-prefetch,load-core,materials,meta,show}.d.ts",
+		"!dist/esm/{hub-prefetch,load-core,materials,meta,pick,show}.d.ts",
 		"LICENSE",
 		"THIRD_PARTY_LICENSES"
 	],

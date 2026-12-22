@@ -1,11 +1,15 @@
 import * as THREE from "three";
-import type { LoadResult, UsdFrame, UsdJoint, UsdRigidBody } from "./types.js";
+import type { LoadResult, UsdFrame, UsdJoint, UsdPart, UsdRigidBody } from "./types.js";
 
-/** A drawn copy of a mesh: a `THREE.Mesh`, or one instance of a `THREE.InstancedMesh`. */
-interface Target {
-	mesh: THREE.Mesh;
-	index: number | null;
+interface Target extends UsdPart {
 	rest: THREE.Matrix4;
+}
+
+/** A joint that moves a body, and its frame in the authored pose. */
+interface Edge {
+	joint: UsdJoint;
+	body: string;
+	frame: THREE.Matrix4;
 }
 
 /** What `setJointPositions` can move: an enabled revolute or prismatic joint that moves a body. */
@@ -27,9 +31,22 @@ export function createPoser(
 	metersPerUnit: number,
 ): Pick<
 	LoadResult,
-	"joints" | "setJointPositions" | "resetJointPositions" | "getJointPositions" | "getJointRange" | "getWorldMatrix"
-> {
-	const values = new Map<string, number>();
+	| "joints"
+	| "setJointPositions"
+	| "resetJointPositions"
+	| "previewJointPositions"
+	| "getJointPositions"
+	| "getJointRange"
+	| "getMovedBodies"
+	| "getParts"
+	| "getWorldMatrix"
+> & {
+	/** Every drawn mesh, on a body or not. */
+	allParts(): readonly UsdPart[];
+	/** The joint that moves a body: the nearest one above it that can be posed. */
+	jointOf(body: string): UsdJoint | null;
+} {
+	let values: ReadonlyMap<string, number> = new Map();
 	let state: ReturnType<typeof prepare> | null = null;
 	// Each body's move from its rest pose, once anything has been posed.
 	let deltas = new Map<string, THREE.Matrix4>();
@@ -38,19 +55,25 @@ export function createPoser(
 	function prepare() {
 		const bodyPaths = bodies.map((b) => b.path).sort((a, b) => b.length - a.length);
 		const ownerOf = (path: string) => bodyPaths.find((b) => path === b || path.startsWith(b + "/"));
+		const parts: UsdPart[] = [];
 		const targets = new Map<string, Target[]>();
 		// Where each prim `getWorldMatrix` can read is in the authored pose, and the body that moves it.
 		const places = new Map<string, { body: string; rest: THREE.Matrix4 }>();
 		const place = (path: string, body: string, rest: THREE.Matrix4) => places.set(path, { body, rest });
-		const add = (path: string, target: Target) => {
+		const add = (path: string, mesh: THREE.Mesh, instanceId: number | null, rest: THREE.Matrix4) => {
 			const body = ownerOf(path);
+			const target = { path, body: body ?? null, mesh, instanceId, rest };
+			parts.push(target);
 			if (body) {
 				targets.set(body, [...(targets.get(body) ?? []), target]);
-				place(path, body, target.rest);
+				place(path, body, rest);
 			}
 		};
 		for (const { path, world } of bodies) {
 			place(path, path, new THREE.Matrix4().fromArray(world));
+		}
+		for (const { path, body0, frame0 } of joints) {
+			place(path, body0 ?? "", new THREE.Matrix4().fromArray(frame0));
 		}
 		for (const { path, body, world } of frames) {
 			place(path, body, new THREE.Matrix4().fromArray(world));
@@ -60,14 +83,14 @@ export function createPoser(
 			if (child instanceof THREE.InstancedMesh) {
 				(child.userData.paths as string[]).forEach((path, index) => {
 					child.getMatrixAt(index, matrix);
-					add(path, { mesh: child, index, rest: matrix.clone() });
+					add(path, child, index, matrix.clone());
 				});
 			} else if (child instanceof THREE.Mesh) {
-				add(child.name, { mesh: child, index: null, rest: child.matrix.clone() });
+				add(child.name, child, null, child.matrix.clone());
 			}
 		}
 		// Joints that move a body, by the body they hang from; the world is "".
-		const children = new Map<string, { joint: UsdJoint; body: string; frame: THREE.Matrix4 }[]>();
+		const children = new Map<string, Edge[]>();
 		const moved = new Set<string>();
 		for (const joint of joints) {
 			if (!joint.enabled || !joint.body1 || !["revolute", "prismatic", "fixed"].includes(joint.kind)) {
@@ -97,17 +120,29 @@ export function createPoser(
 		// The walk starts from whatever no joint moves: the world, static bodies,
 		// and prims a joint hangs from that are not rigid bodies.
 		const roots = [...new Set(["", ...bodies.map((b) => b.path), ...children.keys()])].filter((b) => !moved.has(b));
-		return { targets, places, children, roots };
+		// Every body after the one it hangs from. The first path to a body wins: a second one closes a loop.
+		const walk = new Map<string, { edge: Edge; parent: string } | null>();
+		const queue: { body: string; from: { edge: Edge; parent: string } | null }[] = roots.map((body) => ({
+			body,
+			from: null,
+		}));
+		for (const { body, from } of queue) {
+			if (!walk.has(body)) {
+				walk.set(body, from);
+				queue.push(...(children.get(body) ?? []).map((edge) => ({ body: edge.body, from: { edge, parent: body } })));
+			}
+		}
+		return { parts, targets, places, walk };
 	}
 
 	const motion = new THREE.Matrix4();
 	const inverse = new THREE.Matrix4();
-	function jointMotion(joint: UsdJoint, out: THREE.Matrix4) {
+	function jointMotion(joint: UsdJoint, positions: ReadonlyMap<string, number>, out: THREE.Matrix4) {
 		out.identity();
 		if (joint.kind !== "revolute" && joint.kind !== "prismatic") {
 			return out;
 		}
-		const delta = (values.get(joint.path) ?? joint.rest) - joint.rest;
+		const delta = (positions.get(joint.path) ?? joint.rest) - joint.rest;
 		if (joint.kind === "revolute") {
 			return out.makeRotationAxis(AXES[joint.axis], THREE.MathUtils.degToRad(delta));
 		}
@@ -115,30 +150,29 @@ export function createPoser(
 		return out.makeTranslation(along.x, along.y, along.z);
 	}
 
+	/** Each body's move from its rest pose: its parent's, then the joint's motion about the joint frame (frame · motion · frame⁻¹). */
+	function deltasAt(positions: ReadonlyMap<string, number>) {
+		state ??= prepare();
+		const moves = new Map<string, THREE.Matrix4>();
+		for (const [body, from] of state.walk) {
+			const delta = new THREE.Matrix4();
+			if (from) {
+				const { joint, frame } = from.edge;
+				delta
+					.copy(moves.get(from.parent) as THREE.Matrix4)
+					.multiply(frame)
+					.multiply(jointMotion(joint, positions, motion))
+					.multiply(inverse.copy(frame).invert());
+			}
+			moves.set(body, delta);
+		}
+		return moves;
+	}
+
 	function apply() {
 		state ??= prepare();
-		const { targets, children, roots } = state;
-		// Each body's move from its rest pose: its parent's, then the joint's
-		// motion about the joint frame (frame · motion · frame⁻¹).
-		deltas = new Map();
-		const queue = roots.map((body) => ({ body, delta: new THREE.Matrix4() }));
-		for (let next = queue.shift(); next; next = queue.shift()) {
-			const { body, delta } = next;
-			if (deltas.has(body)) {
-				continue; // A loop closure: the first path to a body wins.
-			}
-			deltas.set(body, delta);
-			for (const edge of children.get(body) ?? []) {
-				queue.push({
-					body: edge.body,
-					delta: delta
-						.clone()
-						.multiply(edge.frame)
-						.multiply(jointMotion(edge.joint, motion))
-						.multiply(inverse.copy(edge.frame).invert()),
-				});
-			}
-		}
+		const { targets } = state;
+		deltas = deltasAt(values);
 		const touched = new Set<THREE.Mesh>();
 		const placed = new THREE.Matrix4();
 		for (const [body, list] of targets) {
@@ -146,13 +180,13 @@ export function createPoser(
 			if (!delta) {
 				continue;
 			}
-			for (const { mesh, index, rest } of list) {
+			for (const { mesh, instanceId, rest } of list) {
 				placed.multiplyMatrices(delta, rest);
-				if (index === null) {
+				if (instanceId === null) {
 					mesh.matrix.copy(placed);
 					mesh.matrixWorldNeedsUpdate = true;
 				} else {
-					(mesh as THREE.InstancedMesh).setMatrixAt(index, placed);
+					(mesh as THREE.InstancedMesh).setMatrixAt(instanceId, placed);
 					touched.add(mesh);
 				}
 			}
@@ -174,7 +208,7 @@ export function createPoser(
 			followers.set(reference, [...(followers.get(reference) ?? []), joint]);
 		}
 	}
-	const valueOf = (joint: UsdJoint) => values.get(joint.path) ?? joint.rest;
+	const valueOf = (joint: UsdJoint, positions = values) => positions.get(joint.path) ?? joint.rest;
 
 	// The authored pose can lie outside the limits: it stays reachable.
 	function rangeOf(joint: UsdJoint): [number | null, number | null] {
@@ -219,45 +253,105 @@ export function createPoser(
 			: value;
 	}
 
+	/** Where every joint is once `positions` are set. */
+	function solve(positions: Readonly<Record<string, number>>): ReadonlyMap<string, number> {
+		// Checked before any is set, so a bad entry moves nothing.
+		const moves = new Map<UsdJoint, number>();
+		for (const [path, value] of Object.entries(positions)) {
+			const joint = byPath.get(path);
+			if (!joint) {
+				throw new Error(
+					joints.some((j) => j.path === path)
+						? `${path} cannot be posed: only enabled revolute and prismatic joints with a body1 can`
+						: `no joint at ${path}`,
+				);
+			}
+			if (!Number.isFinite(value)) {
+				throw new RangeError(`a joint position must be a finite number, got ${value}`);
+			}
+			const leader = leaderOf(joint, value, positions);
+			if (leader) {
+				moves.set(leader.joint, leader.value);
+			}
+		}
+		const next = new Map(values);
+		// Only a joint that moves takes its followers along: a lid opened by hand stays open while its pedal rests.
+		const settled = new Set(moves.keys());
+		const moved = [...moves].filter(([joint, value]) => value !== valueOf(joint)).map(([joint]) => joint);
+		for (const [joint, value] of moves) {
+			next.set(joint.path, value);
+		}
+		for (const joint of moved) {
+			for (const follower of followers.get(joint.path) ?? []) {
+				if (settled.has(follower)) {
+					continue; // Set in this call, or already followed in a loop of links.
+				}
+				settled.add(follower);
+				next.set(follower.path, clamp(follower, followedValue(follower, valueOf(joint, next))));
+				moved.push(follower);
+			}
+		}
+		return next;
+	}
+
+	const inScene = (matrix: THREE.Matrix4) => {
+		root.updateWorldMatrix(true, false);
+		return matrix.premultiply(root.matrixWorld);
+	};
+
 	return {
 		joints: movable,
 		setJointPositions(positions) {
-			// Checked before any is set, so a bad entry moves nothing.
-			const moves = new Map<UsdJoint, number>();
-			for (const [path, value] of Object.entries(positions)) {
-				const joint = byPath.get(path);
-				if (!joint) {
-					throw new Error(
-						joints.some((j) => j.path === path)
-							? `${path} cannot be posed: only enabled revolute and prismatic joints with a body1 can`
-							: `no joint at ${path}`,
-					);
-				}
-				if (!Number.isFinite(value)) {
-					throw new RangeError(`a joint position must be a finite number, got ${value}`);
-				}
-				const leader = leaderOf(joint, value, positions);
-				if (leader) {
-					moves.set(leader.joint, leader.value);
-				}
-			}
-			// Only a joint that moves takes its followers along: a lid opened by hand stays open while its pedal rests.
-			const settled = new Set(moves.keys());
-			const moved = [...moves].filter(([joint, value]) => value !== valueOf(joint)).map(([joint]) => joint);
-			for (const [joint, value] of moves) {
-				values.set(joint.path, value);
-			}
-			for (const joint of moved) {
-				for (const follower of followers.get(joint.path) ?? []) {
-					if (settled.has(follower)) {
-						continue; // Set in this call, or already followed in a loop of links.
-					}
-					settled.add(follower);
-					values.set(follower.path, clamp(follower, followedValue(follower, valueOf(joint))));
-					moved.push(follower);
-				}
-			}
+			values = solve(positions);
 			apply();
+		},
+		previewJointPositions(positions) {
+			const moves = deltasAt(solve(positions));
+			return new Map(
+				bodies.map(({ path, world }) => {
+					const matrix = new THREE.Matrix4().fromArray(world);
+					return [path, inScene(matrix.premultiply(moves.get(path) ?? new THREE.Matrix4()))];
+				}),
+			);
+		},
+		getMovedBodies(path) {
+			const joint = byPath.get(path);
+			if (!joint) {
+				return null;
+			}
+			state ??= prepare();
+			// A mimic joint takes its reference along, and everything that follows that.
+			const linkedJoints = new Set([leaderOf(joint, joint.rest, {})?.joint ?? joint]);
+			for (const { path: reference } of linkedJoints) {
+				followers.get(reference)?.forEach((follower) => linkedJoints.add(follower));
+			}
+			const own = new Set<string>();
+			const linked = new Set<string>();
+			for (const [body, from] of state.walk) {
+				if (from && (from.edge.joint === joint || own.has(from.parent))) {
+					own.add(body);
+				} else if (from && (linkedJoints.has(from.edge.joint) || linked.has(from.parent))) {
+					linked.add(body);
+				}
+			}
+			return { own: [...own], linked: [...linked] };
+		},
+		getParts(body) {
+			state ??= prepare();
+			return state.targets.get(body) ?? [];
+		},
+		allParts() {
+			state ??= prepare();
+			return state.parts;
+		},
+		jointOf(body) {
+			state ??= prepare();
+			for (let from = state.walk.get(body); from; from = state.walk.get(from.parent)) {
+				if (posable(from.edge.joint)) {
+					return from.edge.joint;
+				}
+			}
+			return null;
 		},
 		getJointRange(path) {
 			const joint = byPath.get(path);
@@ -277,11 +371,10 @@ export function createPoser(
 			if (delta) {
 				matrix.premultiply(delta);
 			}
-			root.updateWorldMatrix(true, false);
-			return matrix.premultiply(root.matrixWorld);
+			return inScene(matrix);
 		},
 		resetJointPositions() {
-			values.clear();
+			values = new Map();
 			if (state) {
 				apply();
 			}

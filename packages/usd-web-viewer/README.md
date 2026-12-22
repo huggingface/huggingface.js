@@ -56,6 +56,15 @@ resetJointPositions(); // back to the authored pose
 
 Links are read from PhysX and Newton mimic joints and from SimReady's OmniGraph joint couplings. A mimic joint and the one it follows always move together, whichever you set; a coupling is one-way, so a bin's lid can also be opened without its pedal. Many SimReady assets ship their PhysX links in a variant that is off by default: load with `variants: { PhysX: 'Enabled' }` to read them.
 
+To let people grab parts and show what a joint moves:
+
+```js
+const hit = viewer.pick(event.clientX, event.clientY); // { part, joint, point } under the pointer, or null; joint is the one to move
+getMovedBodies(path); // { own, linked }: the bodies that move with a joint, and with the joints linked to it
+getParts('/Robotiq_2F_85/left_fingertip'); // the meshes drawn for a body, e.g. to draw a highlight over them
+previewJointPositions({ [path]: 40 }); // where every body would be, as a Map of THREE.Matrix4, without moving anything
+```
+
 Posing is kinematic only (no collisions or gravity) and cheap enough for every frame of a slider drag or a recording.
 
 ## Options

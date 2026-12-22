@@ -3,10 +3,11 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { UsdLoadError } from "./errors.js";
 import { loadUsd } from "./load.js";
-import { SHOW } from "./show.js";
-import type { InternalOptions } from "./show.js";
+import { createPicker } from "./pick.js";
+import { PICKING, SHOW } from "./show.js";
+import type { InternalOptions, InternalResult } from "./show.js";
 import type { SceneMeta } from "./meta.js";
-import type { LoadOptions, LoadProgress, LoadResult, Viewer, ViewerOptions } from "./types.js";
+import type { LoadOptions, LoadProgress, Viewer, ViewerOptions } from "./types.js";
 
 /**
  * A ready-made viewer: renderer, studio lighting, orbit controls and
@@ -99,7 +100,9 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 	observer.observe(container);
 	resize();
 
-	let current: LoadResult | null = null;
+	let current: InternalResult | null = null;
+	// Built on the first pick of a stage.
+	let picker: ReturnType<typeof createPicker> | null = null;
 	// The load in flight; a newer load or dispose aborts it.
 	let pending: AbortController | null = null;
 	// The arguments of the load last shown, to load again after a lost context.
@@ -109,6 +112,8 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 			return;
 		}
 		scene.remove(current.root);
+		picker?.dispose();
+		picker = null;
 		current.dispose();
 		current = null;
 		requestRender();
@@ -192,8 +197,8 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 			};
 			try {
 				const internal: InternalOptions = { ...loadOptions, signal: controller.signal, onProgress, [SHOW]: show };
-				const loaded = await loadUsd(url, internal);
-				const result: LoadResult = {
+				const loaded = (await loadUsd(url, internal)) as InternalResult;
+				const result: InternalResult = {
 					...loaded,
 					setJointPositions(positions) {
 						loaded.setJointPositions(positions);
@@ -265,6 +270,17 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 			}
 			return blob;
 		},
+		pick(clientX, clientY) {
+			const { left, top, width, height } = canvas.getBoundingClientRect();
+			const [x, y] = [clientX - left, clientY - top];
+			if (!current || renderer.getContext().isContextLost() || x < 0 || y < 0 || x >= width || y >= height) {
+				return null;
+			}
+			const { allParts, jointOf } = current[PICKING];
+			picker ??= createPicker(current.root, allParts());
+			const hit = picker.pick(renderer, camera, x, y);
+			return hit && { ...hit, joint: hit.part.body === null ? null : jointOf(hit.part.body) };
+		},
 		/** Removes and frees the current stage, and aborts any load in flight. */
 		clear() {
 			last = null;
@@ -285,6 +301,7 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 			}
 			disposed = true;
 			pending?.abort();
+			picker?.dispose();
 			if (current) {
 				current.dispose();
 			}
