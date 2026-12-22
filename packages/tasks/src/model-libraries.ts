@@ -894,6 +894,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/fudan-generative-vision/hallo",
 		countDownloads: `path:"hallo/net.pth"`,
 	},
+	hatchfinder: {
+    prettyLabel: "HatchFinder",
+    repoName: "HatchFinder",
+    repoUrl: "https://github.com/GreenMap-chan/hatch-finder",
+    filter: false,
+    countDownloads: `path_extension:"pt"`,
+	},
 	"minimax-h3": {
 		prettyLabel: "MiniMax H3",
 		repoName: "MiniMax-H3",
