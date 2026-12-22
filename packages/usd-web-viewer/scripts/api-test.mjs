@@ -344,6 +344,11 @@ def Xform "Root" {
 		rel prototypes = </Root/Row/Block>
 		def Cube "Block" { double size = 1 }
 	}
+	def Mesh "Culled" {
+		point3f[] points = [(4.3, -1, 3), (4.3, 1, 3), (6.3, 1, 3), (6.3, -1, 3)]
+		int[] faceVertexCounts = [4]
+		int[] faceVertexIndices = [0, 1, 2, 3]
+	}
 	def PhysicsPrismaticJoint "Slide" {
 		uniform token physics:axis = "X"
 		rel physics:body1 = </Root/Slider>
@@ -381,6 +386,7 @@ def Xform "Root" {
 			const instanced = loaded.root.children.some((mesh) => mesh.isInstancedMesh);
 			const front = pick(0.1, 0.2, 2.5);
 			const instance = pick(4.1, -0.2, 0.5);
+			const behindCulled = pick(6.1, 0.2, 0.5);
 			loaded.setJointPositions({ "/Root/Slide": 4 });
 			const uncovered = pick(0.1, 0.2, 0.5);
 			const moved = pick(4.1, 0.2, 2.5);
@@ -389,11 +395,32 @@ def Xform "Root" {
 			const view = { ...viewer.camera.view };
 			const state = [viewer.renderer.getRenderTarget(), viewer.renderer.getClearAlpha(), view.offsetX, view.width];
 			const nothing = [pick(2, 3, 0), viewer.pick(10, 10)];
+			const [x, y] = at(4.1, 0.2, 2.5);
+			container.style.transform = "scale(0.5)";
+			container.style.transformOrigin = "0 0";
+			const scaled = viewer.pick(40 + (x - 40) / 2, 30 + (y - 30) / 2)?.part.path;
+			container.style.transform = "";
+			loaded.root.visible = false;
+			const hidden = viewer.pick(x, y);
 			viewer.clear();
-			const cleared = viewer.pick(...at(4.1, 0.2, 2.5));
+			const cleared = viewer.pick(x, y);
 			viewer.dispose();
 			container.remove();
-			return { empty, instanced, front, instance, uncovered, moved, offset, state, nothing, cleared };
+			return {
+				empty,
+				instanced,
+				front,
+				instance,
+				behindCulled,
+				uncovered,
+				moved,
+				offset,
+				state,
+				nothing,
+				scaled,
+				hidden,
+				cleared,
+			};
 		},
 		[MODULE, usda],
 	);
@@ -403,11 +430,14 @@ def Xform "Root" {
 		instanced: true,
 		front: [...slider, [0.1, 0.2, 2.5]],
 		instance: ["/Root/Row/Block[2]", 2, null, [4.1, -0.2, 0.5]],
+		behindCulled: ["/Root/Row/Block[3]", 3, null, [6.1, 0.2, 0.5]],
 		uncovered: ["/Root/Row/Block[0]", 0, null, [0.1, 0.2, 0.5]],
 		moved: [...slider, [4.1, 0.2, 2.5]],
 		offset: [...slider, [4.1, 0.2, 2.5]],
 		state: [null, 0, 60, 400],
 		nothing: [null, null],
+		scaled: "/Root/Slider/Mesh",
+		hidden: null,
 		cleared: null,
 	});
 });

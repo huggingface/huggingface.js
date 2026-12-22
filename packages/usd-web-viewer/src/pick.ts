@@ -48,7 +48,8 @@ export function createPicker(
 			uniforms: { firstId: { value: index + 1 }, depth },
 			vertexShader: VERTEX,
 			fragmentShader: FRAGMENT,
-			side: THREE.DoubleSide,
+			// Culls what the mesh's own does; its materials share their side.
+			side: (Array.isArray(mesh.material) ? mesh.material[0] : mesh.material).side,
 			blending: THREE.NoBlending,
 		});
 		let standIn = new THREE.Mesh(mesh.geometry, material);
@@ -60,7 +61,6 @@ export function createPicker(
 		}
 		standIn.frustumCulled = false;
 		standIn.matrixAutoUpdate = false;
-		standIn.matrixWorldAutoUpdate = false;
 		standIns.set(mesh, standIn);
 		scene.add(standIn);
 	});
@@ -69,24 +69,29 @@ export function createPicker(
 	return {
 		pick(renderer, camera, x, y) {
 			root.updateWorldMatrix(true, true);
+			let shown = root.visible;
+			root.traverseAncestors((ancestor) => {
+				shown &&= ancestor.visible;
+			});
 			for (const [mesh, standIn] of standIns) {
-				standIn.visible = mesh.visible;
-				standIn.matrixWorld.copy(mesh.matrixWorld);
+				standIn.visible = shown && mesh.visible;
+				standIn.matrix.copy(mesh.matrixWorld);
+				standIn.matrixWorldNeedsUpdate = true;
 			}
 			// The pixel centered on (x, y) of what the camera shows, which may itself be an offset view.
 			const { x: width, y: height } = renderer.getSize(new THREE.Vector2());
-			const shown = camera.view?.enabled
+			const view = camera.view?.enabled
 				? camera.view
 				: { fullWidth: width, fullHeight: height, offsetX: 0, offsetY: 0, width, height };
-			const [w, h] = [shown.width / width, shown.height / height];
+			const [w, h] = [view.width / width, view.height / height];
 			const eye = new THREE.PerspectiveCamera().copy(camera, false);
 			camera.updateWorldMatrix(true, false);
 			camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale);
 			eye.setViewOffset(
-				shown.fullWidth,
-				shown.fullHeight,
-				shown.offsetX + (x - 0.5) * w,
-				shown.offsetY + (y - 0.5) * h,
+				view.fullWidth,
+				view.fullHeight,
+				view.offsetX + (x - 0.5) * w,
+				view.offsetY + (y - 0.5) * h,
 				w,
 				h,
 			);
