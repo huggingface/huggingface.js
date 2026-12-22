@@ -150,7 +150,7 @@ pub struct Joint {
     pub rest: f64,
     /// A PhysX or Newton mimic joint: `position + gearing * reference + offset = 0`.
     pub mimic: Option<Mimic>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    /// A one-way drive from another joint; `None` for a joint with a mimic.
     pub coupling: Option<Coupling>,
     /// `PhysicsDriveAPI` instances: the motors or springs on the joint.
     pub drives: Vec<Drive>,

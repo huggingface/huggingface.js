@@ -41,6 +41,7 @@ test("a SimReady pedal lifts the lid, but the lid can move independently", () =>
 	const { physics, metersPerUnit } = JSON.parse(scene.meta());
 	scene.free();
 	loader.free();
+	assert.equal(physics.joints.find((j) => j.path === "/Bin/Press").coupling, null);
 	const pose = createPoser(new Group(), physics.joints, physics.bodies, physics.frames, metersPerUnit);
 	const rest = pose.getWorldMatrix("/Bin/Lid");
 	pose.setJointPositions({ "/Bin/Press": 5 });
@@ -51,6 +52,8 @@ test("a SimReady pedal lifts the lid, but the lid can move independently", () =>
 	pose.setJointPositions({ "/Bin/Lift": 40 });
 	const saved = pose.getJointPositions();
 	assert.deepEqual(saved, { "/Bin/Press": 15, "/Bin/Lift": 40 });
+	pose.setJointPositions({ "/Bin/Press": 15 });
+	assert.deepEqual(pose.getJointPositions(), saved, "a pedal that does not move leaves the lid");
 	pose.resetJointPositions();
 	assert.deepEqual(pose.getJointPositions(), { "/Bin/Press": 0, "/Bin/Lift": 0 });
 	pose.setJointPositions(saved);
@@ -60,7 +63,19 @@ test("a SimReady pedal lifts the lid, but the lid can move independently", () =>
 const FRAME = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const body = (path) => ({ path, world: FRAME });
 const joint = (path, kind, body0, body1, rest = {}) => ({
-	...{ path, kind, body0, body1, axis: "Z", enabled: true, frame0: FRAME, frame1: FRAME, rest: 0, mimic: null },
+	...{
+		path,
+		kind,
+		body0,
+		body1,
+		axis: "Z",
+		enabled: true,
+		frame0: FRAME,
+		frame1: FRAME,
+		rest: 0,
+		mimic: null,
+		coupling: null,
+	},
 	...rest,
 });
 
@@ -69,6 +84,8 @@ test("an authored pose outside a joint's limits stays reachable", () => {
 	const pose = createPoser(new Group(), [elbow], [body("/Arm")], [], 1);
 	const reached = (value) => (pose.setJointPositions({ "/Elbow": value }), pose.getJointPositions()["/Elbow"]);
 	assert.deepEqual([-200, -50, 0, 30].map(reached), [-174, -50, 0, 0]);
+	assert.deepEqual(pose.getJointRange("/Elbow"), [-174, 0]);
+	assert.equal(pose.getJointRange("/Arm"), null);
 });
 
 test("a body held only by a ball joint rides along, without closing a loop", () => {
@@ -89,4 +106,54 @@ test("a body held only by a ball joint rides along, without closing a loop", () 
 		moves([joint("/Screw", "revolute", "/Pad", "/Spindle", { lower: null, upper: null }), joints[1]]),
 		false,
 	);
+});
+
+const mimic = (reference, gearing) => ({ mimic: { reference, gearing, offset: 0 } });
+const poser = (joints) =>
+	createPoser(
+		new Group(),
+		joints,
+		joints.map((j) => body(j.body1)),
+		[],
+		1,
+	);
+const hinge = (name, rest) => joint(name, "revolute", null, `${name}Body`, { lower: -90, upper: 90, ...rest });
+
+test("linked joints move together down a chain, whichever one is set", () => {
+	const pose = poser([hinge("/A"), hinge("/B", mimic("/A", -2)), hinge("/C", mimic("/B", -2))]);
+	const set = (positions) => {
+		pose.resetJointPositions();
+		pose.setJointPositions(positions);
+		return Object.values(pose.getJointPositions());
+	};
+	assert.deepEqual(set({ "/A": 5 }), [5, 10, 20]);
+	assert.deepEqual(set({ "/B": 10 }), [5, 10, 20]);
+	assert.deepEqual(set({ "/C": 20 }), [5, 10, 20]);
+	assert.deepEqual(set({ "/C": 60, "/A": 5 }), [5, 10, 20], "a joint further up the chain wins");
+	assert.deepEqual(set({ "/C": 500 }), [22.5, 45, 90], "the end of the chain stops at its own limit");
+	const saved = pose.getJointPositions();
+	pose.resetJointPositions();
+	pose.setJointPositions(saved);
+	assert.deepEqual(pose.getJointPositions(), saved);
+});
+
+test("a chain runs through a one-way coupling, and only down it", () => {
+	const coupling = { reference: "/Pedal", scale: 4, offset: 0, lower: 0, upper: 80 };
+	const pose = poser([hinge("/Pedal"), hinge("/Lid", { coupling }), hinge("/Damper", mimic("/Lid", 1))]);
+	pose.setJointPositions({ "/Pedal": 10 });
+	assert.deepEqual(Object.values(pose.getJointPositions()), [10, 40, -40]);
+	pose.setJointPositions({ "/Damper": -60 });
+	assert.deepEqual(Object.values(pose.getJointPositions()), [10, 60, -60]);
+});
+
+test("links in a loop, to a missing joint or with no gearing still pose", () => {
+	const pose = poser([
+		hinge("/A", mimic("/B", -1)),
+		hinge("/B", mimic("/A", -1)),
+		hinge("/Lost", mimic("/Gone", -1)),
+		hinge("/Still", mimic("/A", 0)),
+	]);
+	pose.setJointPositions({ "/A": 10, "/Lost": 20 });
+	const { "/A": a, "/B": b, "/Lost": lost } = pose.getJointPositions();
+	assert.deepEqual([a, b, lost], [10, 10, 20]);
 });

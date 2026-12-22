@@ -25,7 +25,10 @@ export function createPoser(
 	bodies: readonly UsdRigidBody[],
 	frames: readonly UsdFrame[],
 	metersPerUnit: number,
-): Pick<LoadResult, "joints" | "setJointPositions" | "resetJointPositions" | "getJointPositions" | "getWorldMatrix"> {
+): Pick<
+	LoadResult,
+	"joints" | "setJointPositions" | "resetJointPositions" | "getJointPositions" | "getJointRange" | "getWorldMatrix"
+> {
 	const values = new Map<string, number>();
 	let state: ReturnType<typeof prepare> | null = null;
 	// Each body's move from its rest pose, once anything has been posed.
@@ -163,49 +166,105 @@ export function createPoser(
 	}
 
 	const movable = joints.filter(posable);
+	const byPath = new Map(movable.map((j) => [j.path, j]));
+	const followers = new Map<string, UsdJoint[]>();
+	for (const joint of movable) {
+		const reference = (joint.mimic ?? joint.coupling)?.reference;
+		if (reference) {
+			followers.set(reference, [...(followers.get(reference) ?? []), joint]);
+		}
+	}
+	const valueOf = (joint: UsdJoint) => values.get(joint.path) ?? joint.rest;
+
+	// The authored pose can lie outside the limits: it stays reachable.
+	function rangeOf(joint: UsdJoint): [number | null, number | null] {
+		if (joint.kind !== "revolute" && joint.kind !== "prismatic") {
+			return [null, null];
+		}
+		const { lower, upper, rest } = joint;
+		return [lower === null ? null : Math.min(lower, rest), upper === null ? null : Math.max(upper, rest)];
+	}
+	function clamp(joint: UsdJoint, value: number) {
+		const [lower, upper] = rangeOf(joint);
+		return Math.min(upper ?? Infinity, Math.max(lower ?? -Infinity, value));
+	}
+
+	/** The joint to move to put `joint` at `value`: itself, or the one its mimic chain starts from. Null if `positions` sets a joint it follows. */
+	function leaderOf(joint: UsdJoint, value: number, positions: Readonly<Record<string, number>>) {
+		value = clamp(joint, value);
+		const seen = new Set([joint]);
+		while (joint.mimic) {
+			const { reference, gearing, offset } = joint.mimic;
+			const next = byPath.get(reference);
+			if (!next || !gearing || seen.has(next)) {
+				break;
+			}
+			if (Object.hasOwn(positions, reference)) {
+				return null;
+			}
+			seen.add(next);
+			value = clamp(next, -(value + offset) / gearing);
+			joint = next;
+		}
+		return { joint, value };
+	}
+
+	/** Where the joint it follows, at `value`, puts `joint`. */
+	function followedValue({ mimic, coupling }: UsdJoint, value: number) {
+		if (mimic) {
+			return -(mimic.gearing * value + mimic.offset);
+		}
+		return coupling
+			? Math.min(coupling.upper, Math.max(coupling.lower, coupling.scale * value + coupling.offset))
+			: value;
+	}
 
 	return {
 		joints: movable,
 		setJointPositions(positions) {
-			// The authored pose can lie outside the limits: it stays reachable.
-			const clamp = (j: UsdJoint, v: number) =>
-				j.kind === "revolute" || j.kind === "prismatic"
-					? Math.min(Math.max(j.upper ?? Infinity, j.rest), Math.max(Math.min(j.lower ?? -Infinity, j.rest), v))
-					: v;
 			// Checked before any is set, so a bad entry moves nothing.
-			const moves = Object.entries(positions).map(([path, value]) => {
-				const joint = joints.find((j) => j.path === path);
+			const moves = new Map<UsdJoint, number>();
+			for (const [path, value] of Object.entries(positions)) {
+				const joint = byPath.get(path);
 				if (!joint) {
-					throw new Error(`no joint at ${path}`);
-				}
-				if (!posable(joint)) {
-					throw new Error(`${path} cannot be posed: only enabled revolute and prismatic joints with a body1 can`);
+					throw new Error(
+						joints.some((j) => j.path === path)
+							? `${path} cannot be posed: only enabled revolute and prismatic joints with a body1 can`
+							: `no joint at ${path}`,
+					);
 				}
 				if (!Number.isFinite(value)) {
 					throw new RangeError(`a joint position must be a finite number, got ${value}`);
 				}
-				return { joint, value: clamp(joint, value) };
-			});
-			for (const { joint, value } of moves) {
+				const leader = leaderOf(joint, value, positions);
+				if (leader) {
+					moves.set(leader.joint, leader.value);
+				}
+			}
+			// Only a joint that moves takes its followers along: a lid opened by hand stays open while its pedal rests.
+			const settled = new Set(moves.keys());
+			const moved = [...moves].filter(([joint, value]) => value !== valueOf(joint)).map(([joint]) => joint);
+			for (const [joint, value] of moves) {
 				values.set(joint.path, value);
 			}
-			// After every value is set: a mimic joint follows its reference even when both are given.
-			for (const { joint, value } of moves) {
-				for (const follower of movable) {
-					if (follower.mimic?.reference === joint.path) {
-						values.set(follower.path, clamp(follower, -(follower.mimic.gearing * value + follower.mimic.offset)));
-					} else if (follower.coupling?.reference === joint.path && !Object.hasOwn(positions, follower.path)) {
-						// A saved pose can have an independently opened lid, even when it also sets the pedal.
-						const { scale, offset, lower, upper } = follower.coupling;
-						const target = Math.min(upper, Math.max(lower, scale * value + offset));
-						values.set(follower.path, clamp(follower, target));
+			for (const joint of moved) {
+				for (const follower of followers.get(joint.path) ?? []) {
+					if (settled.has(follower)) {
+						continue; // Set in this call, or already followed in a loop of links.
 					}
+					settled.add(follower);
+					values.set(follower.path, clamp(follower, followedValue(follower, valueOf(joint))));
+					moved.push(follower);
 				}
 			}
 			apply();
 		},
+		getJointRange(path) {
+			const joint = byPath.get(path);
+			return joint ? rangeOf(joint) : null;
+		},
 		getJointPositions() {
-			return Object.fromEntries(movable.map((j) => [j.path, values.get(j.path) ?? j.rest]));
+			return Object.fromEntries(movable.map((j) => [j.path, valueOf(j)]));
 		},
 		getWorldMatrix(path) {
 			state ??= prepare();

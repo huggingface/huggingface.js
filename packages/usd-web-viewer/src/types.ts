@@ -247,13 +247,13 @@ export type UsdJoint = UsdJointKind & {
 	/** Computed from the two frames: where the authored poses put the joint (degrees or meters; 0 for the other kinds). */
 	readonly rest: number;
 	/** A one-way SimReady drive, in this joint's units (degrees or meters). A move of the reference sets this joint to clamp(scale * reference + offset, lower, upper). */
-	readonly coupling?: {
+	readonly coupling: {
 		readonly reference: string;
 		readonly scale: number;
 		readonly offset: number;
 		readonly lower: number;
 		readonly upper: number;
-	};
+	} | null;
 	/** A PhysX or Newton mimic joint, which follows `reference`: `position + gearing * reference + offset = 0`, in degrees or meters. */
 	readonly mimic: { readonly reference: string; readonly gearing: number; readonly offset: number } | null;
 	/** The motors or springs on the joint (`PhysicsDriveAPI`), one per driven axis. */
@@ -348,9 +348,10 @@ export interface LoadResult {
 	/**
 	 * Moves joints, given by path, to their positions (degrees for a revolute joint, meters for a prismatic one, clamped to its limits,
 	 * widened to reach the authored pose) and with them the meshes of their body1, the bodies fixed to them or hanging from them by a ball
-	 * joint and everything further down the chain; mimic joints follow, even
-	 * when given a position of their own. A one-way coupling follows only when its reference moves and the driven joint has no explicit
-	 * position in the same update. Other joints stay where they are. Kinematic only: no collisions. All the joints move in one
+	 * joint and everything further down the chain. Linked joints
+	 * follow, down a chain of links too. A `mimic` joint and its reference always move together: giving the mimic a position moves its
+	 * reference, unless that is given one as well, which then wins. A `coupling` is one-way: the joint follows when its reference
+	 * moves, but can be given a position of its own. Other joints stay where they are. Kinematic only: no collisions. All the joints move in one
 	 * update, cheap enough for every frame of a drag or a recording. Only enabled revolute and prismatic joints with a body1 can be posed:
 	 * anything else, an unknown path or a value that is not a finite number throws and moves nothing. `viewer.load` results re-render by
 	 * themselves; for `loadUsd`, render after.
@@ -360,6 +361,11 @@ export interface LoadResult {
 	resetJointPositions(): void;
 	/** Where every joint in `joints` is now, by path (degrees or meters); `setJointPositions` takes it back. */
 	getJointPositions(): Record<string, number>;
+	/**
+	 * How far `setJointPositions` moves a joint in `joints`, by path, as `[lower, upper]` (degrees or meters), e.g. for a slider: its
+	 * limits, widened to reach the authored pose when that lies outside them; null on a side without a limit. Null for any other path.
+	 */
+	getJointRange(path: string): readonly [number | null, number | null] | null;
 	/**
 	 * Where a rigid body, a frame in `info.physics.frames` or a drawn mesh under a body is now and which way it faces, after
 	 * `setJointPositions` and wherever `root` has been moved: in the scene's space, like `Object3D.matrixWorld` and so with `root`'s scale,

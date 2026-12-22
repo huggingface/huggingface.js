@@ -293,6 +293,7 @@ export async function loadUsd(url: string, options: LoadOptions = {}): Promise<L
 		setJointPositions: scene.poser.setJointPositions,
 		resetJointPositions: scene.poser.resetJointPositions,
 		getJointPositions: scene.poser.getJointPositions,
+		getJointRange: scene.poser.getJointRange,
 		getWorldMatrix: scene.poser.getWorldMatrix,
 		dispose() {
 			stop(aborted());
