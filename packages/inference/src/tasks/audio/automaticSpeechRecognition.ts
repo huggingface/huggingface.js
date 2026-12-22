@@ -21,9 +21,15 @@ export async function automaticSpeechRecognition(
 	const provider = await resolveProvider(args.provider, args.model, args.endpointUrl, options);
 	const providerHelper = getProviderHelper(provider, "automatic-speech-recognition");
 	const payload = await providerHelper.preparePayloadAsync(args);
-	const { data: res } = await innerRequest<AutomaticSpeechRecognitionOutput>(payload, providerHelper, {
+	const { data: res, requestContext } = await innerRequest<AutomaticSpeechRecognitionOutput>(payload, providerHelper, {
 		...options,
 		task: "automatic-speech-recognition",
 	});
-	return providerHelper.getResponse(res, undefined, undefined, undefined, options?.signal);
+	return providerHelper.getResponse(
+		res,
+		requestContext.url,
+		requestContext.info.headers as Record<string, string>,
+		undefined,
+		options?.signal,
+	);
 }
