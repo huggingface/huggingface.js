@@ -269,7 +269,7 @@ export function createPoser(
 					}
 					values.set(follower.path, clamp(follower, followedValue(follower, valueOf(joint))));
 					settled.add(follower);
-					if (led.has(joint)) {
+					if (follower.mimic && led.has(joint)) {
 						led.add(follower);
 					}
 				}
