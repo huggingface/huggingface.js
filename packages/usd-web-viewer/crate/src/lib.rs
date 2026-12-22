@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use openusd::{sdf, usd};
 
+pub mod coupling;
 pub mod deps;
 pub mod extract;
 mod implicit;
