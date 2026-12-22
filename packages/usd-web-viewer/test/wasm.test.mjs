@@ -2,7 +2,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { Group } from "three";
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh } from "three";
 import { createPoser } from "../src/pose.js";
 import { initSync, UsdLoader } from "../wasm/usd_wasm.js";
 
@@ -180,4 +180,65 @@ test("setting a mimic joint leaves what hangs past a coupled joint that does not
 	]);
 	pose.setJointPositions({ "/B": 20 });
 	assert.deepEqual(pose.getJointPositions(), { "/A": 20, "/B": 20, "/Lid": 0, "/Damper": 30 });
+});
+
+test("a preview says where bodies would go and moves nothing", () => {
+	const arm = hinge("/A");
+	const pose = poser([arm, hinge("/B", { body0: "/ABody" })]);
+	pose.setJointPositions({ "/A": 10 });
+	const before = pose.getWorldMatrix("/BBody");
+	const preview = pose.previewJointPositions({ "/A": 45 });
+	assert.deepEqual(pose.getJointPositions(), { "/A": 10, "/B": 0 });
+	assert.deepEqual(pose.getWorldMatrix("/BBody"), before);
+	pose.setJointPositions({ "/A": 45 });
+	for (const path of ["/ABody", "/BBody"]) {
+		assert.deepEqual(preview.get(path), pose.getWorldMatrix(path));
+	}
+	assert.throws(() => pose.previewJointPositions({ "/Nope": 1 }), /no joint at/);
+});
+
+test("a joint's frame moves with the body it hangs from", () => {
+	const frame0 = new Matrix4().makeTranslation(1, 0, 0).toArray();
+	const pose = poser([hinge("/A"), hinge("/B", { body0: "/ABody", frame0, frame1: frame0 })]);
+	pose.setJointPositions({ "/A": 90 });
+	const { elements } = pose.getWorldMatrix("/B");
+	assert.ok(Math.abs(elements[12]) < 1e-9 && Math.abs(elements[13] - 1) < 1e-9, `${elements}`);
+});
+
+test("a joint moves its own bodies and those linked to it; parts and grabs follow the same tree", () => {
+	const joints = [
+		hinge("/Left"),
+		hinge("/Right", mimic("/Left", 1)),
+		joint("/Tip", "fixed", "/RightBody", "/TipBody"),
+		hinge("/Free"),
+	];
+	const root = new Group();
+	const mesh = new Mesh(new BoxGeometry());
+	mesh.name = "/TipBody/Mesh";
+	const bolts = new InstancedMesh(new BoxGeometry(), undefined, 2);
+	bolts.userData.paths = ["/LeftBody/Bolt", "/Table/Bolt"];
+	root.add(mesh, bolts);
+	const pose = createPoser(
+		root,
+		joints,
+		joints.map((j) => body(j.body1)),
+		[],
+		1,
+	);
+	assert.deepEqual(pose.getMovedBodies("/Left"), { own: ["/LeftBody"], linked: ["/RightBody", "/TipBody"] });
+	assert.deepEqual(pose.getMovedBodies("/Right"), { own: ["/RightBody", "/TipBody"], linked: ["/LeftBody"] });
+	assert.equal(pose.getMovedBodies("/Tip"), null);
+	assert.equal(pose.getParts("/TipBody")[0].joint.path, "/Right");
+	assert.deepEqual(
+		pose.getParts("/TipBody").map((p) => [p.path, p.mesh, p.instanceId]),
+		[["/TipBody/Mesh", mesh, null]],
+	);
+	assert.deepEqual(
+		pose.getParts().map((p) => [p.path, p.body, p.instanceId]),
+		[
+			["/TipBody/Mesh", "/TipBody", null],
+			["/LeftBody/Bolt", "/LeftBody", 0],
+			["/Table/Bolt", null, 1],
+		],
+	);
 });
