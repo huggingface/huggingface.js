@@ -4,10 +4,10 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { UsdLoadError } from "./errors.js";
 import { loadUsd } from "./load.js";
 import { createPicker } from "./pick.js";
-import { PICKING, SHOW } from "./show.js";
-import type { InternalOptions, InternalResult } from "./show.js";
+import { SHOW } from "./show.js";
+import type { InternalOptions } from "./show.js";
 import type { SceneMeta } from "./meta.js";
-import type { LoadOptions, LoadProgress, Viewer, ViewerOptions } from "./types.js";
+import type { LoadOptions, LoadProgress, LoadResult, Viewer, ViewerOptions } from "./types.js";
 
 /**
  * A ready-made viewer: renderer, studio lighting, orbit controls and
@@ -100,7 +100,7 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 	observer.observe(container);
 	resize();
 
-	let current: InternalResult | null = null;
+	let current: LoadResult | null = null;
 	// Built on the first pick of a stage.
 	let picker: ReturnType<typeof createPicker> | null = null;
 	// The load in flight; a newer load or dispose aborts it.
@@ -197,8 +197,8 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 			};
 			try {
 				const internal: InternalOptions = { ...loadOptions, signal: controller.signal, onProgress, [SHOW]: show };
-				const loaded = (await loadUsd(url, internal)) as InternalResult;
-				const result: InternalResult = {
+				const loaded = await loadUsd(url, internal);
+				const result: LoadResult = {
 					...loaded,
 					setJointPositions(positions) {
 						loaded.setJointPositions(positions);
@@ -276,10 +276,8 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 			if (!current || renderer.getContext().isContextLost() || x < 0 || y < 0 || x >= width || y >= height) {
 				return null;
 			}
-			const { allParts, jointOf } = current[PICKING];
-			picker ??= createPicker(current.root, allParts());
-			const hit = picker.pick(renderer, camera, x, y);
-			return hit && { ...hit, joint: hit.part.body === null ? null : jointOf(hit.part.body) };
+			picker ??= createPicker(current.root, current.getParts());
+			return picker.pick(renderer, camera, x, y);
 		},
 		/** Removes and frees the current stage, and aborts any load in flight. */
 		clear() {

@@ -367,7 +367,7 @@ def Xform "Root" {
 					hit && [
 						hit.part.path,
 						hit.part.instanceId,
-						hit.joint?.path ?? null,
+						hit.part.joint?.path ?? null,
 						hit.point.toArray().map((v) => +v.toFixed(2)),
 					]
 				);

@@ -59,9 +59,9 @@ Links are read from PhysX and Newton mimic joints and from SimReady's OmniGraph 
 To let people grab parts and show what a joint moves:
 
 ```js
-const hit = viewer.pick(event.clientX, event.clientY); // { part, joint, point } under the pointer, or null; joint is the one to move
+const hit = viewer.pick(event.clientX, event.clientY); // { part, point } under the pointer, or null; part.joint is the one to move
 getMovedBodies(path); // { own, linked }: the bodies that move with a joint, and with the joints linked to it
-getParts('/Robotiq_2F_85/left_fingertip'); // the meshes drawn for a body, e.g. to draw a highlight over them
+getParts('/Robotiq_2F_85/left_fingertip'); // the meshes drawn for a body, or all of them without one, e.g. to draw a highlight over them
 previewJointPositions({ [path]: 40 }); // where every body would be, as a Map of THREE.Matrix4, without moving anything
 ```
 

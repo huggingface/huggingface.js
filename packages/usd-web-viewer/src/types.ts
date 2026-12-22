@@ -343,6 +343,8 @@ export interface UsdPart {
 	readonly path: string;
 	/** The rigid body it moves with; null for one that never moves. */
 	readonly body: string | null;
+	/** The joint to move to drag it: the nearest one above its body in `joints`; null when nothing moves it. */
+	readonly joint: UsdJoint | null;
 	/** Shares its geometry and materials with other parts: to highlight a part, draw a copy over it. */
 	readonly mesh: THREE.Mesh;
 	/** Which instance of `mesh` it is; null when `mesh` is not an `InstancedMesh`. */
@@ -394,8 +396,8 @@ export interface LoadResult {
 	 * `linked` to it. Null for any other path.
 	 */
 	getMovedBodies(path: string): { readonly own: readonly string[]; readonly linked: readonly string[] } | null;
-	/** The meshes drawn for a rigid body, by path, without those of bodies nested under it. */
-	getParts(body: string): readonly UsdPart[];
+	/** The meshes drawn for a rigid body, by path, without those of bodies nested under it; every mesh when left out. */
+	getParts(body?: string): readonly UsdPart[];
 	/** Frees geometries, materials and textures and stops any textures still streaming. */
 	dispose(): void;
 }
@@ -422,8 +424,6 @@ export interface ToBlobOptions {
 /** What `viewer.pick` found. */
 export interface PickResult {
 	readonly part: UsdPart;
-	/** The joint to move to drag the part: the nearest one above its body in `joints`; null when nothing moves it. */
-	readonly joint: UsdJoint | null;
 	/** Where on the part, in the scene's space. */
 	readonly point: THREE.Vector3;
 }

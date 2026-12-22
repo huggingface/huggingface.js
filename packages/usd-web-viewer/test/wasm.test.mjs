@@ -204,13 +204,13 @@ test("a joint moves its own bodies and those linked to it; parts and grabs follo
 	assert.deepEqual(pose.getMovedBodies("/Left"), { own: ["/LeftBody"], linked: ["/RightBody", "/TipBody"] });
 	assert.deepEqual(pose.getMovedBodies("/Right"), { own: ["/RightBody", "/TipBody"], linked: ["/LeftBody"] });
 	assert.equal(pose.getMovedBodies("/Tip"), null);
-	assert.equal(pose.jointOf("/TipBody").path, "/Right");
+	assert.equal(pose.getParts("/TipBody")[0].joint.path, "/Right");
 	assert.deepEqual(
 		pose.getParts("/TipBody").map((p) => [p.path, p.mesh, p.instanceId]),
 		[["/TipBody/Mesh", mesh, null]],
 	);
 	assert.deepEqual(
-		pose.allParts().map((p) => [p.path, p.body, p.instanceId]),
+		pose.getParts().map((p) => [p.path, p.body, p.instanceId]),
 		[
 			["/TipBody/Mesh", "/TipBody", null],
 			["/LeftBody/Bolt", "/LeftBody", 0],

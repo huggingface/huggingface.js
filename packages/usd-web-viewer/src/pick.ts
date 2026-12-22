@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { UsdPart } from "./types.js";
+import type { PickResult, UsdPart } from "./types.js";
 
 const VERTEX = /* glsl */ `
 	uniform float firstId;
@@ -33,12 +33,7 @@ export function createPicker(
 	parts: readonly UsdPart[],
 ): {
 	/** At `x`, `y` in CSS pixels of the canvas. */
-	pick(
-		renderer: THREE.WebGLRenderer,
-		camera: THREE.PerspectiveCamera,
-		x: number,
-		y: number,
-	): { part: UsdPart; point: THREE.Vector3 } | null;
+	pick(renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, x: number, y: number): PickResult | null;
 	dispose(): void;
 } {
 	const depth = { value: false };
