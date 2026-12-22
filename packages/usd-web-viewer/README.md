@@ -34,7 +34,7 @@ await complete; // textures stream in after the geometry
 `info` also reports what the stage authors for simulation (UsdPhysics) and its UsdSemantics labels, as authored: nothing is estimated, though a drive or physics material value left unauthored reads as the schema default, as simulators read it. Masses are in kilograms, densities in kg/m³, inertia in kg·m², joint limits and positions in degrees or meters; positions and matrices are in stage space, like the meshes under `root`.
 
 ```js
-const { info, joints, setJointPositions, resetJointPositions, getJointPositions, getWorldMatrix } = await viewer.load(url);
+const { info, joints, setJointPositions, resetJointPositions, getJointPositions, getJointRange, getWorldMatrix } = await viewer.load(url);
 
 info.physics.bodies; // rigid bodies: mass, center of mass, inertia, colliders, bodies fixed to them
 info.physics.colliders; // shape, approximation (convexHull, sdf, ...), physics material
@@ -47,11 +47,14 @@ info.variantSelections; // e.g. { prim: '/Robotiq_2F_85', set: 'Physics', select
 info.dependencies; // every layer and texture the stage read, with its size
 
 joints; // the joints setJointPositions can move, e.g. to build sliders
-setJointPositions({ '/Robotiq_2F_85/Robotiq_2F_85/Joints/finger_joint': 40 }); // revolute and prismatic joints, any number at once; what hangs from them and mimic joints follow
+setJointPositions({ '/Robotiq_2F_85/Robotiq_2F_85/Joints/finger_joint': 40 }); // revolute and prismatic joints, any number at once; what hangs from them and linked joints (`mimic`, `coupling`) follow
 getJointPositions(); // where every revolute and prismatic joint is now
+getJointRange(path); // [lower, upper] a joint can be moved between, null on a side without a limit
 getWorldMatrix('/SO101/gripper/gripper_frame_link'); // where a body, frame or mesh under a body is now and which way it faces, as a THREE.Matrix4 in the scene; null if it is none of those
 resetJointPositions(); // back to the authored pose
 ```
+
+Links are read from PhysX and Newton mimic joints and from SimReady's OmniGraph joint couplings. A mimic joint and the one it follows always move together, whichever you set; a coupling is one-way, so a bin's lid can also be opened without its pedal. Many SimReady assets ship their PhysX links in a variant that is off by default: load with `variants: { PhysX: 'Enabled' }` to read them.
 
 Posing is kinematic only (no collisions or gravity) and cheap enough for every frame of a slider drag or a recording.
 
@@ -66,6 +69,7 @@ Posing is kinematic only (no collisions or gravity) and cheap enough for every f
 | `signal`                       |                     | An `AbortSignal`; the load rejects with a `UsdLoadError` of code `aborted`      |
 | `onProgress`                   |                     | Called with the stage and an overall `fraction` from 0 to 1                     |
 | `files`                        |                     | Load dropped or picked files instead of the network (see below)                 |
+| `variants`                     |                     | Variants to select on the default prim, e.g. `{ PhysX: 'Enabled' }` (see above) |
 | `wasmUrl`, `workerUrl`         | next to the package | Where the WASM binary and the worker script are served from                     |
 | `maxConcurrentFetches`         | `16`                | Requests in flight at once                                                      |
 | `maxLayerBytes`, `maxLayers`   | 768 MiB, 1024       | Layer download limits                                                           |

@@ -128,6 +128,7 @@ export interface LoadRequest {
 	maxTriangles?: number | undefined;
 	/** Keyed by `localKey`. */
 	files?: ReadonlyMap<string, Blob> | undefined;
+	variants?: Readonly<Record<string, string>> | undefined;
 }
 
 /** Worker to page. */
