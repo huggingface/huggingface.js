@@ -170,6 +170,18 @@ test("a mimic joint authored out of step with its reference can still be set", (
 	assert.deepEqual(pose.getJointPositions(), { "/A": 10, "/B": 10, "/Lid": 40 });
 });
 
+test("setting a mimic joint leaves what hangs past a coupled joint that does not move", () => {
+	const lid = { coupling: { reference: "/A", scale: 1, offset: 0, lower: 0, upper: 0 } };
+	const pose = poser([
+		hinge("/A"),
+		hinge("/B", mimic("/A", -1)),
+		hinge("/Lid", lid),
+		hinge("/Damper", { ...mimic("/Lid", -1), rest: 30 }),
+	]);
+	pose.setJointPositions({ "/B": 20 });
+	assert.deepEqual(pose.getJointPositions(), { "/A": 20, "/B": 20, "/Lid": 0, "/Damper": 30 });
+});
+
 test("a preview says where bodies would go and moves nothing", () => {
 	const arm = hinge("/A");
 	const pose = poser([arm, hinge("/B", { body0: "/ABody" })]);

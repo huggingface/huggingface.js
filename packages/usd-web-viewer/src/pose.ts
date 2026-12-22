@@ -323,7 +323,7 @@ export function createPoser(
 				}
 				next.set(follower.path, clamp(follower, followedValue(follower, value)));
 				settled.add(follower);
-				if (led.has(joint)) {
+				if (follower.mimic && led.has(joint)) {
 					led.add(follower);
 				}
 			}
