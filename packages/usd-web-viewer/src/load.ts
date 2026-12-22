@@ -95,6 +95,7 @@ export async function loadUsd(url: string, options: LoadOptions = {}): Promise<L
 		maxLayers,
 		maxInstances,
 		maxTriangles,
+		variants,
 		onProgress,
 		signal,
 	} = options;
@@ -279,6 +280,7 @@ export async function loadUsd(url: string, options: LoadOptions = {}): Promise<L
 		maxInstances,
 		maxTriangles,
 		files,
+		variants,
 	};
 	worker.postMessage(request);
 

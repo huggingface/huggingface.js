@@ -362,6 +362,58 @@ fn one_way_coupling_requires_an_enabled_and_connected_graph() {
     assert!(close(&coupling["offset"], 1.0));
     assert!(close(&coupling["lower"], 0.0));
     assert!(close(&coupling["upper"], 80.0));
+    // A hinge that drives a slider: degrees in, stage units out, reported in meters.
+    let slider = source
+        .replace(
+            "PhysicsRevoluteJoint \"Lift\"",
+            "PhysicsPrismaticJoint \"Lift\"",
+        )
+        .replace("drive:angular", "drive:linear")
+        .replace("#usda 1.0", "#usda 1.0\n(\n    metersPerUnit = 0.01\n)");
+    let coupling = link(&slider);
+    assert!(close(&coupling["scale"], 0.056), "{coupling}");
+    assert!(close(&coupling["offset"], 0.01));
+    assert!(close(&coupling["upper"], 0.8));
+    // An attribute the joint's type does not have moves nothing.
+    assert!(link(&source.replace("drive:angular", "drive:linear")).is_null());
     assert!(link(&source.replace("= true", "= false")).is_null());
     assert!(link(&source.replace("Scale.outputs:product", "Scale.outputs:other")).is_null());
+}
+
+#[test]
+fn newton_and_physx_mimics_read_alike_in_public_units() {
+    let source = r#"#usda 1.0
+(
+    metersPerUnit = 0.01
+)
+def Xform "Vise" (prepend apiSchemas = ["PhysicsRigidBodyAPI"]) {}
+def PhysicsRevoluteJoint "Screw" { rel physics:body1 = </Vise> }
+def PhysicsPrismaticJoint "Jaw" (prepend apiSchemas = ["PhysxMimicJointAPI:rotX"])
+{
+    rel physics:body1 = </Vise>
+    float physxMimicJoint:rotX:gearing = -0.5
+    rel physxMimicJoint:rotX:referenceJoint = </Screw>
+}
+def PhysicsRevoluteJoint "Finger" (prepend apiSchemas = ["NewtonMimicAPI"])
+{
+    rel physics:body1 = </Vise>
+    bool newton:mimicEnabled = true
+    float newton:mimicCoef0 = 10
+    float newton:mimicCoef1 = -0.7
+    rel newton:mimicJoint = </Screw>
+}
+"#;
+    let joints = |text: &str| serde_json::to_value(compose_inline(text).physics.joints).unwrap();
+    let read = joints(source);
+    let jaw = &find(&read, "/Jaw")["mimic"];
+    assert_eq!(jaw["reference"], "/Screw");
+    assert!(close(&jaw["gearing"], -0.005), "{jaw}");
+    let finger = &find(&read, "/Finger")["mimic"];
+    assert_eq!(finger["reference"], "/Screw");
+    assert!(
+        close(&finger["gearing"], 0.7) && close(&finger["offset"], -10.0),
+        "{finger}"
+    );
+    let off = joints(&source.replace("mimicEnabled = true", "mimicEnabled = false"));
+    assert!(find(&off, "/Finger")["mimic"].is_null());
 }

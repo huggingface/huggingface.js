@@ -155,6 +155,34 @@ test("a usdz layer with a compressed file, a zip bomb among them, is refused bef
 	assert.equal(meta.geometryCount, 1);
 }, 5000);
 
+test("a requested variant is selected over the file's own, and one the file lacks is ignored", async () => {
+	const root = `#usda 1.0
+(defaultPrim = "Hand")
+def "Hand" (variants = { string PhysX = "Disabled" }
+  prepend variantSets = "PhysX") {
+  variantSet "PhysX" = { "Disabled" {} "Enabled" (payload = @./physx.usda@) {} }
+}`;
+	const physx = `#usda 1.0\n(defaultPrim = "Hand")\ndef "Hand" { def PhysicsRevoluteJoint "Finger" {} ${QUAD} }`;
+	const s = server({
+		"https://h/root.usda": root,
+		"https://h/physx.usda": physx,
+		"https://h/hand.usdz": storedZip([
+			{ name: "root.usda", data: Buffer.from(root) },
+			{ name: "physx.usda", data: Buffer.from(physx) },
+		]),
+	});
+	const load = async (rootUrl, variants) => {
+		const { scene, meta } = await composeStage({ UsdLoader, fetchBytes: s.fetchBytes, rootUrl, variants });
+		scene.free();
+		return [meta.physics.joints.map((j) => j.path), meta.variantSelections.map((v) => `${v.set}=${v.selection}`)];
+	};
+	for (const url of ["https://h/root.usda", "https://h/hand.usdz"]) {
+		assert.deepEqual(await load(url), [[], ["PhysX=Disabled"]]);
+		assert.deepEqual(await load(url, { PhysX: "Enabled", MuJoCo: "Enabled" }), [["/Hand/Finger"], ["PhysX=Enabled"]]);
+		assert.deepEqual(await load(url, { PhysX: "Missing" }), [[], ["PhysX=Disabled"]]);
+	}
+});
+
 test("layer progress counts each layer once, however many compose rounds fetch it again", async () => {
 	// Each layer is named only inside a variant the one before selects: every round asks for the next.
 	const files = {

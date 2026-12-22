@@ -56,3 +56,37 @@ test("a SimReady pedal lifts the lid, but the lid can move independently", () =>
 	pose.setJointPositions(saved);
 	assert.deepEqual(pose.getJointPositions(), saved);
 });
+
+const FRAME = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+const body = (path) => ({ path, world: FRAME });
+const joint = (path, kind, body0, body1, rest = {}) => ({
+	...{ path, kind, body0, body1, axis: "Z", enabled: true, frame0: FRAME, frame1: FRAME, rest: 0, mimic: null },
+	...rest,
+});
+
+test("an authored pose outside a joint's limits stays reachable", () => {
+	const elbow = joint("/Elbow", "revolute", null, "/Arm", { lower: -174, upper: -9 });
+	const pose = createPoser(new Group(), [elbow], [body("/Arm")], [], 1);
+	const reached = (value) => (pose.setJointPositions({ "/Elbow": value }), pose.getJointPositions()["/Elbow"]);
+	assert.deepEqual([-200, -50, 0, 30].map(reached), [-174, -50, 0, 0]);
+});
+
+test("a body held only by a ball joint rides along, without closing a loop", () => {
+	const joints = [
+		joint("/Screw", "revolute", null, "/Spindle", { lower: null, upper: null }),
+		joint("/Swivel", "spherical", "/Spindle", "/Pad"),
+	];
+	const bodies = [body("/Spindle"), body("/Pad")];
+	const moves = (all) => {
+		const pose = createPoser(new Group(), all, bodies, [], 1);
+		const rest = pose.getWorldMatrix("/Pad");
+		pose.setJointPositions({ "/Screw": 90 });
+		return !pose.getWorldMatrix("/Pad").equals(rest);
+	};
+	assert.ok(moves(joints));
+	// The pad already carries the spindle: the ball joint back to it must not leave both without a root.
+	assert.equal(
+		moves([joint("/Screw", "revolute", "/Pad", "/Spindle", { lower: null, upper: null }), joints[1]]),
+		false,
+	);
+});

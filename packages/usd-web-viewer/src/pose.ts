@@ -75,6 +75,22 @@ export function createPoser(
 			children.set(parent, [...(children.get(parent) ?? []), edge]);
 			moved.add(joint.body1);
 		}
+		// A ball joint cannot be posed, but a body only it holds still rides along, unless that would close a loop.
+		const carries = (from: string, to: string) => {
+			const reached = new Set([from]);
+			for (const body of reached) {
+				children.get(body)?.forEach((edge) => reached.add(edge.body));
+			}
+			return reached.has(to);
+		};
+		for (const joint of joints) {
+			const { body0, body1, enabled, kind } = joint;
+			if (kind === "spherical" && enabled && body0 && body1 && !moved.has(body1) && !carries(body1, body0)) {
+				const edge = { joint, body: body1, frame: new THREE.Matrix4().fromArray(joint.frame0) };
+				children.set(body0, [...(children.get(body0) ?? []), edge]);
+				moved.add(body1);
+			}
+		}
 		// The walk starts from whatever no joint moves: the world, static bodies,
 		// and prims a joint hangs from that are not rigid bodies.
 		const roots = [...new Set(["", ...bodies.map((b) => b.path), ...children.keys()])].filter((b) => !moved.has(b));
@@ -151,9 +167,10 @@ export function createPoser(
 	return {
 		joints: movable,
 		setJointPositions(positions) {
+			// The authored pose can lie outside the limits: it stays reachable.
 			const clamp = (j: UsdJoint, v: number) =>
 				j.kind === "revolute" || j.kind === "prismatic"
-					? Math.min(j.upper ?? Infinity, Math.max(j.lower ?? -Infinity, v))
+					? Math.min(Math.max(j.upper ?? Infinity, j.rest), Math.max(Math.min(j.lower ?? -Infinity, j.rest), v))
 					: v;
 			// Checked before any is set, so a bad entry moves nothing.
 			const moves = Object.entries(positions).map(([path, value]) => {

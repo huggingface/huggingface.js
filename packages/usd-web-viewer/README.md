@@ -47,11 +47,13 @@ info.variantSelections; // e.g. { prim: '/Robotiq_2F_85', set: 'Physics', select
 info.dependencies; // every layer and texture the stage read, with its size
 
 joints; // the joints setJointPositions can move, e.g. to build sliders
-setJointPositions({ '/Robotiq_2F_85/Robotiq_2F_85/Joints/finger_joint': 40 }); // revolute and prismatic joints, any number at once; what hangs from them and mimic joints follow
+setJointPositions({ '/Robotiq_2F_85/Robotiq_2F_85/Joints/finger_joint': 40 }); // revolute and prismatic joints, any number at once; what hangs from them and linked joints (`mimic`, `coupling`) follow
 getJointPositions(); // where every revolute and prismatic joint is now
 getWorldMatrix('/SO101/gripper/gripper_frame_link'); // where a body, frame or mesh under a body is now and which way it faces, as a THREE.Matrix4 in the scene; null if it is none of those
 resetJointPositions(); // back to the authored pose
 ```
+
+Links are read from PhysX and Newton mimic joints and from SimReady's OmniGraph joint couplings. Many SimReady assets ship their PhysX links in a variant that is off by default: load with `variants: { PhysX: 'Enabled' }` to read them.
 
 Posing is kinematic only (no collisions or gravity) and cheap enough for every frame of a slider drag or a recording.
 
@@ -66,6 +68,7 @@ Posing is kinematic only (no collisions or gravity) and cheap enough for every f
 | `signal`                       |                     | An `AbortSignal`; the load rejects with a `UsdLoadError` of code `aborted`      |
 | `onProgress`                   |                     | Called with the stage and an overall `fraction` from 0 to 1                     |
 | `files`                        |                     | Load dropped or picked files instead of the network (see below)                 |
+| `variants`                     |                     | Variants to select on the default prim, e.g. `{ PhysX: 'Enabled' }` (see above) |
 | `wasmUrl`, `workerUrl`         | next to the package | Where the WASM binary and the worker script are served from                     |
 | `maxConcurrentFetches`         | `16`                | Requests in flight at once                                                      |
 | `maxLayerBytes`, `maxLayers`   | 768 MiB, 1024       | Layer download limits                                                           |

@@ -62,6 +62,12 @@ export interface LoadOptions {
 	 * needed, counted against `maxLayerBytes` and `maxTextureBytes`.
 	 */
 	files?: ReadonlyMap<string, Blob> | undefined;
+	/**
+	 * Variants to select on the default prim instead of the file's own selections, by variant set: SimReady assets often ship their PhysX
+	 * joint links switched off, and `{ PhysX: "Enabled" }` reads them. A set or variant the file does not have is ignored.
+	 * `info.variantSelections` reports what was selected.
+	 */
+	variants?: Readonly<Record<string, string>> | undefined;
 }
 
 /**
@@ -240,7 +246,7 @@ export type UsdJoint = UsdJointKind & {
 	readonly frame1: UsdMatrix;
 	/** Computed from the two frames: where the authored poses put the joint (degrees or meters; 0 for the other kinds). */
 	readonly rest: number;
-	/** A one-way SimReady drive in degrees. A move of the reference sets this joint to clamp(scale * reference + offset, lower, upper). */
+	/** A one-way SimReady drive, in this joint's units (degrees or meters). A move of the reference sets this joint to clamp(scale * reference + offset, lower, upper). */
 	readonly coupling?: {
 		readonly reference: string;
 		readonly scale: number;
@@ -248,7 +254,7 @@ export type UsdJoint = UsdJointKind & {
 		readonly lower: number;
 		readonly upper: number;
 	};
-	/** A PhysX mimic joint, which follows `reference`: `position + gearing * reference + offset = 0`. */
+	/** A PhysX or Newton mimic joint, which follows `reference`: `position + gearing * reference + offset = 0`, in degrees or meters. */
 	readonly mimic: { readonly reference: string; readonly gearing: number; readonly offset: number } | null;
 	/** The motors or springs on the joint (`PhysicsDriveAPI`), one per driven axis. */
 	readonly drives: readonly UsdJointDrive[];
@@ -340,8 +346,9 @@ export interface LoadResult {
 	/** The joints `setJointPositions` can move: enabled revolute and prismatic joints with a body1, mimic joints included (`mimic` tells them apart). */
 	readonly joints: readonly UsdJoint[];
 	/**
-	 * Moves joints, given by path, to their positions (degrees for a revolute joint, meters for a prismatic one, clamped to its limits)
-	 * and with them the meshes of their body1, the bodies fixed to them and everything further down the chain; mimic joints follow, even
+	 * Moves joints, given by path, to their positions (degrees for a revolute joint, meters for a prismatic one, clamped to its limits,
+	 * widened to reach the authored pose) and with them the meshes of their body1, the bodies fixed to them or hanging from them by a ball
+	 * joint and everything further down the chain; mimic joints follow, even
 	 * when given a position of their own. A one-way coupling follows only when its reference moves and the driven joint has no explicit
 	 * position in the same update. Other joints stay where they are. Kinematic only: no collisions. All the joints move in one
 	 * update, cheap enough for every frame of a drag or a recording. Only enabled revolute and prismatic joints with a body1 can be posed:

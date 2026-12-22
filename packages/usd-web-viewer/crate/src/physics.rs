@@ -148,7 +148,7 @@ pub struct Joint {
     /// in degrees for a revolute joint, meters for a prismatic one, 0 for the others.
     #[serde(serialize_with = "finite")]
     pub rest: f64,
-    /// A PhysX mimic joint: `position + gearing * reference + offset = 0`.
+    /// A PhysX or Newton mimic joint: `position + gearing * reference + offset = 0`.
     pub mimic: Option<Mimic>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub coupling: Option<Coupling>,
@@ -240,7 +240,7 @@ pub struct Mimic {
     pub offset: f32,
 }
 
-/// A one-way SimReady drive target in degrees, independent of PhysX mimic joints.
+/// A one-way SimReady drive target in meters or degrees, independent of mimic joints.
 #[derive(Serialize)]
 pub struct Coupling {
     pub reference: String,
@@ -252,7 +252,7 @@ pub struct Coupling {
 
 // Recognize only the fixed read → multiply → add → clamp → write pattern.
 // Follow the authored connections, never execute a graph or infer links from joint names.
-fn coupling(write: &usd::Prim) -> Option<(sdf::Path, Coupling)> {
+fn coupling(write: &usd::Prim, meters_per_unit: f64) -> Option<(sdf::Path, Coupling)> {
     let stage = write.stage();
     let graph = write.path().parent()?;
     let node = |prim: &usd::Prim, input: &str, output: &str, kind: &str| {
@@ -276,6 +276,19 @@ fn coupling(write: &usd::Prim) -> Option<(sdf::Path, Coupling)> {
         };
         Some(path.clone())
     };
+    // The hinge or slider whose `attribute` a node names, and its unit in public units.
+    let joint = |prim: &usd::Prim, attribute: fn(&str) -> String| {
+        [
+            ("angular", "PhysicsRevoluteJoint"),
+            ("linear", "PhysicsPrismaticJoint"),
+        ]
+        .into_iter()
+        .find_map(|(axis, ty)| {
+            let path = target(prim, &attribute(axis))?;
+            let authored = stage.prim(&path).ok()?.type_name().ok()??;
+            (authored.as_str() == ty).then(|| (path, position_unit(ty, meters_per_unit)))
+        })
+    };
     let constant = |prim: &usd::Prim, input: &str| {
         let source = node(
             prim,
@@ -285,7 +298,8 @@ fn coupling(write: &usd::Prim) -> Option<(sdf::Path, Coupling)> {
         )?;
         float(&source, "inputs:value")
     };
-    let driven = target(write, "drive:angular:physics:targetPosition")?;
+    let (driven, driven_unit) =
+        joint(write, |axis| format!("drive:{axis}:physics:targetPosition"))?;
     let gate = node(
         write,
         "inputs:execIn",
@@ -339,25 +353,36 @@ fn coupling(write: &usd::Prim) -> Option<(sdf::Path, Coupling)> {
         "outputs:value",
         "omni.graph.nodes.ReadPrimAttribute",
     )?;
-    let reference = target(&read, "state:angular:physics:position")?;
+    let (reference, reference_unit) =
+        joint(&read, |axis| format!("state:{axis}:physics:position"))?;
     let lower = constant(&clamp, "inputs:lower")?;
     let upper = constant(&clamp, "inputs:upper")?;
-    if reference == driven
-        || lower > upper
-        || stage.prim(&reference).ok()?.type_name().ok()?.as_deref() != Some("PhysicsRevoluteJoint")
-    {
+    if reference == driven || lower > upper {
         return None;
     }
+    let scaled = |v: f32, by: f64| (v as f64 * by) as f32;
     Some((
         driven,
         Coupling {
             reference: reference.as_str().to_owned(),
-            scale: constant(&multiply, "inputs:b")?,
-            offset: constant(&add, "inputs:b")?,
-            lower,
-            upper,
+            scale: scaled(
+                constant(&multiply, "inputs:b")?,
+                driven_unit / reference_unit,
+            ),
+            offset: scaled(constant(&add, "inputs:b")?, driven_unit),
+            lower: scaled(lower, driven_unit),
+            upper: scaled(upper, driven_unit),
         },
     ))
+}
+
+/// One authored unit of a joint's position in public units: meters for a prismatic joint, else degrees.
+fn position_unit(joint_type: &str, meters_per_unit: f64) -> f64 {
+    if joint_type == "PhysicsPrismaticJoint" {
+        meters_per_unit
+    } else {
+        1.0
+    }
 }
 
 /// A UsdSemantics labels instance: `semantics:labels:<taxonomy>` on a prim.
@@ -537,7 +562,7 @@ impl<'a> Reader<'a> {
         } else if ty == Some("OmniGraphNode")
             && token_attr(prim, "node:type").as_deref()
                 == Some("omni.graph.nodes.WritePrimAttribute")
-            && let Some((target, link)) = coupling(prim)
+            && let Some((target, link)) = coupling(prim, self.meters_per_unit)
         {
             self.couplings.insert(target, link);
         }
@@ -567,10 +592,7 @@ impl<'a> Reader<'a> {
                 });
             match read {
                 Ok(Some(mut joint)) => {
-                    if joint.enabled
-                        && joint.mimic.is_none()
-                        && matches!(joint.limits, Limits::Revolute { .. })
-                    {
+                    if joint.enabled && joint.mimic.is_none() {
                         joint.coupling = self.couplings.remove(&path);
                     }
                     self.physics.joints.push(joint);
@@ -772,8 +794,8 @@ impl<'a> Reader<'a> {
             }
             _ => 0.0,
         };
-        let mimic = prim
-            .api_schemas()?
+        let schemas = prim.api_schemas()?;
+        let mimic = schemas
             .iter()
             .find_map(|s| {
                 s.as_str()
@@ -787,17 +809,47 @@ impl<'a> Reader<'a> {
                     .ok()?
                     .into_iter()
                     .next()?;
-                Some(Mimic {
+                Some((
+                    reference,
+                    float(&prim, &format!("physxMimicJoint:{dof}:gearing")).unwrap_or(1.0),
+                    float(&prim, &format!("physxMimicJoint:{dof}:offset")).unwrap_or(0.0),
+                ))
+            })
+            .or_else(|| {
+                // Newton writes the same link as `position = coef0 + coef1 * reference`.
+                let enabled = prim.attribute("newton:mimicEnabled").get::<bool>();
+                if !schemas.iter().any(|s| s.as_str() == "NewtonMimicAPI")
+                    || enabled.ok().flatten() == Some(false)
+                {
+                    return None;
+                }
+                let reference = prim
+                    .relationship("newton:mimicJoint")
+                    .targets()
+                    .ok()?
+                    .into_iter()
+                    .next()?;
+                Some((
+                    reference,
+                    -float(&prim, "newton:mimicCoef1").unwrap_or(1.0),
+                    -float(&prim, "newton:mimicCoef0").unwrap_or(0.0),
+                ))
+            })
+            .map(|(reference, gearing, offset)| {
+                // By the joints' types, whatever the schema instance is named.
+                let reference_type = self
+                    .stage
+                    .prim(&reference)
+                    .ok()
+                    .and_then(|p| p.type_name().ok()?);
+                let unit = position_unit(&ty, m);
+                let reference_unit =
+                    position_unit(reference_type.as_ref().map_or("", |t| t.as_str()), m);
+                Mimic {
                     reference: reference.as_str().to_owned(),
-                    gearing: float(&prim, &format!("physxMimicJoint:{dof}:gearing")).unwrap_or(1.0),
-                    // In the joint's own units: meters for a prismatic joint, whatever the instance is named.
-                    offset: float(&prim, &format!("physxMimicJoint:{dof}:offset"))
-                        .map(|v| match ty.as_str() {
-                            "PhysicsPrismaticJoint" => (v as f64 * m) as f32,
-                            _ => v,
-                        })
-                        .unwrap_or(0.0),
-                })
+                    gearing: (gearing as f64 * unit / reference_unit) as f32,
+                    offset: (offset as f64 * unit) as f32,
+                }
             });
         let path = |p: &Option<sdf::Path>| p.as_ref().map(|p| p.as_str().to_owned());
         Ok(Joint {
