@@ -895,11 +895,11 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		countDownloads: `path:"hallo/net.pth"`,
 	},
 	hatchfinder: {
-    prettyLabel: "HatchFinder",
-    repoName: "HatchFinder",
-    repoUrl: "https://github.com/GreenMap-chan/hatch-finder",
-    filter: false,
-    countDownloads: `path_extension:"pt"`,
+		prettyLabel: "HatchFinder",
+		repoName: "HatchFinder",
+		repoUrl: "https://github.com/GreenMap-chan/hatch-finder",
+		filter: false,
+		countDownloads: `path_extension:"pt"`,
 	},
 	"minimax-h3": {
 		prettyLabel: "MiniMax H3",
