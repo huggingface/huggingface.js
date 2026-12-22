@@ -1312,9 +1312,11 @@ export class Interpreter {
 
 		if (operator === "*") {
 			// Sequence repetition: `'ab' * 3`, `3 * 'ab'`, `[1] * 2`. Counts below 1 give an empty sequence, like Python.
-			const [sequence, count] = right instanceof IntegerValue ? [left, right] : [right, left];
-			if (count instanceof IntegerValue) {
-				const times = Math.max(0, count.value);
+			// Booleans count as integers here too.
+			const isCount = (value: AnyRuntimeValue) => value instanceof IntegerValue || value instanceof BooleanValue;
+			const [sequence, count] = isCount(right) ? [left, right] : [right, left];
+			if (isCount(count)) {
+				const times = Math.max(0, Number(count.value));
 				if (sequence instanceof StringValue) {
 					return new StringValue(sequence.value.repeat(times));
 				}

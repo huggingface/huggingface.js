@@ -7020,6 +7020,15 @@ describe("Feature regressions", () => {
 			expect(template.render()).toBe("|||0|0|");
 		});
 
+		it("accepts booleans as counts", () => {
+			const template = new Template(
+				`|{{ 'ab' * true }}|{{ 'ab' * false }}|{{ true * 'ab' }}|{{ [1] * true }}|{{ [1, 2] * false }}|`,
+			);
+			expect(template.render()).toBe("|ab||ab|[1]|[]|");
+			const loop = new Template(`{% for i in [1, 2] %}{{ '-' * loop.first }}{{ i }}{% endfor %}`);
+			expect(loop.render()).toBe("-12");
+		});
+
 		it("does not break numeric multiplication", () => {
 			expect(new Template(`{{ 2 * 3 }}|{{ 1.5 * 2 }}`).render()).toBe("6|3.0");
 		});
