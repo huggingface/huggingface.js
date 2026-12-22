@@ -267,9 +267,8 @@ export function createPoser(
 		if (mimic) {
 			return -(mimic.gearing * value + mimic.offset);
 		}
-		return coupling
-			? Math.min(coupling.upper, Math.max(coupling.lower, coupling.scale * value + coupling.offset))
-			: value;
+		const { scale, offset, lower, upper } = coupling as NonNullable<UsdJoint["coupling"]>;
+		return Math.min(upper, Math.max(lower, scale * value + offset));
 	}
 
 	/** Where every joint is once `positions` are set. */

@@ -360,15 +360,15 @@ export interface LoadResult {
 	/** The joints `setJointPositions` can move: enabled revolute and prismatic joints with a body1, mimic joints included (`mimic` tells them apart). */
 	readonly joints: readonly UsdJoint[];
 	/**
-	 * Moves joints, given by path, to their positions (degrees for a revolute joint, meters for a prismatic one, clamped to its limits,
-	 * widened to reach the authored pose) and with them the meshes of their body1, the bodies fixed to them or hanging from them by a ball
-	 * joint and everything further down the chain. Linked joints
-	 * follow, down a chain of links too. A `mimic` joint and its reference always move together: giving the mimic a position moves its
-	 * reference, unless that is given one as well, which then wins. A `coupling` is one-way: the joint follows when its reference
-	 * moves, but can be given a position of its own. Other joints stay where they are. Kinematic only: no collisions. All the joints move in one
-	 * update, cheap enough for every frame of a drag or a recording. Only enabled revolute and prismatic joints with a body1 can be posed:
-	 * anything else, an unknown path or a value that is not a finite number throws and moves nothing. `viewer.load` results re-render by
-	 * themselves; for `loadUsd`, render after.
+	 * Moves joints, given by path, to their positions (degrees for a revolute joint, meters for a prismatic one, clamped to
+	 * `getJointRange`) and with them the meshes of their body1, the bodies fixed to them or hanging from them by a ball joint and
+	 * everything further down the chain. Joints left out stay where they are, unless linked to one that moves:
+	 * - a `mimic` joint and its reference always move together, whichever is given; if both are, the reference wins.
+	 * - a `coupling` is one-way: the joint follows its reference, but can be given a position of its own.
+	 *
+	 * Kinematic only: no collisions. All the joints move in one update, cheap enough for every frame of a drag or a recording. Only
+	 * enabled revolute and prismatic joints with a body1 can be posed: anything else, an unknown path or a value that is not a finite
+	 * number throws and moves nothing. `viewer.load` results re-render by themselves; for `loadUsd`, render after.
 	 */
 	setJointPositions(positions: Readonly<Record<string, number>>): void;
 	/** Puts every joint back where the authored poses have it. */

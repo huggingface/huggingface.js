@@ -63,19 +63,17 @@ test("a SimReady pedal lifts the lid, but the lid can move independently", () =>
 const FRAME = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const body = (path) => ({ path, world: FRAME });
 const joint = (path, kind, body0, body1, rest = {}) => ({
-	...{
-		path,
-		kind,
-		body0,
-		body1,
-		axis: "Z",
-		enabled: true,
-		frame0: FRAME,
-		frame1: FRAME,
-		rest: 0,
-		mimic: null,
-		coupling: null,
-	},
+	path,
+	kind,
+	body0,
+	body1,
+	axis: "Z",
+	enabled: true,
+	frame0: FRAME,
+	frame1: FRAME,
+	rest: 0,
+	mimic: null,
+	coupling: null,
 	...rest,
 });
 
