@@ -1753,6 +1753,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"tts_b6369a24.safetensors"`,
 	},
+	pokka: {
+		prettyLabel: "Pokka",
+		repoName: "Pokka",
+		repoUrl: "https://github.com/bgub/pokka",
+		docsUrl: "https://pokka.bgub.dev/docs",
+		snippets: snippets.pokka,
+		filter: false,
+		countDownloads: `(path_filename:"config" AND path_extension:"json") OR path:"pokka-pytorch/model.safetensors" OR path:"pokka-mini-pytorch/model.safetensors"`,
+	},
 	pqgan: {
 		prettyLabel: "PQGAN",
 		repoName: "PQGAN",

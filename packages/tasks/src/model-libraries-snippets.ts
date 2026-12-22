@@ -2235,6 +2235,16 @@ audio = tts_model.generate_audio(voice_state, "Hello world, this is a test.")
 scipy.io.wavfile.write("output.wav", tts_model.sample_rate, audio.numpy())`,
 ];
 
+export const pokka = (model: ModelData): string[] => [
+	`# pip install pokka-tts
+import soundfile as sf
+from pokka import PokkaTTS
+
+tts = PokkaTTS.from_pretrained("${model.id}")
+wav, _ = tts.generate("Hello from Pokka!", lang="en")
+sf.write("out.wav", wav, tts.SAMPLE_RATE)`,
+];
+
 export const pyannote_audio_pipeline = (model: ModelData): string[] => [
 	`from pyannote.audio import Pipeline
 
