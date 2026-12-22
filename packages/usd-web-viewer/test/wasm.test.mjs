@@ -152,8 +152,22 @@ test("links in a loop, to a missing joint or with no gearing still pose", () => 
 		hinge("/Still", mimic("/A", 0)),
 	]);
 	pose.setJointPositions({ "/A": 10, "/Lost": 20 });
-	const { "/A": a, "/B": b, "/Lost": lost } = pose.getJointPositions();
-	assert.deepEqual([a, b, lost], [10, 10, 20]);
+	const saved = pose.getJointPositions();
+	assert.deepEqual([saved["/A"], saved["/B"], saved["/Lost"]], [10, 10, 20]);
+	pose.resetJointPositions();
+	pose.setJointPositions(saved);
+	assert.deepEqual(pose.getJointPositions(), saved);
+});
+
+test("a mimic joint authored out of step with its reference can still be set", () => {
+	const lid = { coupling: { reference: "/A", scale: 1, offset: 0, lower: 0, upper: 80 } };
+	const pose = poser([hinge("/A", { rest: 10 }), hinge("/B", { ...mimic("/A", -1), rest: 30 }), hinge("/Lid", lid)]);
+	const saved = pose.getJointPositions();
+	pose.setJointPositions(saved);
+	assert.deepEqual(pose.getJointPositions(), saved, "the authored pose stays as it is");
+	pose.setJointPositions({ "/Lid": 40 });
+	pose.setJointPositions({ "/B": 10 });
+	assert.deepEqual(pose.getJointPositions(), { "/A": 10, "/B": 10, "/Lid": 40 });
 });
 
 test("a preview says where bodies would go and moves nothing", () => {
