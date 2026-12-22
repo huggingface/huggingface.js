@@ -874,6 +874,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_filename:"adapter_config" AND path_extension:"json"`,
 	},
+	"greek-ocr-toolkit": {
+		prettyLabel: "Greek OCR Toolkit",
+		repoName: "Greek OCR Toolkit",
+		repoUrl: "https://github.com/fffoivos/greek-ocr-toolkit",
+		filter: false,
+		countDownloads: `path_filename:"codec" AND path_extension:"json"`,
+	},
 	grok: {
 		prettyLabel: "Grok",
 		repoName: "Grok",
