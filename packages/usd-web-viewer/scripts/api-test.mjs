@@ -325,7 +325,7 @@ test("framing drops the orbit and pan still easing out, so the camera stays wher
 	assert.ok(out < 1e-6, `the camera drifted ${out} from its framed pose`);
 });
 
-test("pick finds the front part under the pointer, posed, instanced or in an offset view, and leaves the renderer as it was", async () => {
+test("pick finds the front part under the pointer and leaves the renderer as it was", async () => {
 	const usda = `#usda 1.0
 (
 	defaultPrim = "Root"

@@ -381,9 +381,9 @@ export interface LoadResult {
 	 */
 	getJointRange(path: string): readonly [number | null, number | null] | null;
 	/**
-	 * Where a rigid body, a joint (its `frame0`), a frame in `info.physics.frames` or a drawn mesh under a body is now and which way it faces, after
-	 * `setJointPositions` and wherever `root` has been moved: in the scene's space, like `Object3D.matrixWorld` and so with `root`'s scale,
-	 * not the stage space of `info.physics`. Null for any other path.
+	 * Where a rigid body, a joint (its `frame0`), a frame in `info.physics.frames` or a drawn mesh under a body is now and which way it
+	 * faces, after `setJointPositions` and wherever `root` has been moved: in the scene's space, like `Object3D.matrixWorld` and so
+	 * with `root`'s scale, not the stage space of `info.physics`. Null for any other path.
 	 */
 	getWorldMatrix(path: string): THREE.Matrix4 | null;
 	/**

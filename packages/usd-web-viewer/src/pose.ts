@@ -159,6 +159,8 @@ export function createPoser(
 	// Built on first use, once every mesh has streamed in.
 	const prepared = () => (state ??= prepare());
 
+	const valueOf = (joint: UsdJoint, positions = values) => positions.get(joint.path) ?? joint.rest;
+
 	const motion = new THREE.Matrix4();
 	const inverse = new THREE.Matrix4();
 	function jointMotion(joint: UsdJoint, positions: ReadonlyMap<string, number>, out: THREE.Matrix4) {
@@ -166,7 +168,7 @@ export function createPoser(
 		if (!posable(joint)) {
 			return out;
 		}
-		const delta = (positions.get(joint.path) ?? joint.rest) - joint.rest;
+		const delta = valueOf(joint, positions) - joint.rest;
 		if (joint.kind === "revolute") {
 			return out.makeRotationAxis(AXES[joint.axis], THREE.MathUtils.degToRad(delta));
 		}
@@ -230,7 +232,6 @@ export function createPoser(
 			append(followers, reference, joint);
 		}
 	}
-	const valueOf = (joint: UsdJoint, positions = values) => positions.get(joint.path) ?? joint.rest;
 
 	// The authored pose can lie outside the limits: it stays reachable.
 	function rangeOf(joint: PosableJoint): [number | null, number | null] {
