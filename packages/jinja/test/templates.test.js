@@ -6569,6 +6569,30 @@ describe("Feature regressions", () => {
 		});
 	});
 
+	describe("String filter on none and undefined", () => {
+		it.each([
+			[`{{ x | string }}`, { x: null }, "None"],
+			[`{{ none | string }}`, {}, "None"],
+			[`{{ "[" ~ (x | string) ~ "]" }}`, { x: null }, "[None]"],
+			[`{{ x | string }}`, {}, ""],
+			[`{{ "[" ~ (x | string) ~ "]" }}`, {}, "[]"],
+		])("stringifies like Python: %s", (source, context, expected) => {
+			expect(new Template(source).render(context)).toBe(expected);
+		});
+
+		it("renders a null tool call argument (Qwen3-Coder chat template pattern)", () => {
+			const template = new Template(
+				`{%- for args_name, args_value in arguments|items %}` +
+					`{%- set args_value = args_value | tojson | safe if args_value is mapping or (args_value is sequence and args_value is not string) else args_value | string %}` +
+					`{{- '<parameter=' + args_name + '>' + args_value + '</parameter>' }}` +
+					`{%- endfor %}`,
+			);
+			expect(template.render({ arguments: { city: "Paris", unit: null } })).toBe(
+				"<parameter=city>Paris</parameter><parameter=unit>None</parameter>",
+			);
+		});
+	});
+
 	describe("Concatenation with undefined values", () => {
 		// https://github.com/huggingface/huggingface.js/issues/2710
 		// Python Jinja2 renders undefined values as an empty string in `~` concatenation.
