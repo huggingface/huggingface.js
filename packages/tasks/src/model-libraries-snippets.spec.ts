@@ -8,6 +8,7 @@ import {
 	diffusers,
 	diffusionkit,
 	gliner2,
+	htrflow,
 	indextts,
 	keras_hub,
 	kernels,
@@ -554,6 +555,18 @@ print(output)`);
 			const [snippet] = litert_lm(base as ModelData);
 			expect(snippet).toContain("--from-huggingface-repo=user/model \\\n");
 			expect(snippet.slice(snippet.indexOf("litert-lm run"))).not.toMatch(/[<>]/);
+		});
+
+		it("htrflow: the Python usage imports the step and model class that match the repo", () => {
+			const [, trocr] = htrflow({ ...base, tags: ["htrflow", "trocr"] } as ModelData);
+			expect(trocr).toContain(`# pip install htrflow "transformers<5"\n`);
+			expect(trocr).toContain("from htrflow.models.huggingface.trocr import TrOCR\n");
+			expect(trocr).toContain(`Pipeline([TextRecognition(TrOCR, {"model": "user/model"}, {})])`);
+			const [, yolo] = htrflow({ ...base, tags: ["htrflow", "ultralytics"] } as ModelData);
+			expect(yolo).toContain("from htrflow.models.ultralytics.yolo import YOLO\n");
+			expect(yolo).toContain(`Pipeline([Segmentation(YOLO, {"model": "user/model"}, {})])`);
+			// other HTRflow models need OpenMMLab packages, only the CLI usage applies
+			expect(htrflow({ ...base, tags: ["htrflow"] } as ModelData)).toHaveLength(1);
 		});
 
 		it("static templates no longer carry typos", () => {

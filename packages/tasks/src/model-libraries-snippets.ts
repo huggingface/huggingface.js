@@ -1150,22 +1150,54 @@ output_path = "output_index.wav"
 tts.infer(voice, text, output_path)`,
 ];
 
-export const htrflow = (model: ModelData): string[] => [
-	`# CLI usage
+// HTRflow pairs a pipeline step with a model class; the RTMDet and Satrn models need extra OpenMMLab packages,
+// so repos that are neither TrOCR nor YOLO only get the CLI usage. HTRflow's TrOCR fails under transformers v5
+// ("Cannot copy out of meta tensor").
+const htrflowStepAndModel = (
+	model: ModelData,
+): { install: string; step: string; modelClass: string; module: string; input: string } | undefined => {
+	if (model.tags.includes("trocr")) {
+		return {
+			install: `htrflow "transformers<5"`,
+			step: "TextRecognition",
+			modelClass: "TrOCR",
+			module: "huggingface.trocr",
+			input: "path/to/text_line.jpg",
+		};
+	}
+	if (model.tags.includes("ultralytics")) {
+		return {
+			install: "htrflow",
+			step: "Segmentation",
+			modelClass: "YOLO",
+			module: "ultralytics.yolo",
+			input: "path/to/page.jpg",
+		};
+	}
+	return undefined;
+};
+
+export const htrflow = (model: ModelData): string[] => {
+	const snippets = [
+		`# CLI usage
 # see docs: https://ai-riksarkivet.github.io/htrflow/latest/getting_started/quick_start.html
 htrflow pipeline <path/to/pipeline.yaml> <path/to/image>`,
-	`# Python usage
+	];
+	const info = htrflowStepAndModel(model);
+	if (info) {
+		snippets.push(`# Python usage
+# pip install ${info.install}
+from htrflow.models.${info.module} import ${info.modelClass}
 from htrflow.pipeline.pipeline import Pipeline
-from htrflow.pipeline.steps import Task
-from htrflow.models.framework.model import ModelClass
+from htrflow.pipeline.steps import ${info.step}
+from htrflow.volume.volume import Collection
 
-pipeline = Pipeline(
-    [
-        Task(
-            ModelClass, {"model": "${model.id}"}, {}
-        ),
-    ])`,
-];
+pipeline = Pipeline([${info.step}(${info.modelClass}, {"model": "${model.id}"}, {})])
+collection = pipeline.run(Collection(["${info.input}"]))
+print(${info.step === "TextRecognition" ? "collection[0].text" : "[region.bbox for region in collection[0]]"})`);
+	}
+	return snippets;
+};
 
 export const jev_style = (model: ModelData): string[] => {
 	let setup = `pip install "jev-style[torch]"`;
