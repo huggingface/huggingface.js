@@ -519,7 +519,10 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/Desert-Ant-Labs/desert-ant-core",
 		docsUrl: "https://desertant.com/docs/",
 		filter: false,
-		countDownloads: `path_extension:"antk"`,
+		/// Older SDK versions load `config.json` instead of an `.antk`. `who` and `face` load `voice.antk` and
+		/// `face_detect.antk` next to their main `.antk`, so counting those would count one load twice. `eye` also loads
+		/// `face_detect.antk` from the `face` repo, which is not a `face` download.
+		countDownloads: `(path_extension:"antk" OR path:"config.json") AND NOT path:"ant/voice.antk" AND NOT path:"ant/face_detect.antk"`,
 	},
 	dewml: {
 		prettyLabel: "Dew",
