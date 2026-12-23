@@ -784,6 +784,106 @@ describe("XetBlob", () => {
 		});
 	});
 
+	describe("terms starting after the start of their fetch range", () => {
+		const chunks = ["ab", "cde", "fghi", "jklmn"];
+
+		// A single xorb, always fetched as a whole: chunks [0, 4)
+		const xorbData = combineUint8Arrays(...chunks.map((chunk) => makeChunk(chunk)));
+
+		const cases: Array<{ name: string; ranges: Array<[number, number]>; offset: number; expected: string }> = [
+			{
+				name: "a later term needs the earlier chunks",
+				ranges: [
+					[2, 4],
+					[0, 2],
+				],
+				offset: 0,
+				expected: "fghijklmn" + "abcde",
+			},
+			{
+				name: "a later term overlaps the first one",
+				ranges: [
+					[1, 3],
+					[0, 4],
+				],
+				offset: 0,
+				expected: "cdefghi" + "abcdefghijklmn",
+			},
+			{
+				name: "no term needs the earlier chunks",
+				ranges: [[2, 4]],
+				offset: 0,
+				expected: "fghijklmn",
+			},
+			{
+				name: "slice starting in the second chunk of the first term",
+				ranges: [
+					[2, 4],
+					[0, 2],
+				],
+				offset: 6,
+				expected: "lmn" + "abcd",
+			},
+			{
+				name: "slice with overlapping terms",
+				ranges: [
+					[1, 3],
+					[0, 4],
+				],
+				offset: 4,
+				expected: "ghi" + "abcdefghijk",
+			},
+		];
+
+		for (const parallelDownloads of [false, true]) {
+			it.each(cases)(`$name (parallelDownloads: ${parallelDownloads})`, async ({ ranges, offset, expected }) => {
+				const reconstructionInfo: ReconstructionInfo = {
+					terms: ranges.map(([start, end]) => ({
+						hash: "xorb1",
+						range: { start, end },
+						unpacked_length: sum(chunks.slice(start, end).map((chunk) => chunk.length)),
+					})),
+					xorbs: {
+						xorb1: [
+							{
+								url: "https://xorb.co",
+								ranges: [{ chunks: { start: 0, end: 4 }, bytes: { start: 0, end: xorbData.byteLength - 1 } }],
+							},
+						],
+					},
+					offset_into_first_range: offset,
+				};
+				let fetchCount = 0;
+
+				const blob = new XetBlob({
+					hash: "test",
+					size: expected.length,
+					refreshUrl: "https://huggingface.co",
+					parallelDownloads,
+					fetch: async function (_url) {
+						const url = new URL(_url as string);
+
+						switch (url.hostname) {
+							case "huggingface.co":
+								return new Response(JSON.stringify({ casUrl: "https://cas.co", accessToken: "boo", exp: 1_000_000 }));
+							case "cas.co":
+								return new Response(JSON.stringify(reconstructionInfo));
+							case "xorb.co":
+								fetchCount++;
+								return new Response(xorbData);
+							default:
+								throw new Error(`Unhandled URL ${url.hostname}`);
+						}
+					},
+				});
+
+				expect(await blob.text()).toBe(expected);
+				// Chunks needed again by a later term are kept, not fetched twice
+				expect(fetchCount).toBe(1);
+			});
+		}
+	});
+
 	describe("bg4_regoup_bytes", () => {
 		it("should regroup bytes when the array is %4 length", () => {
 			expect(bg4_regroup_bytes(new Uint8Array([1, 5, 2, 6, 3, 7, 4, 8]))).toEqual(
