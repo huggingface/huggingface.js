@@ -789,6 +789,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"tar"`,
 	},
+	foundationflow: {
+		prettyLabel: "FoundationFlow",
+		repoName: "FoundationFlow",
+		repoUrl: "https://github.com/nvidia-isaac/FoundationFlow",
+		filter: false,
+		countDownloads: `path_extension:"pth"`,
+	},
 	fse: {
 		prettyLabel: "fse",
 		repoName: "fse",
