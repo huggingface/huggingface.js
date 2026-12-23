@@ -591,6 +591,135 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 };
 
 /**
+ * Maps a Hub pipeline tag to the corresponding OpenVINO Model Server `--task` value.
+ */
+const OVMS_TASKS: Partial<Record<PipelineType, string>> = {
+	"text-generation": "text_generation",
+	"image-text-to-text": "text_generation",
+	"feature-extraction": "embeddings",
+	"sentence-similarity": "embeddings",
+	"text-ranking": "rerank",
+	"text-to-image": "image_generation",
+	"text-to-speech": "text2speech",
+	"automatic-speech-recognition": "speech2text",
+};
+
+function getOvmsTask(model: ModelData): string | undefined {
+	return model.pipeline_tag ? OVMS_TASKS[model.pipeline_tag] : undefined;
+}
+
+function isOvmsModel(model: ModelData): boolean {
+	return model.tags.includes("openvino") && !!getOvmsTask(model);
+}
+
+const OVMS_INSTALL_DOCS = "https://docs.openvino.ai/2026/model-server/ovms_docs_deploying_server_baremetal.html";
+
+/**
+ * Returns the hostnames of remote media (e.g. images) referenced in chat messages.
+ * OVMS rejects remote media URLs unless their domain is passed via `--allowed_media_domains`.
+ */
+function getRemoteMediaDomains(messages: ChatCompletionInputMessage[]): string[] {
+	const domains = new Set<string>();
+	for (const message of messages) {
+		if (!Array.isArray(message.content)) {
+			continue;
+		}
+		for (const chunk of message.content) {
+			if (chunk.type === "image_url" && chunk.image_url?.url) {
+				try {
+					domains.add(new URL(chunk.image_url.url).hostname);
+				} catch {
+					// ignore non-URL inputs (e.g. base64 data)
+				}
+			}
+		}
+	}
+	return [...domains];
+}
+
+const snippetOvms = (model: ModelData): LocalAppSnippet[] => {
+	const task = getOvmsTask(model) ?? "text_generation";
+	const isVlm = model.pipeline_tag === "image-text-to-text";
+	// Vision-language models are only served through the chat completions endpoint.
+	const useChat = task === "text_generation" && (isVlm || model.tags.includes("conversational"));
+	const messages = useChat ? (getModelInputSnippet(model) as ChatCompletionInputMessage[]) : [];
+	const mediaDomains = getRemoteMediaDomains(messages);
+
+	const getArgs = (modelDir: string) => [
+		`--model_repository_path ${modelDir}`,
+		`--source_model "${model.id}"`,
+		`--task ${task}`,
+		`--rest_port 8000`,
+		...(mediaDomains.length ? [`--allowed_media_domains ${mediaDomains.join(",")}`] : []),
+	];
+	// Bash commands are split over several lines; Windows commands stay on one line to work in cmd and PowerShell.
+	const bashArgs = (modelDir: string) => getArgs(modelDir).join(" \\\n\t");
+	const windowsArgs = getArgs("models").join(" ");
+
+	let callCommand: string;
+	if (useChat) {
+		callCommand = `# Call the server using curl (OpenAI-compatible API):
+curl -X POST "http://localhost:8000/v1/chat/completions" \\
+	-H "Content-Type: application/json" \\
+	--data '{
+		"model": "${model.id}",
+		"messages": ${stringifyMessages(messages, {
+			indent: "\t\t",
+			attributeKeyQuotes: true,
+			customContentEscaper: (str) => str.replace(/'/g, "'\\''"),
+		})}
+	}'`;
+	} else if (task === "text_generation") {
+		callCommand = `# Call the server using curl (OpenAI-compatible API):
+curl -X POST "http://localhost:8000/v1/completions" \\
+	-H "Content-Type: application/json" \\
+	--data '{
+		"model": "${model.id}",
+		"prompt": "Once upon a time,",
+		"max_tokens": 512
+	}'`;
+	} else {
+		callCommand = `# Check that the model is ready:
+curl http://localhost:8000/v1/models`;
+	}
+
+	return [
+		{
+			title: "Serve the model with the OVMS binary (Linux)",
+			setup: `# Download and extract OpenVINO Model Server to ./ovms: ${OVMS_INSTALL_DOCS}`,
+			content: [
+				`# Start the server:
+mkdir -p models
+./ovms/bin/ovms ${bashArgs("models")}`,
+				callCommand,
+			],
+		},
+		{
+			title: "Serve the model with the OVMS binary (Windows)",
+			setup: `# Download and extract OpenVINO Model Server to .\\ovms: ${OVMS_INSTALL_DOCS}`,
+			content: [
+				`# Start the server:
+mkdir models
+.\\ovms\\ovms.exe ${windowsArgs}`,
+				`# Check that the model is ready:
+curl.exe http://localhost:8000/v1/models`,
+			],
+		},
+		{
+			title: "Serve the model with Docker",
+			setup: "# For Intel GPU, use the openvino/model_server:latest-gpu image and add --device /dev/dri",
+			content: [
+				`mkdir -p models
+docker run --rm --user $(id -u):$(id -g) -p 8000:8000 -v "$(pwd)/models:/models:rw" \\
+	openvino/model_server:latest \\
+	${bashArgs("/models")}`,
+				callCommand,
+			],
+		},
+	];
+};
+
+/**
  * Add your new local app here.
  *
  * This is open to new suggestions and awesome upcoming apps.
@@ -797,6 +926,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: (model) => isLlamaCppGgufModel(model) || isAmdRyzenModel(model),
 		snippet: snippetLemonade,
+	},
+	ovms: {
+		prettyLabel: "OpenVINO Model Server",
+		docsUrl: "https://docs.openvino.ai/nightly/model-server/ovms_what_is_openvino_model_server.html",
+		mainTask: "text-generation",
+		displayOnModelPage: isOvmsModel,
+		snippet: snippetOvms,
 	},
 	pi: {
 		prettyLabel: "Pi",
