@@ -4016,7 +4016,7 @@ export const yhatmodels = (model: ModelData): string[] => [
 	`pip install yhatmodels`,
 	`from yhatmodels import ChakraTS
 
-model = ChakraTS.from_pretrained("${model.id}")  # the first time, accept the license in your browser`,
+model = ChakraTS.from_pretrained("${model.id}")  # downloads once, then runs offline`,
 	`import numpy as np
 
 history = 10 + np.sin(np.arange(500) / 24 * 2 * np.pi)  # any series: sales, demand, sensor readings
