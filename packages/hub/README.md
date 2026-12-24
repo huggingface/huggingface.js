@@ -261,7 +261,7 @@ Remote resources and local files should be passed as `URL` whenever it's possibl
 
 Under the hood, `@huggingface/hub` uses a lazy blob implementation to load the file.
 
-To edit an existing file, prefer an `edit` commit operation with the blob returned by `downloadFile` as `originalContent`: only the edited regions are downloaded, re-chunked and hashed. For repeated appends to the same file, pass a shared `rangeEditCache: new Map()` to the `commit` calls to also skip the storage-metadata round-trips.
+To edit an existing file, prefer an `edit` commit operation with the blob returned by `downloadFile` as `originalContent`: only the edited regions are downloaded, re-chunked and hashed. For repeated appends to the same file, pass a shared `rangeEditCache: new Map()` to the `commit` calls to also skip the storage-metadata round-trips and, outside of browsers, avoid re-reading the whole file to compute its sha256.
 
 ## Dependencies
 

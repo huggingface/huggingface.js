@@ -12,6 +12,8 @@ export default defineConfig({
 			"src/lib/download-file-to-cache-dir.spec.ts",
 			"src/lib/snapshot-download.spec.ts",
 			"src/lib/upload-files.fs.spec.ts",
+			// Because we use node:crypto, and the sha256 state is not kept in browsers
+			"src/lib/commit-append.spec.ts",
 			// Because we use redirect: "manual" in the test
 			"src/lib/oauth-handle-redirect.spec.ts",
 			// Because we use a local file

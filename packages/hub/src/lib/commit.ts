@@ -16,7 +16,8 @@ import { checkCredentials } from "../utils/checkCredentials";
 import { chunk } from "../utils/chunk";
 import { promisesQueue } from "../utils/promisesQueue";
 import { promisesQueueStreaming } from "../utils/promisesQueueStreaming";
-import { sha256 } from "../utils/sha256";
+import { sha256, sha256Resumable } from "../utils/sha256";
+import type { Sha256State } from "../utils/sha256";
 import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { WebBlob } from "../utils/WebBlob";
@@ -29,6 +30,7 @@ import { uploadShards } from "../utils/uploadShards";
 import { splitAsyncGenerator } from "../utils/splitAsyncGenerator";
 import { randomUUID } from "../utils/randomUUID";
 import { SplicedBlob } from "../utils/SplicedBlob";
+import { appendSha256FromCache } from "../utils/rangeEdit";
 import type { RangeEditCache } from "../utils/rangeEdit";
 import { fetchWithServerWarnings } from "../utils/serverWarnings";
 
@@ -72,6 +74,7 @@ export interface CommitFile {
  *   the unchanged data at all**.
  * - For models/datasets/spaces, the unchanged data is still streamed **once** to compute the
  *   new file's sha256 (required by the LFS protocol), instead of twice (sha256 + chunking).
+ *   Repeated appends can skip that too, see `rangeEditCache` in {@link CommitParams}.
  *
  * With any other Blob as `originalContent`, the whole content is re-chunked locally and
  * unchanged chunks are deduplicated against the remote (upload is skipped, but the content
@@ -196,6 +199,9 @@ export type CommitParams = {
 	 * uploaded by a previous call (via an `edit` operation inserting at the end of the file)
 	 * skips the CAS metadata API calls entirely: the partial merkle state of the unchanged
 	 * data is kept in memory.
+	 *
+	 * For models/datasets/spaces, the sha256 state of the file is kept as well (except in
+	 * browsers), so appending only hashes the new data instead of streaming the whole file.
 	 */
 	rangeEditCache?: RangeEditCache;
 	// Credentials are optional due to custom fetch functions or cookie auth
@@ -365,22 +371,32 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 			allOperations.filter(isFileOperation).filter((op) => lfsShas.has(op.path)),
 			100,
 		)) {
+			const sha256States = new Map<CommitBlob, Sha256State>();
 			const shas = yield* eventToGenerator<
 				{ event: "fileProgress"; state: "hashing"; path: string; progress: number },
 				string[]
 			>((yieldCallback, returnCallback, rejectCallack) => {
 				return promisesQueue(
 					operations.map((op) => async () => {
-						const iterator = sha256(op.content, { useWebWorker: params.useWebWorkers, abortSignal: abortSignal });
-						let res: IteratorResult<number, string>;
+						const shaOptions = { useWebWorker: params.useWebWorkers, abortSignal };
+						const iterator = params.rangeEditCache
+							? sha256Resumable(op.content, {
+									...shaOptions,
+									append: appendSha256FromCache(op.content, params.rangeEditCache),
+								})
+							: sha256(op.content, shaOptions);
+						let res: IteratorResult<number, string | { sha256: string; state?: Sha256State }>;
 						do {
 							res = await iterator.next();
 							if (!res.done) {
 								yieldCallback({ event: "fileProgress", path: op.path, progress: res.value, state: "hashing" });
 							}
 						} while (!res.done);
-						const sha = res.value;
-						lfsShas.set(op.path, res.value);
+						const { sha256: sha, state } = typeof res.value === "string" ? { sha256: res.value } : res.value;
+						lfsShas.set(op.path, sha);
+						if (state) {
+							sha256States.set(op, state);
+						}
 						return sha;
 					}),
 					CONCURRENT_SHAS,
@@ -480,7 +496,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 							continue;
 						}
 						abortSignal?.throwIfAborted();
-						yield { content: op.content, path: op.path, sha256: obj.oid };
+						yield { content: op.content, path: op.path, sha256: obj.oid, sha256State: sha256States.get(op) };
 					}
 				})();
 				if (xetParams) {

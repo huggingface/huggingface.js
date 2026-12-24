@@ -14,6 +14,7 @@ import {
 	windowSegments,
 } from "./rangeEdit";
 import type { RangeEditCache, RangeEditCachePayload, RangeEditPlan } from "./rangeEdit";
+import type { Sha256State } from "./sha256";
 import { sum } from "./sum";
 import {
 	createChunker,
@@ -166,7 +167,7 @@ export class CurrentXorbInfo {
 }
 
 export async function* createXorbs(
-	fileSources: AsyncGenerator<{ content: Blob; path: string; sha256?: string }>,
+	fileSources: AsyncGenerator<{ content: Blob; path: string; sha256?: string; sha256State?: Sha256State }>,
 	params: XetWriteTokenParams & {
 		yieldCallback?: (event: { event: "fileProgress"; path: string; progress: number }) => void;
 		/** When provided, appends/tail edits of files uploaded earlier through this cache skip the CAS metadata calls */
@@ -179,6 +180,7 @@ export async function* createXorbs(
 			path: string;
 			hash: string;
 			sha256?: string;
+			sha256State?: Sha256State;
 			/** Percentage of file bytes that were deduplicated (0-1) */
 			dedupRatio: number;
 			representation: Array<{
@@ -220,6 +222,7 @@ export async function* createXorbs(
 		hash: string;
 		dedupRatio: number;
 		sha256?: string;
+		sha256State?: Sha256State;
 		representation: Array<{
 			xorbId: number | string;
 			indexStart: number;
@@ -530,6 +533,7 @@ export async function* createXorbs(
 				path: fileSource.path,
 				hash: fileHashHex,
 				sha256: fileSource.sha256,
+				sha256State: fileSource.sha256State,
 				dedupRatio,
 				representation: fileRepresentation,
 				rangeEditCachePayload,
