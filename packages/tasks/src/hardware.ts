@@ -134,6 +134,28 @@ export const SKUS = {
 				power: 230,
 				releaseYear: 2026,
 			},
+			// HD Graphics shares system RAM. Price and power refer to the host processor package.
+			"HD Graphics 630": {
+				tflops: 0.845,
+				memory: [4, 8, 12, 16, 24, 32, 48, 64],
+				msrp: 192,
+				power: 81,
+				releaseYear: 2017,
+			},
+			"HD Graphics 4000": {
+				tflops: 0.282, // float32
+				memory: [4, 8, 12, 16, 24, 32],
+				msrp: 225,
+				power: 44,
+				releaseYear: 2012,
+			},
+			"HD Graphics 3000": {
+				tflops: 0.106, // float32
+				memory: [4, 8, 12, 16, 24, 32],
+				msrp: 378,
+				power: 56,
+				releaseYear: 2011,
+			},
 		},
 		QUALCOMM: {
 			"Snapdragon X Elite X1E-00-1DE": {
