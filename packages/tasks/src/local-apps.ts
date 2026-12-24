@@ -723,6 +723,25 @@ export const LOCAL_APPS = {
 		displayOnModelPage: isLlamaCppGgufModel,
 		deeplink: (model) => new URL(`msty://models/search/hf/${model.id}`),
 	},
+	mynoid: {
+		prettyLabel: "Mynoid",
+		docsUrl: "https://www.mynoid.com",
+		mainTask: "text-generation",
+		displayOnModelPage: isLlamaCppGgufModel,
+		deeplink: (model, filepath?: string) => {
+			const url = new URL("mynoid://open_from_hf");
+			url.searchParams.set("model", model.id);
+			if (
+				filepath &&
+				!filepath.startsWith(".") &&
+				!filepath.includes("..") &&
+				/^[A-Za-z0-9._-]+\.gguf$/.test(filepath)
+			) {
+				url.searchParams.set("file", filepath);
+			}
+			return url;
+		},
+	},
 	recursechat: {
 		prettyLabel: "RecurseChat",
 		docsUrl: "https://recurse.chat",
