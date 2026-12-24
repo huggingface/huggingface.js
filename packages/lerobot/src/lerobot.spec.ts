@@ -71,6 +71,23 @@ describe("parseInfo", () => {
 		expect(withVideoInfo.cameras[0]?.codec).toBe("av1");
 	});
 
+	it("does not list image axes as joint names", () => {
+		const info = parseInfo(
+			JSON.stringify({
+				codebase_version: "v3.0",
+				fps: 10,
+				total_episodes: 1,
+				data_path: "data/chunk-000/file-000.parquet",
+				features: {
+					"observation.images.image": { dtype: "image", shape: [256, 256, 3], names: ["height", "width", "channel"] },
+					action: { dtype: "float32", shape: [2], names: ["left", "right"] },
+				},
+			}),
+		);
+		expect(info.joints).toEqual({ action: ["left", "right"] });
+		expect(info.cameras).toEqual([]);
+	});
+
 	it("reads joint names nested under a key or in one more list", () => {
 		const info = parseInfo(
 			JSON.stringify({
