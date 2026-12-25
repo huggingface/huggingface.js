@@ -130,7 +130,7 @@ export const SKUS = {
 			"Arc Pro B65": {
 				tflops: 24.58,
 				memory: [32],
-				msrp: 799,
+				msrp: 910,
 				power: 200,
 				releaseYear: 2026,
 			},
