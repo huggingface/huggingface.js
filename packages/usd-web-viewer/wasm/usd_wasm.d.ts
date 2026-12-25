@@ -19,6 +19,10 @@ export class UsdLoader {
     markUnavailable(path: string): void;
     constructor();
     /**
+     * Selects a variant on the default prim (see [`Loader::select_variant`]).
+     */
+    selectVariant(set: string, variant: string): void;
+    /**
      * Hands over the extracted scene and drops every stored layer.
      */
     takeScene(): UsdScene;
@@ -87,6 +91,7 @@ export interface InitOutput {
     readonly usdloader_has: (a: number, b: number, c: number) => number;
     readonly usdloader_markUnavailable: (a: number, b: number, c: number) => void;
     readonly usdloader_new: () => number;
+    readonly usdloader_selectVariant: (a: number, b: number, c: number, d: number, e: number) => void;
     readonly usdloader_takeScene: (a: number, b: number) => void;
     readonly usdscene_colors: (a: number, b: number) => void;
     readonly usdscene_finish: (a: number) => void;
