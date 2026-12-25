@@ -413,4 +413,42 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 			{ label: "Releases", url: "https://github.com/bartowski/Llama-3.2-3B-Instruct-GGUF/releases" },
 		]);
 	});
+
+	it("oktin shown for transformers safetensors text-generation model", async () => {
+		const { displayOnModelPage, snippet } = LOCAL_APPS.oktin;
+		const model: ModelData = {
+			id: "Qwen/Qwen2.5-3B-Instruct",
+			pipeline_tag: "text-generation",
+			tags: ["transformers", "safetensors", "text-generation"],
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(true);
+		const snippets = snippet(model);
+		expect(Array.isArray(snippets)).toBe(true);
+		if (Array.isArray(snippets)) {
+			expect(snippets[0].content).toContain("oktin run Qwen/Qwen2.5-3B-Instruct");
+			expect(snippets[1].content).toContain("oktin serve --model Qwen/Qwen2.5-3B-Instruct");
+		}
+	});
+
+	it("oktin not shown for GGUF-only or non-text-generation model", async () => {
+		const { displayOnModelPage } = LOCAL_APPS.oktin;
+		const ggufOnly: ModelData = {
+			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
+			pipeline_tag: "text-generation",
+			tags: ["gguf"],
+			gguf: { total: 1, context_length: 4096 },
+			inference: "",
+		};
+		const visionModel: ModelData = {
+			id: "google/siglip-base-patch16-224",
+			pipeline_tag: "zero-shot-image-classification",
+			tags: ["transformers", "safetensors"],
+			inference: "",
+		};
+
+		expect(displayOnModelPage(ggufOnly)).toBe(false);
+		expect(displayOnModelPage(visionModel)).toBe(false);
+	});
 });

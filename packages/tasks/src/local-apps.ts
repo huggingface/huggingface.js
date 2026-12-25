@@ -87,6 +87,10 @@ function isTransformersModel(model: ModelData): boolean {
 	return model.tags.includes("transformers");
 }
 
+function isOktinModel(model: ModelData): boolean {
+	return isTransformersModel(model) && model.tags.includes("safetensors") && model.pipeline_tag === "text-generation";
+}
+
 function isTgiModel(model: ModelData): boolean {
 	return model.tags.includes("text-generation-inference");
 }
@@ -234,6 +238,25 @@ const snippetNodeLlamaCppCli = (model: ModelData, filepath?: string): LocalAppSn
 		},
 	];
 };
+
+const snippetOktin = (model: ModelData): LocalAppSnippet[] => [
+	{
+		title: "Run with Oktin CLI",
+		setup: "curl -fsSL https://raw.githubusercontent.com/oktin-labs/oktin/main/install.sh | bash",
+		content: [
+			"# Load Hugging Face SafeTensors directly (no GGUF conversion):",
+			`oktin run ${model.id} "Explain Rust ownership."`,
+		].join("\n"),
+	},
+	{
+		title: "Start local OpenAI-compatible API",
+		setup: "curl -fsSL https://raw.githubusercontent.com/oktin-labs/oktin/main/install.sh | bash",
+		content: [
+			`oktin serve --model ${model.id} --device auto --quant q4`,
+			"oktin-edge --bind 127.0.0.1:8080 --no-auth-loopback",
+		].join("\n"),
+	},
+];
 
 const snippetOllama = (model: ModelData, filepath?: string): string => {
 	// The Hub also accepts full filenames as Ollama tags. Unlike a quantization
@@ -818,6 +841,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: isToolCallingLocalAgentModel,
 		snippet: snippetOpenClaw,
+	},
+	oktin: {
+		prettyLabel: "Oktin",
+		docsUrl: "https://github.com/oktin-labs/oktin",
+		mainTask: "text-generation",
+		displayOnModelPage: isOktinModel,
+		snippet: snippetOktin,
 	},
 } satisfies Record<string, LocalApp>;
 
