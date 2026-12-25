@@ -103,6 +103,17 @@ console.log(typedMetadata["tokenizer.ggml.tokens"].type);    // GGUFValueType.AR
 console.log(typedMetadata["tokenizer.ggml.tokens"].subType); // GGUFValueType.STRING (8)
 ```
 
+### Weight size
+
+Some models (e.g. gemma3n, hy_v4_flash) carry a large per-layer token embedding table that takes no GPU memory. `computeWeightSize` counts it apart from the weights that need fast memory:
+
+```ts
+import { computeWeightSize, ggufAllShards } from "@huggingface/gguf";
+
+const { shards } = await ggufAllShards(URL_MODEL);
+const { fastMemoryBytes, lookupTableBytes } = computeWeightSize(shards.flatMap(({ tensorInfos }) => tensorInfos));
+```
+
 ### Strictly typed
 
 By default, known fields in `metadata` are typed. This includes various fields found in [llama.cpp](https://github.com/ggerganov/llama.cpp), [whisper.cpp](https://github.com/ggerganov/whisper.cpp) and [ggml](https://github.com/ggerganov/ggml).

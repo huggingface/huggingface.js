@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import type { GGUFParseOutput } from ".";
-import { GGMLQuantizationType, ggufAllShards } from ".";
+import { computeWeightSize, GGMLQuantizationType, ggufAllShards } from ".";
 import { GGML_QUANT_SIZES } from "./quant-descriptions";
 
 interface PrintColumnHeader {
@@ -81,27 +81,25 @@ async function main() {
 	console.log(`* Memory usage estimation (with context length of ${nCtx} tokens)`);
 	try {
 		const kvUsage = calcMemoryUsage(metadata as GGUFParseOutput<{ strict: false }>["metadata"], nCtx);
-		let modelWeightInBytes = 0;
-		for (const tensorInfo of tensorInfos) {
-			const nElem = Number(tensorInfo.shape.reduce((a, b) => a * b, 1n));
-			const tensorSizeInBytes = nElem * (GGML_QUANT_SIZES[tensorInfo.dtype] / 8);
-			modelWeightInBytes += tensorSizeInBytes;
-		}
+		const { fastMemoryBytes, lookupTableBytes } = computeWeightSize(tensorInfos);
 		const overhead =
 			calcMemoryUsage(metadata as GGUFParseOutput<{ strict: false }>["metadata"], 256).totalBytes +
-			modelWeightInBytes * 0.05;
-		const totalMemoryUsage = kvUsage.totalBytes + overhead + modelWeightInBytes;
+			fastMemoryBytes * 0.05;
+		const totalMemoryUsage = kvUsage.totalBytes + overhead + fastMemoryBytes;
 		printTable(
 			[{ name: "Item" }, { name: "Memory usage", alignRight: true }],
 			[
 				["K cache", (kvUsage.totalBytesK / 1e9).toFixed(2) + " GB"],
 				["V cache", (kvUsage.totalBytesV / 1e9).toFixed(2) + " GB"],
-				["Weight", (modelWeightInBytes / 1e9).toFixed(2) + " GB"],
+				["Weight", (fastMemoryBytes / 1e9).toFixed(2) + " GB"],
 				["Overhead", (overhead / 1e9).toFixed(2) + " GB"],
 				["", "---"],
 				["TOTAL", (totalMemoryUsage / 1e9).toFixed(2) + " GB"],
 			],
 		);
+		if (lookupTableBytes > 0) {
+			console.log(`  Plus ${(lookupTableBytes / 1e9).toFixed(2)} GB of per-layer token embeddings, in RAM or on disk`);
+		}
 	} catch (e) {
 		console.error(`Error: ${(e as Error).message}`);
 	}
