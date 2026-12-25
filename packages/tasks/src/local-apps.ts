@@ -88,7 +88,14 @@ function isTransformersModel(model: ModelData): boolean {
 }
 
 function isOktinModel(model: ModelData): boolean {
-	return isTransformersModel(model) && model.tags.includes("safetensors") && model.pipeline_tag === "text-generation";
+	return (
+		isTransformersModel(model) &&
+		model.tags.includes("safetensors") &&
+		model.pipeline_tag === "text-generation" &&
+		!model.config?.quantization_config &&
+		!model.config?.auto_map &&
+		!model.config?.peft
+	);
 }
 
 function isTgiModel(model: ModelData): boolean {
@@ -252,9 +259,9 @@ const snippetOktin = (model: ModelData): LocalAppSnippet[] => [
 		title: "Start local OpenAI-compatible API",
 		setup: "curl -fsSL https://raw.githubusercontent.com/oktin-labs/oktin/main/install.sh | bash",
 		content: [
-			`oktin serve --model ${model.id} --device auto --quant q4`,
-			"oktin-edge --bind 127.0.0.1:8080 --no-auth-loopback",
-		].join("\n"),
+			`# Terminal 1: start the Oktin inference daemon\noktin serve --model ${model.id} --device auto --quant q4`,
+			"# Terminal 2: start the local OpenAI/Anthropic HTTP gateway\noktin-edge --bind 127.0.0.1:8080 --no-auth-loopback",
+		],
 	},
 ];
 
