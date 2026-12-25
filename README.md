@@ -30,8 +30,7 @@ await uploadFile({
 // Use all supported Inference Providers!
 
 await inference.chatCompletion({
-  model: "meta-llama/Llama-3.1-8B-Instruct",
-  provider: "sambanova", // or together, fal-ai, replicate, cohere …
+  model: "deepseek-ai/DeepSeek-V4.1-Flash",
   messages: [
     {
       role: "user",
@@ -57,7 +56,6 @@ This is a collection of JS libraries to interact with the Hugging Face API, with
 
 - [@huggingface/hub](packages/hub/README.md): Interact with huggingface.co to create or delete repos and commit / download files
 - [@huggingface/inference](packages/inference/README.md): Use all supported (serverless) Inference Providers or switch to Inference Endpoints (dedicated) to make calls to 100,000+ Machine Learning models
-- [@huggingface/mcp-client](packages/mcp-client/README.md): A Model Context Protocol (MCP) client, and a tiny Agent library, built on top of InferenceClient.
 - [@huggingface/gguf](packages/gguf/README.md): A GGUF parser that works on remotely hosted files.
 - [@huggingface/dduf](packages/dduf/README.md): Similar package for DDUF (DDUF Diffusers Unified Format)
 - [@huggingface/lerobot](packages/lerobot/README.md): A parser for LeRobot robotics datasets, reading v2.x and v3.0 layouts over ranged HTTP requests.
@@ -66,7 +64,6 @@ This is a collection of JS libraries to interact with the Hugging Face API, with
 - [@huggingface/jinja](packages/jinja/README.md): A minimalistic JS implementation of the Jinja templating engine, to be used for ML chat templates.
 - [@huggingface/space-header](packages/space-header/README.md): Use the Space `mini_header` outside Hugging Face
 - [@huggingface/ollama-utils](packages/ollama-utils/README.md): Various utilities for maintaining Ollama compatibility with models on the Hugging Face Hub.
-- [@huggingface/tiny-agents](packages/tiny-agents/README.md): A tiny, model-agnostic library for building AI agents that can use tools.
 
 
 We use modern features to avoid polyfills and dependencies, so the libraries will only work on modern browsers / Node.js >= 18 / Bun / Deno.
@@ -82,7 +79,6 @@ To install via NPM, you can download the libraries as needed:
 ```bash
 npm install @huggingface/hub
 npm install @huggingface/inference
-npm install @huggingface/mcp-client
 ```
 
 Then import the libraries in your code:
@@ -90,7 +86,6 @@ Then import the libraries in your code:
 ```ts
 import { createRepo, commit, deleteRepo, listFiles } from "@huggingface/hub";
 import { InferenceClient } from "@huggingface/inference";
-import { McpClient } from "@huggingface/mcp-client";
 import type { RepoId } from "@huggingface/hub";
 ```
 
@@ -100,8 +95,8 @@ You can run our packages with vanilla JS, without any bundler, by using a CDN or
 
 ```html
 <script type="module">
-    import { InferenceClient } from 'https://cdn.jsdelivr.net/npm/@huggingface/inference@4.13.32/+esm';
-    import { createRepo, commit, deleteRepo, listFiles } from "https://cdn.jsdelivr.net/npm/@huggingface/hub@2.17.11/+esm";
+    import { InferenceClient } from 'https://cdn.jsdelivr.net/npm/@huggingface/inference@4.14.3/+esm';
+    import { createRepo, commit, deleteRepo, listFiles } from "https://cdn.jsdelivr.net/npm/@huggingface/hub@2.19.0/+esm";
 </script>
 ```
 
@@ -149,13 +144,6 @@ for await (const chunk of client.chatCompletionStream({
 }
 
 /// Using a third-party provider:
-await client.chatCompletion({
-  model: "meta-llama/Llama-3.1-8B-Instruct",
-  messages: [{ role: "user", content: "Hello, nice to meet you!" }],
-  max_tokens: 512,
-  provider: "sambanova", // or together, fal-ai, replicate, cohere …
-})
-
 await client.textToImage({
   model: "black-forest-labs/FLUX.1-dev",
   inputs: "a picture of a green bird",
@@ -222,38 +210,6 @@ await deleteFiles({
   accessToken: HF_TOKEN,
   paths: ["README.md", ".gitattributes"]
 });
-```
-
-### @huggingface/mcp-client example
-
-```ts
-import { Agent } from '@huggingface/mcp-client';
-
-const HF_TOKEN = "hf_...";
-
-const agent = new Agent({
-  provider: "auto",
-  model: "Qwen/Qwen2.5-72B-Instruct",
-  apiKey: HF_TOKEN,
-  servers: [
-    {
-      // Playwright MCP
-      command: "npx",
-      args: ["@playwright/mcp@latest"],
-    },
-  ],
-});
-
-await agent.loadTools();
-
-for await (const chunk of agent.run("What are the top 5 trending models on Hugging Face?")) {
-    if ("choices" in chunk) {
-        const delta = chunk.choices[0]?.delta;
-        if (delta.content) {
-            console.log(delta.content);
-        }
-    }
-}
 ```
 
 There are more features of course, check each library's README!

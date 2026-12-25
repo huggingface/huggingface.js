@@ -17,6 +17,7 @@ import { chunk } from "../utils/chunk";
 import { promisesQueue } from "../utils/promisesQueue";
 import { promisesQueueStreaming } from "../utils/promisesQueueStreaming";
 import { sha256 } from "../utils/sha256";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { WebBlob } from "../utils/WebBlob";
 import { eventToGenerator } from "../utils/eventToGenerator";
@@ -48,6 +49,13 @@ export interface CommitFile {
 	operation: "addOrUpdate";
 	path: string;
 	content: ContentSource;
+	/**
+	 * POSIX file mode (st_mode), e.g. `0o755`, optionally with file type bits `0o100000` (regular file)
+	 * or `0o120000` (symlink, content is the link target).
+	 *
+	 * Only supported for buckets, ignored otherwise. When omitted, the file has no mode on the Hub.
+	 */
+	mode?: number;
 	// forceLfs?: boolean
 }
 
@@ -92,6 +100,13 @@ export interface CommitEditFile {
 		 */
 		end: number;
 	}>;
+	/**
+	 * POSIX file mode (st_mode), e.g. `0o755`, optionally with file type bits `0o100000` (regular file)
+	 * or `0o120000` (symlink, content is the link target).
+	 *
+	 * Only supported for buckets, ignored otherwise. When omitted, the file has no mode on the Hub.
+	 */
+	mode?: number;
 }
 
 type CommitBlob = Omit<CommitFile, "content"> & { content: Blob };
@@ -119,6 +134,13 @@ export interface CommitCopyFile {
 	path: string;
 	sourceXetHash: string;
 	sourceRepo: RepoDesignation;
+	/**
+	 * POSIX file mode (st_mode), e.g. `0o755`, optionally with file type bits `0o100000` (regular file)
+	 * or `0o120000` (symlink, content is the link target).
+	 *
+	 * Only supported for buckets, ignored otherwise. When omitted, the file has no mode on the Hub.
+	 */
+	mode?: number;
 }
 
 export type CommitOperation =
@@ -221,12 +243,12 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 	const accessToken = checkCredentials(params);
 	const repoId = toRepoId(params.repo);
 
-	if (repoId.type === "bucket") {
+	if (isBucketRepoType(repoId.type)) {
 		return yield* commitIterBucket(params);
 	}
 
 	if (params.operations.some((op) => op.operation === "copy")) {
-		throw new Error("'copy' operations are only supported when the destination repo is a bucket");
+		throw new Error("'copy' operations are only supported when the destination repo is a bucket or container");
 	}
 
 	yield { event: "phase", phase: "preuploading" };
@@ -778,7 +800,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 	const repoId = toRepoId(params.repo);
 
 	if (params.useXet === false) {
-		throw new Error("useXet must be true or undefined for buckets");
+		throw new Error(`useXet must be true or undefined for ${repoId.type} repos`);
 	}
 
 	const abortController = new AbortController();
@@ -811,6 +833,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 							operation: "addOrUpdate" as const,
 							path: operation.path,
 							content: splicedBlob,
+							mode: operation.mode,
 						};
 					}
 
@@ -843,6 +866,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 
 		for (const operations of chunk(allOperations.filter(isFileOperation), 100)) {
 			const xetHashes = new Map<string, string>();
+			const modes = new Map(operations.map((op) => [op.path, op.mode]));
 			abortSignal?.throwIfAborted();
 
 			// First get all the files that are already uploaded out of the way
@@ -907,6 +931,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 								type: "addFile",
 								path,
 								xetHash,
+								mode: modes.get(path),
 							}),
 						)
 						.join("\n"),
@@ -956,6 +981,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 								xetHash: op.sourceXetHash,
 								sourceRepoType: sourceRepoId.type,
 								sourceRepoId: sourceRepoId.name,
+								mode: op.mode,
 							});
 						})
 						.join("\n"),
