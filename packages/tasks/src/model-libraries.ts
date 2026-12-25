@@ -74,6 +74,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"ace_step_transformer/config.json"`,
 	},
+	"ada-speech": {
+		prettyLabel: "ADA Speech",
+		repoName: "ada-speech",
+		repoUrl: "https://pypi.org/project/ada-speech/",
+		snippets: snippets.adaSpeech,
+		filter: false,
+		countDownloads: `path:"model.onnx"`,
+	},
 	"adapter-transformers": {
 		prettyLabel: "Adapters",
 		repoName: "adapters",

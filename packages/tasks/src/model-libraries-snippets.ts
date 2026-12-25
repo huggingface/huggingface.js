@@ -78,6 +78,14 @@ pipelined_run(cfg)`,
 	];
 };
 
+export const adaSpeech = (model: ModelData): string[] => [
+	`pip install -U "ada-speech[fix]"`,
+	`from ada.fix import Fixer
+
+fx = Fixer("${model.id}")
+print(fx("hello how are you i am fine"))`,
+];
+
 export const adapters = (model: ModelData): string[] => [
 	`from adapters import AutoAdapterModel
 
