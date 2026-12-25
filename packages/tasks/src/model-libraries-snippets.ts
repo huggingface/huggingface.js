@@ -89,13 +89,16 @@ print(stt.transcribe("recording.wav", language="ta").text)`,
 		];
 	}
 	if (model.pipeline_tag === "translation") {
+		// each translation model has one direction, named in its id
+		const [direction, text] = model.id.includes("en-ta")
+			? ["en-ta", "hello, how are you?"]
+			: ["ta-en", "நாளை காலை வருகிறேன்"];
 		return [
 			`pip install -U "ada-speech[translate]"`,
 			`from ada.mt import Translator
 
-# Downloads the Tamil to English or English to Tamil model when it is needed
-tr = Translator()
-print(tr.translate("hello, how are you?", to="ta"))`,
+tr = Translator({"${direction}": "${model.id}"})
+print(tr.translate("${text}"))`,
 		];
 	}
 	return [
