@@ -413,4 +413,71 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 			{ label: "Releases", url: "https://github.com/bartowski/Llama-3.2-3B-Instruct-GGUF/releases" },
 		]);
 	});
+
+	it("oktin shown for transformers safetensors text-generation model", async () => {
+		const { displayOnModelPage, snippet } = LOCAL_APPS.oktin;
+		const model: ModelData = {
+			id: "Qwen/Qwen2.5-3B-Instruct",
+			pipeline_tag: "text-generation",
+			tags: ["transformers", "safetensors", "text-generation"],
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(true);
+		const snippets = snippet(model);
+		expect(Array.isArray(snippets)).toBe(true);
+		if (Array.isArray(snippets)) {
+			expect(snippets[0].content).toContain("oktin run Qwen/Qwen2.5-3B-Instruct");
+			expect(Array.isArray(snippets[1].content)).toBe(true);
+			if (Array.isArray(snippets[1].content)) {
+				expect(snippets[1].content).toHaveLength(2);
+				expect(snippets[1].content[0]).toContain("oktin serve --model Qwen/Qwen2.5-3B-Instruct");
+				expect(snippets[1].content[1]).toContain("oktin-edge --bind 127.0.0.1:8080 --no-auth-loopback");
+			}
+		}
+	});
+
+	it("oktin not shown for GGUF-only, non-text-generation, pre-quantized, auto_map, or PEFT models", async () => {
+		const { displayOnModelPage } = LOCAL_APPS.oktin;
+		const ggufOnly: ModelData = {
+			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
+			pipeline_tag: "text-generation",
+			tags: ["gguf"],
+			gguf: { total: 1, context_length: 4096 },
+			inference: "",
+		};
+		const visionModel: ModelData = {
+			id: "google/siglip-base-patch16-224",
+			pipeline_tag: "zero-shot-image-classification",
+			tags: ["transformers", "safetensors"],
+			inference: "",
+		};
+		const preQuantizedModel: ModelData = {
+			id: "Qwen/Qwen2.5-3B-Instruct-AWQ",
+			pipeline_tag: "text-generation",
+			tags: ["transformers", "safetensors", "text-generation"],
+			config: { quantization_config: { quant_method: "awq" } },
+			inference: "",
+		};
+		const customCodeModel: ModelData = {
+			id: "org/custom-llm",
+			pipeline_tag: "text-generation",
+			tags: ["transformers", "safetensors", "text-generation"],
+			config: { auto_map: { AutoModelForCausalLM: "modeling_custom.CustomModel" } },
+			inference: "",
+		};
+		const peftAdapter: ModelData = {
+			id: "org/qwen-lora",
+			pipeline_tag: "text-generation",
+			tags: ["transformers", "safetensors", "text-generation"],
+			config: { peft: { base_model_name_or_path: "Qwen/Qwen2.5-3B-Instruct" } },
+			inference: "",
+		};
+
+		expect(displayOnModelPage(ggufOnly)).toBe(false);
+		expect(displayOnModelPage(visionModel)).toBe(false);
+		expect(displayOnModelPage(preQuantizedModel)).toBe(false);
+		expect(displayOnModelPage(customCodeModel)).toBe(false);
+		expect(displayOnModelPage(peftAdapter)).toBe(false);
+	});
 });
