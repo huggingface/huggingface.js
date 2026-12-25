@@ -62,6 +62,12 @@ export interface LoadOptions {
 	 * needed, counted against `maxLayerBytes` and `maxTextureBytes`.
 	 */
 	files?: ReadonlyMap<string, Blob> | undefined;
+	/**
+	 * Variants to select on the default prim instead of the file's own selections, by variant set: SimReady assets often ship their PhysX
+	 * joint links switched off, and `{ PhysX: "Enabled" }` reads them. A set or variant the file does not have is ignored.
+	 * `info.variantSelections` reports what was selected.
+	 */
+	variants?: Readonly<Record<string, string>> | undefined;
 }
 
 /**
@@ -240,7 +246,15 @@ export type UsdJoint = UsdJointKind & {
 	readonly frame1: UsdMatrix;
 	/** Computed from the two frames: where the authored poses put the joint (degrees or meters; 0 for the other kinds). */
 	readonly rest: number;
-	/** A PhysX mimic joint, which follows `reference`: `position + gearing * reference + offset = 0`. */
+	/** A one-way SimReady drive, in this joint's units (degrees or meters). A move of the reference sets this joint to clamp(scale * reference + offset, lower, upper). */
+	readonly coupling: {
+		readonly reference: string;
+		readonly scale: number;
+		readonly offset: number;
+		readonly lower: number;
+		readonly upper: number;
+	} | null;
+	/** A PhysX or Newton mimic joint, which follows `reference`: `position + gearing * reference + offset = 0`, in degrees or meters. */
 	readonly mimic: { readonly reference: string; readonly gearing: number; readonly offset: number } | null;
 	/** The motors or springs on the joint (`PhysicsDriveAPI`), one per driven axis. */
 	readonly drives: readonly UsdJointDrive[];
@@ -323,6 +337,20 @@ export interface LoadInfo {
 	readonly dependencies: readonly UsdDependency[];
 }
 
+/** A mesh as drawn once: a `THREE.Mesh`, or one instance of a `THREE.InstancedMesh`. */
+export interface UsdPart {
+	/** The mesh prim's path. */
+	readonly path: string;
+	/** The rigid body it moves with; null for one that never moves. */
+	readonly body: string | null;
+	/** The joint to move to drag it: the nearest one above its body in `joints`; null when nothing moves it. */
+	readonly joint: UsdJoint | null;
+	/** Shares its geometry and materials with other parts: to highlight a part, draw a copy over it. */
+	readonly mesh: THREE.Mesh;
+	/** Which instance of `mesh` it is; null when `mesh` is not an `InstancedMesh`. */
+	readonly instanceId: number | null;
+}
+
 export interface LoadResult {
 	/** Y-up, in meters. */
 	readonly root: THREE.Group;
@@ -332,12 +360,15 @@ export interface LoadResult {
 	/** The joints `setJointPositions` can move: enabled revolute and prismatic joints with a body1, mimic joints included (`mimic` tells them apart). */
 	readonly joints: readonly UsdJoint[];
 	/**
-	 * Moves joints, given by path, to their positions (degrees for a revolute joint, meters for a prismatic one, clamped to its limits)
-	 * and with them the meshes of their body1, the bodies fixed to them and everything further down the chain; mimic joints follow, even
-	 * when given a position of their own. Joints left out stay where they are. Kinematic only: no collisions. All the joints move in one
-	 * update, cheap enough for every frame of a drag or a recording. Only enabled revolute and prismatic joints with a body1 can be posed:
-	 * anything else, an unknown path or a value that is not a finite number throws and moves nothing. `viewer.load` results re-render by
-	 * themselves; for `loadUsd`, render after.
+	 * Moves joints, given by path, to their positions (degrees for a revolute joint, meters for a prismatic one, clamped to
+	 * `getJointRange`) and with them the meshes of their body1, the bodies fixed to them or hanging from them by a ball joint and
+	 * everything further down the chain. Joints left out stay where they are, unless linked to one that moves:
+	 * - a `mimic` joint and its reference always move together, whichever is given; if both are, the reference wins.
+	 * - a `coupling` is one-way: the joint follows its reference, but can be given a position of its own.
+	 *
+	 * Kinematic only: no collisions. All the joints move in one update, cheap enough for every frame of a drag or a recording. Only
+	 * enabled revolute and prismatic joints with a body1 can be posed: anything else, an unknown path or a value that is not a finite
+	 * number throws and moves nothing. `viewer.load` results re-render by themselves; for `loadUsd`, render after.
 	 */
 	setJointPositions(positions: Readonly<Record<string, number>>): void;
 	/** Puts every joint back where the authored poses have it. */
@@ -345,11 +376,28 @@ export interface LoadResult {
 	/** Where every joint in `joints` is now, by path (degrees or meters); `setJointPositions` takes it back. */
 	getJointPositions(): Record<string, number>;
 	/**
-	 * Where a rigid body, a frame in `info.physics.frames` or a drawn mesh under a body is now and which way it faces, after
-	 * `setJointPositions` and wherever `root` has been moved: in the scene's space, like `Object3D.matrixWorld` and so with `root`'s scale,
-	 * not the stage space of `info.physics`. Null for any other path.
+	 * How far `setJointPositions` moves a joint in `joints`, by path, as `[lower, upper]` (degrees or meters), e.g. for a slider: its
+	 * limits, widened to reach the authored pose when that lies outside them; null on a side without a limit. Null for any other path.
+	 */
+	getJointRange(path: string): readonly [number | null, number | null] | null;
+	/**
+	 * Where a rigid body, a joint (its `frame0`), a frame in `info.physics.frames` or a drawn mesh under a body is now and which way it
+	 * faces, after `setJointPositions` and wherever `root` has been moved: in the scene's space, like `Object3D.matrixWorld` and so
+	 * with `root`'s scale, not the stage space of `info.physics`. Null for any other path.
 	 */
 	getWorldMatrix(path: string): THREE.Matrix4 | null;
+	/**
+	 * Where `setJointPositions(positions)` would put every rigid body, by path, without moving anything: as `getWorldMatrix` would
+	 * give it, e.g. to draw a ghost of a door open. Throws for what `setJointPositions` throws for.
+	 */
+	previewJointPositions(positions: Readonly<Record<string, number>>): Map<string, THREE.Matrix4>;
+	/**
+	 * The rigid bodies that move when a joint in `joints`, by path, does: its `own`, which hang from it, and those of the joints
+	 * `linked` to it. Null for any other path.
+	 */
+	getMovedBodies(path: string): { readonly own: readonly string[]; readonly linked: readonly string[] } | null;
+	/** The meshes drawn for a rigid body, by path, without those of bodies nested under it; every mesh when left out. */
+	getParts(body?: string): readonly UsdPart[];
 	/** Frees geometries, materials and textures and stops any textures still streaming. */
 	dispose(): void;
 }
@@ -373,6 +421,13 @@ export interface ToBlobOptions {
 	height?: number | undefined;
 }
 
+/** What `viewer.pick` found. */
+export interface PickResult {
+	readonly part: UsdPart;
+	/** Where on the part, in the scene's space. */
+	readonly point: THREE.Vector3;
+}
+
 export interface Viewer {
 	readonly renderer: THREE.WebGLRenderer;
 	readonly scene: THREE.Scene;
@@ -386,6 +441,12 @@ export interface Viewer {
 	 * default: the canvas's). Rejects when the viewer is disposed or its WebGL context is lost.
 	 */
 	toBlob(options?: ToBlobOptions): Promise<Blob>;
+	/**
+	 * The part of the current stage drawn at a point of the page (a pointer event's `clientX` and `clientY`); null when there is none.
+	 * It renders one pixel and waits for it: fine for each pointer move, but once a frame at most. Use it instead of `THREE.Raycaster`, which
+	 * cannot read the stage's meshes: their vertices are only on the GPU.
+	 */
+	pick(clientX: number, clientY: number): PickResult | null;
 	/** Removes and frees the current stage, and aborts any load in flight. */
 	clear(): void;
 	/** Points the camera at `object`, by default the current stage. */

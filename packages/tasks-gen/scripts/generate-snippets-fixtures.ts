@@ -56,7 +56,7 @@ const TEST_CASES: {
 			tags: ["conversational"],
 			inference: "",
 		},
-		providers: ["hf-inference", "deepinfra", "auto"],
+		providers: ["hf-inference", "auto"],
 		opts: { streaming: false },
 	},
 	{
@@ -68,7 +68,7 @@ const TEST_CASES: {
 			tags: ["conversational"],
 			inference: "",
 		},
-		providers: ["hf-inference", "deepinfra", "auto"],
+		providers: ["hf-inference", "auto"],
 		opts: { streaming: true },
 	},
 	{
@@ -227,6 +227,17 @@ const TEST_CASES: {
 			inference: "",
 		},
 		providers: ["hf-inference"],
+	},
+	{
+		testName: "zero-shot-classification",
+		task: "zero-shot-classification",
+		model: {
+			id: "baselabs/joey-1",
+			pipeline_tag: "text-classification",
+			tags: [],
+			inference: "",
+		},
+		providers: ["auto"],
 	},
 	{
 		testName: "zero-shot-image-classification",

@@ -3,8 +3,7 @@
 A way to call Hugging Face models and Inference Endpoints from natural language, using an LLM.
 
 > [!WARNING]
-> `@huggingface/agents` is now deprecated, and a modern version, built on top of MCP, is [Tiny Agents](https://github.com/huggingface/huggingface.js/tree/main/packages/mcp-client).
-> Go checkout the `Tiny Agents` introduction blog [here](https://huggingface.co/blog/tiny-agents).
+> `@huggingface/agents` is deprecated and no longer maintained.
 
 ## Install
 
@@ -39,7 +38,7 @@ const agent = new HfAgent("hf_...");
 const code = await agent.generateCode("Draw a picture of a cat, wearing a top hat.")
 console.log(code) // always good to check the generated code before running it
 const outputs = await agent.evaluateCode(code);
-console.log(outputs) 
+console.log(outputs)
 ```
 
 ### Choose your LLM
@@ -105,7 +104,7 @@ const agent = new HfAgent(
 
 
 
-### Tools 
+### Tools
 By default, agents ship with 4 tools. (textToImage, textToSpeech, imageToText, speechToText)
 
 But you can expand the list of tools easily by creating new tools and passing them at initialization.

@@ -611,7 +611,7 @@ export const LOCAL_APPS = {
 	},
 	"llama-app": {
 		prettyLabel: "Llama",
-		docsUrl: "https://github.com/ggml-org/Llama-macOS",
+		docsUrl: "https://llama.app/",
 		mainTask: "text-generation",
 		macOSOnly: true,
 		displayOnModelPage: isLlamaCppGgufModel,

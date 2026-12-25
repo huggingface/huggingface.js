@@ -37,8 +37,7 @@ const CLIENTS: Record<InferenceSnippetLanguage, Client[]> = {
 	sh: [...SH_CLIENTS],
 };
 
-// The "auto"-provider policy is only available through the HF SDKs (huggingface.js / huggingface_hub)
-// except for conversational tasks for which we have https://router.huggingface.co/v1/chat/completions
+// Only show raw HTTP snippets for auto when the template supports the router payload.
 const CLIENTS_NON_CONVERSATIONAL_AUTO_POLICY: Partial<Record<InferenceSnippetLanguage, Client[]>> = {
 	js: ["huggingface.js"],
 	python: ["huggingface_hub"],
@@ -54,7 +53,7 @@ interface TemplateParams {
 	providerInputs?: object;
 	autoInputs?: object;
 	model?: ModelDataMinimal;
-	provider?: InferenceProviderOrPolicy;
+	provider?: InferenceProviderOrPolicy | (string & Record<never, never>);
 	providerModelId?: string;
 	billTo?: string;
 	methodName?: string; // specific to snippetBasic
@@ -148,7 +147,7 @@ const ACCESS_TOKEN_DIRECT_REQUEST_PLACEHOLDER = "not_hf_token_placeholder";
 const snippetGenerator = (templateName: string, inputPreparationFn?: InputPreparationFn) => {
 	return (
 		model: ModelDataMinimal,
-		provider: InferenceProviderOrPolicy,
+		provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 		inferenceProviderMapping?: InferenceProviderMappingEntry,
 		opts?: InferenceSnippetOptions,
 	): InferenceSnippet[] => {
@@ -160,6 +159,13 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 			templateName = opts?.streaming ? "conversationalStream" : "conversational";
 			inputPreparationFn = prepareConversationalInput;
 			task = "conversational";
+		}
+		if (
+			task === "zero-shot-classification" &&
+			provider !== "hf-inference" &&
+			(opts?.directRequest || opts?.endpointUrl)
+		) {
+			return [];
 		}
 		let providerHelper: ReturnType<typeof getProviderHelper>;
 		try {
@@ -184,11 +190,12 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 		const accessTokenOrPlaceholder = opts?.accessToken ?? placeholder;
 
 		/// Prepare inputs + make request
-		const inputs = opts?.inputs
-			? { inputs: opts.inputs }
-			: inputPreparationFn
-				? inputPreparationFn(model, opts)
-				: { inputs: getModelInputSnippet(model) };
+		const inputs =
+			opts?.inputs && task !== "zero-shot-classification"
+				? { inputs: opts.inputs }
+				: inputPreparationFn
+					? inputPreparationFn(model, opts)
+					: { inputs: getModelInputSnippet(model) };
 		const request = makeRequestOptionsFromResolvedModel(
 			providerModelId,
 			providerHelper,
@@ -280,7 +287,11 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 		};
 
 		/// Iterate over clients => check if a snippet exists => generate
-		const clients = provider === "auto" && task !== "conversational" ? CLIENTS_NON_CONVERSATIONAL_AUTO_POLICY : CLIENTS;
+		const systemOne =
+			inferenceProviderMapping?.task === "zero-shot-classification" &&
+			inferenceProviderMapping.provider !== "hf-inference";
+		const clients =
+			provider === "auto" && task !== "conversational" && !systemOne ? CLIENTS_NON_CONVERSATIONAL_AUTO_POLICY : CLIENTS;
 		return inferenceSnippetLanguages
 			.map((language) => {
 				const langClients = clients[language] ?? [];
@@ -386,7 +397,7 @@ const snippets: Partial<
 		PipelineType,
 		(
 			model: ModelDataMinimal,
-			provider: InferenceProviderOrPolicy,
+			provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 			inferenceProviderMapping?: InferenceProviderMappingEntry,
 			opts?: InferenceSnippetOptions,
 		) => InferenceSnippet[]
@@ -422,16 +433,22 @@ const snippets: Partial<
 	"text-to-video": snippetGenerator("textToVideo"),
 	"token-classification": snippetGenerator("basic"),
 	translation: snippetGenerator("basic"),
-	"zero-shot-classification": snippetGenerator("zeroShotClassification"),
+	"zero-shot-classification": snippetGenerator("zeroShotClassification", (model, opts) => ({
+		inputs: opts?.inputs ?? getModelInputSnippet(model, false, true),
+		parameters: { candidate_labels: ["refund", "legal", "faq"] },
+	})),
 	"zero-shot-image-classification": snippetGenerator("zeroShotImageClassification"),
 };
 
 export function getInferenceSnippets(
 	model: ModelDataMinimal,
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	inferenceProviderMapping?: InferenceProviderMappingEntry,
 	opts?: Record<string, unknown>,
 ): InferenceSnippet[] {
+	if (inferenceProviderMapping?.task === "zero-shot-classification") {
+		model = { ...model, pipeline_tag: inferenceProviderMapping.task };
+	}
 	return model.pipeline_tag && model.pipeline_tag in snippets
 		? (snippets[model.pipeline_tag]?.(model, provider, inferenceProviderMapping, opts) ?? [])
 		: [];
@@ -514,7 +531,7 @@ function replaceAccessTokenPlaceholder(
 	placeholder: string,
 	snippet: string,
 	language: InferenceSnippetLanguage,
-	provider: InferenceProviderOrPolicy,
+	provider: InferenceProviderOrPolicy | (string & Record<never, never>),
 	endpointUrl?: string,
 ): string {
 	// If "opts.accessToken" is not set, the snippets are generated with a placeholder.

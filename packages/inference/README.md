@@ -71,6 +71,8 @@ When authenticated with a third-party provider key, the request is made directly
 
 Chat completion (`chatCompletion` and `chatCompletionStream`) with a Hugging Face access token goes through the router at https://router.huggingface.co/v1/chat/completions. The router picks a provider for the model, or runs it on the one you pass as `provider` (sent as `model:provider`, e.g. `"together"`). To list the providers serving a model, check its model page on the Hub.
 
+Text-to-speech, automatic speech recognition and feature extraction (embeddings) go through the router (https://router.huggingface.co/v1/audio/speech, https://router.huggingface.co/v1/audio/transcriptions and https://router.huggingface.co/v1/embeddings) when it serves the model, or when you pass a provider this client doesn't call directly.
+
 Only a subset of models are supported when requesting third-party providers. You can check the list of supported models per pipeline tasks here:
 - [Fal.ai supported models](https://huggingface.co/api/partners/fal-ai/models)
 - [HF Inference supported models](https://huggingface.co/api/partners/hf-inference/models)

@@ -3,6 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { UsdLoadError } from "./errors.js";
 import { loadUsd } from "./load.js";
+import { createPicker } from "./pick.js";
 import { SHOW } from "./show.js";
 import type { InternalOptions } from "./show.js";
 import type { SceneMeta } from "./meta.js";
@@ -100,6 +101,8 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 	resize();
 
 	let current: LoadResult | null = null;
+	// Built on the first pick of a stage.
+	let picker: ReturnType<typeof createPicker> | null = null;
 	// The load in flight; a newer load or dispose aborts it.
 	let pending: AbortController | null = null;
 	// The arguments of the load last shown, to load again after a lost context.
@@ -109,6 +112,8 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 			return;
 		}
 		scene.remove(current.root);
+		picker?.dispose();
+		picker = null;
 		current.dispose();
 		current = null;
 		requestRender();
@@ -265,6 +270,17 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 			}
 			return blob;
 		},
+		pick(clientX, clientY) {
+			const { left, top, width, height } = canvas.getBoundingClientRect();
+			// Of the canvas as laid out, which a CSS transform may show at another size.
+			const size = renderer.getSize(new THREE.Vector2());
+			const [x, y] = [((clientX - left) / width) * size.x, ((clientY - top) / height) * size.y];
+			if (!current || renderer.getContext().isContextLost() || !(x >= 0 && y >= 0 && x < size.x && y < size.y)) {
+				return null;
+			}
+			picker ??= createPicker(current.root, current.getParts());
+			return picker.pick(renderer, camera, x, y);
+		},
 		/** Removes and frees the current stage, and aborts any load in flight. */
 		clear() {
 			last = null;
@@ -285,6 +301,7 @@ export function createViewer(container: HTMLElement, options: ViewerOptions = {}
 			}
 			disposed = true;
 			pending?.abort();
+			picker?.dispose();
 			if (current) {
 				current.dispose();
 			}

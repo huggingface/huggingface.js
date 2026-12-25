@@ -40,5 +40,5 @@
 		"check": "tsc"
 	},
 	"devDependencies": {},
-	"packageManager": "pnpm@10.10.0"
+	"packageManager": "pnpm@10.34.9"
 }

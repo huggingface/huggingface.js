@@ -44,7 +44,7 @@ export interface Options {
 
 export type InferenceTask = Exclude<PipelineType, "other"> | "conversational";
 
-export const INFERENCE_PROVIDERS = ["deepinfra", "fal-ai", "hf-inference", "openai", "replicate", "wavespeed"] as const;
+export const INFERENCE_PROVIDERS = ["fal-ai", "hf-inference", "openai", "replicate", "wavespeed"] as const;
 
 export const PROVIDERS_OR_POLICIES = [...INFERENCE_PROVIDERS, "auto"] as const;
 
@@ -58,7 +58,6 @@ export type InferenceProviderOrPolicy = (typeof PROVIDERS_OR_POLICIES)[number];
  * Whenever possible, InferenceProvider should == org namespace
  */
 export const PROVIDERS_HUB_ORGS: Record<InferenceProvider, string> = {
-	deepinfra: "DeepInfra",
 	"fal-ai": "fal",
 	"hf-inference": "hf-inference",
 	openai: "openai",
@@ -108,8 +107,9 @@ export interface BaseArgs {
 	 * Set an Inference provider to run this model on.
 	 *
 	 * Defaults to "auto" i.e. the first of the providers available for the model, sorted by the user's order in https://hf.co/settings/inference-providers.
+	 * Other providers go through the router for chat, speech and embeddings, e.g. "together".
 	 */
-	provider?: InferenceProviderOrPolicy;
+	provider?: InferenceProviderOrPolicy | (string & Record<never, never>);
 }
 
 export type RequestArgs = Omit<BaseArgs, "provider"> & { provider?: string } & (

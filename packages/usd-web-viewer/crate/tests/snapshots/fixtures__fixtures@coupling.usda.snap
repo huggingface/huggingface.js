@@ -1,0 +1,23 @@
+---
+source: crate/tests/fixtures.rs
+expression: "out.replace(&dir, \"\")"
+input_file: fixtures/coupling.usda
+---
+upAxis Y, metersPerUnit 0.01
+prims 18, meshes 2, triangles 24
+
+instances:
+  /Bin/Pedal: geometry 0, material 1
+    at (0, 0, 0), world (-1, -1, -1)..(1, 1, 1)
+  /Bin/Lid: geometry 1, material 1
+    at (0, 0, 0), world (-1, -1, -1)..(1, 1, 1)
+
+geometries:
+  0 /Bin/Pedal: 12 triangles (all outward), 24 vertices, bounds (-1, -1, -1)..(1, 1, 1)
+    normals (1, 0, 0) x4, (-1, 0, 0) x4, (0, 1, 0) x4, (0, -1, 0) x4, (0, 0, 1) x4, (0, 0, -1) x4
+  1 /Bin/Lid: 12 triangles (all outward), 24 vertices, bounds (-1, -1, -1)..(1, 1, 1)
+    normals (1, 0, 0) x4, (-1, 0, 0) x4, (0, 1, 0) x4, (0, -1, 0) x4, (0, 0, 1) x4, (0, 0, -1) x4
+
+materials:
+  0 (unbound) displayColor: color (1, 1, 1), opacity 1, roughness 0.5, metallic 0, color from primvar displayColor
+  1 (unbound) fallback: color (0.7, 0.7, 0.7), opacity 1, roughness 0.5, metallic 0

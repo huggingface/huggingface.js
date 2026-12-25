@@ -1,4 +1,4 @@
-import type { BaseArgs, InferenceProvider, RequestArgs } from "../../types.js";
+import type { BaseArgs, InferenceProviderOrPolicy, RequestArgs } from "../../types.js";
 import { omit } from "../../utils/omit.js";
 
 /**
@@ -6,7 +6,7 @@ import { omit } from "../../utils/omit.js";
  */
 export interface LegacyAudioInput {
 	data: Blob | ArrayBuffer;
-	provider?: InferenceProvider;
+	provider?: InferenceProviderOrPolicy | (string & Record<never, never>);
 }
 
 export function preparePayload(args: BaseArgs & ({ inputs: Blob } | LegacyAudioInput)): RequestArgs {

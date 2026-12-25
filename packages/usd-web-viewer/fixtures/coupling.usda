@@ -1,0 +1,92 @@
+#usda 1.0
+
+def Xform "Bin"
+{
+    custom bool simready:couplingEnabled = true
+    def Cube "Pedal" (prepend apiSchemas = ["PhysicsRigidBodyAPI"]) {}
+    def Cube "Lid" (prepend apiSchemas = ["PhysicsRigidBodyAPI"]) {}
+    def PhysicsRevoluteJoint "Press"
+    {
+        rel physics:body1 = </Bin/Pedal>
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 15
+    }
+    def PhysicsRevoluteJoint "Lift"
+    {
+        rel physics:body1 = </Bin/Lid>
+        float physics:lowerLimit = 0
+        float physics:upperLimit = 90
+    }
+    def OmniGraph "JointCouplingGraph"
+    {
+        def OmniGraphNode "Enabled"
+        {
+            token node:type = "omni.graph.nodes.ReadPrimAttribute"
+            token inputs:name = "simready:couplingEnabled"
+            rel inputs:prim = </Bin>
+        }
+        def OmniGraphNode "Playback"
+        {
+            token node:type = "omni.graph.action.OnPlaybackTick"
+        }
+        def OmniGraphNode "Gate"
+        {
+            token node:type = "omni.graph.action.Branch"
+            bool inputs:condition.connect = </Bin/JointCouplingGraph/Enabled.outputs:value>
+            uint inputs:execIn.connect = </Bin/JointCouplingGraph/Playback.outputs:tick>
+        }
+        def OmniGraphNode "Read"
+        {
+            token node:type = "omni.graph.nodes.ReadPrimAttribute"
+            token inputs:name = "state:angular:physics:position"
+            rel inputs:prim = </Bin/Press>
+        }
+        def OmniGraphNode "Scale"
+        {
+            token node:type = "omni.graph.nodes.Multiply"
+            float inputs:a.connect = </Bin/JointCouplingGraph/Read.outputs:value>
+            float inputs:b.connect = </Bin/JointCouplingGraph/Ratio.inputs:value>
+        }
+        def OmniGraphNode "Ratio"
+        {
+            token node:type = "omni.graph.nodes.ConstantFloat"
+            float inputs:value = 5.6
+        }
+        def OmniGraphNode "Offset"
+        {
+            token node:type = "omni.graph.nodes.Add"
+            float inputs:a.connect = </Bin/JointCouplingGraph/Scale.outputs:product>
+            float inputs:b.connect = </Bin/JointCouplingGraph/Bias.inputs:value>
+        }
+        def OmniGraphNode "Bias"
+        {
+            token node:type = "omni.graph.nodes.ConstantFloat"
+            float inputs:value = 1
+        }
+        def OmniGraphNode "Clamp"
+        {
+            token node:type = "omni.graph.nodes.Clamp"
+            float inputs:input.connect = </Bin/JointCouplingGraph/Offset.outputs:sum>
+            float inputs:lower.connect = </Bin/JointCouplingGraph/Min.inputs:value>
+            float inputs:upper.connect = </Bin/JointCouplingGraph/Max.inputs:value>
+        }
+        def OmniGraphNode "Min"
+        {
+            token node:type = "omni.graph.nodes.ConstantFloat"
+            float inputs:value = 0
+        }
+        def OmniGraphNode "Max"
+        {
+            token node:type = "omni.graph.nodes.ConstantFloat"
+            float inputs:value = 80
+        }
+        def OmniGraphNode "Write"
+        {
+            token node:type = "omni.graph.nodes.WritePrimAttribute"
+            token inputs:name = "drive:angular:physics:targetPosition"
+            rel inputs:prim = </Bin/Lift>
+            uint inputs:execIn.connect = </Bin/JointCouplingGraph/Gate.outputs:execTrue>
+            float inputs:value.connect = </Bin/JointCouplingGraph/Clamp.outputs:result>
+        }
+    }
+}
