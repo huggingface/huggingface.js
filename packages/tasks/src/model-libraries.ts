@@ -80,7 +80,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://pypi.org/project/ada-speech/",
 		snippets: snippets.adaSpeech,
 		filter: false,
-		countDownloads: `path:"model.onnx"`,
+		countDownloads: `path:"model.onnx" OR path:"model.bin"`,
 	},
 	"adapter-transformers": {
 		prettyLabel: "Adapters",

@@ -78,13 +78,34 @@ pipelined_run(cfg)`,
 	];
 };
 
-export const adaSpeech = (model: ModelData): string[] => [
-	`pip install -U "ada-speech[fix]"`,
-	`from ada.fix import Fixer
+export const adaSpeech = (model: ModelData): string[] => {
+	if (model.pipeline_tag === "automatic-speech-recognition") {
+		return [
+			`pip install -U ada-speech`,
+			`from ada.stt import Transcriber
+
+stt = Transcriber("${model.id}")
+print(stt.transcribe("recording.wav", language="ta").text)`,
+		];
+	}
+	if (model.pipeline_tag === "translation") {
+		return [
+			`pip install -U "ada-speech[translate]"`,
+			`from ada.mt import Translator
+
+# Downloads the Tamil to English or English to Tamil model when it is needed
+tr = Translator()
+print(tr.translate("hello, how are you?", to="ta"))`,
+		];
+	}
+	return [
+		`pip install -U "ada-speech[fix]"`,
+		`from ada.fix import Fixer
 
 fx = Fixer("${model.id}")
 print(fx("hello how are you i am fine"))`,
-];
+	];
+};
 
 export const adapters = (model: ModelData): string[] => [
 	`from adapters import AutoAdapterModel
