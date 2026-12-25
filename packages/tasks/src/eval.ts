@@ -197,4 +197,10 @@ export const EVALUATION_FRAMEWORKS = {
 			"Iris Safety Evaluations (ISE) tests whether models refuse harmful requests while still answering harmless ones. It is a Python package built on Inspect AI.",
 		url: "https://github.com/reflection-oss/iris-safety-evals",
 	},
+	"wazobia-bench": {
+		name: "Wazobia Bench",
+		description:
+			"Wazobia Bench is an open-source evaluation framework for low-resource African and Nigerian ASR models across 24 languages, using staged normalization and reporting WER, CER, TER, and RTFx.",
+		url: "https://github.com/syncXL/wazo-bench",
+	},
 } as const;
