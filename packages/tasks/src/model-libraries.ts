@@ -1689,6 +1689,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"Open_Sora_v2.safetensors"`,
 	},
+	openwakeword: {
+		prettyLabel: "openWakeWord",
+		repoName: "openWakeWord",
+		repoUrl: "https://github.com/dscripka/openWakeWord",
+		filter: false,
+		countDownloads: `path_extension:"onnx" OR path_extension:"tflite"`,
+	},
 	outetts: {
 		prettyLabel: "OuteTTS",
 		repoName: "OuteTTS",
