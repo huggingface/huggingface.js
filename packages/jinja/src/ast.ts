@@ -247,7 +247,8 @@ export class TestExpression extends Expression {
 	constructor(
 		public operand: Expression,
 		public negate: boolean,
-		public test: Identifier, // TODO: Add support for non-identifier tests
+		public test: Identifier,
+		public args: Expression[] = [],
 	) {
 		super();
 	}

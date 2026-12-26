@@ -325,7 +325,8 @@ function formatExpression(node: Expression): string {
 		}
 		case "TestExpression": {
 			const n = node as TestExpression;
-			return `${formatOperand(n.operand, PRECEDENCE.TEST)} is${n.negate ? " not" : ""} ${n.test.value}`;
+			const args = n.args.length > 0 ? `(${formatExpressionList(n.args)})` : "";
+			return `${formatOperand(n.operand, PRECEDENCE.TEST)} is${n.negate ? " not" : ""} ${n.test.value}${args}`;
 		}
 		case "ArrayLiteral":
 		case "TupleLiteral": {

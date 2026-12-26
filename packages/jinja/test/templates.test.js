@@ -7156,6 +7156,31 @@ describe("Feature regressions", () => {
 		});
 	});
 
+	describe("Tests with an argument", () => {
+		const context = { t: true, one: 1, zero: 0, list: [1], other: [1], user: { admin: true } };
+
+		it.each([
+			["{{ t is sameas true }}|{{ t is not sameas true }}|{{ t is sameas(true) }}", "true|false|true"],
+			["{{ one is sameas true }}|{{ zero is sameas false }}|{{ missing is sameas false }}", "false|false|false"],
+			["{{ none is sameas none }}|{{ list is sameas list }}|{{ list is sameas other }}", "true|true|false"],
+			["{{ t is sameas true and one is defined }}|{{ 'a' if t is sameas false else 'b' }}", "true|b"],
+			["{{ t is sameas user.admin }}|{{ t is sameas user['admin'] is defined }}", "true|true"],
+			["{{ one is eq 1 }}|{{ one is not equalto(1) }}", "true|false"],
+			["{% macro m() %}{{ t is sameas varargs[0] }}{% endmacro %}{{ m(true) }}", "true"],
+		])("evaluates %s", (source, expected) => {
+			const template = new Template(source);
+			expect(template.render(context)).toBe(expected);
+			expect(new Template(template.format()).render(context)).toBe(expected);
+		});
+
+		it.each(["{{ t is sameas }}", "{{ t is sameas(true, false) }}", "{{ t is defined true }}"])(
+			"rejects %s",
+			(source) => {
+				expect(() => new Template(source).render(context)).toThrow("Invalid arguments for test");
+			},
+		);
+	});
+
 	describe("Numeric filters", () => {
 		it("converts numbers with int and float like Python", () => {
 			const template = new Template(
