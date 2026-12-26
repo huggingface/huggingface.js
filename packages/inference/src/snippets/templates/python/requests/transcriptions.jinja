@@ -1,0 +1,8 @@
+def query(filename):
+    with open(filename, "rb") as f:
+        response = requests.post(API_URL, headers=headers, files={"file": f}, data={"model": "{{ providerInputs.asObj.model }}"})
+    return response.json()
+
+output = query({{ inputs.asObj.inputs }})
+
+print(output["text"])

@@ -1,0 +1,19 @@
+import fs from "node:fs";
+import { OpenAI } from "openai";
+
+const client = new OpenAI({
+	baseURL: "{{ baseUrl }}",
+	apiKey: "{{ accessToken }}",
+{% if billTo %}
+	defaultHeaders: {
+		"X-HF-Bill-To": "{{ billTo }}"
+	}
+{% endif %}
+});
+
+const transcription = await client.audio.transcriptions.create({
+	model: "{{ providerInputs.asObj.model }}",
+	file: fs.createReadStream({{ inputs.asObj.inputs }}),
+});
+
+console.log(transcription.text);
