@@ -640,6 +640,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.easydetect,
 		filter: false,
 	},
+	eddy3d: {
+		prettyLabel: "Eddy3D",
+		repoName: "Eddy3D",
+		repoUrl: "https://github.com/Eddy3D-Dev/Eddy3D-GAN-API",
+		docsUrl: "https://docs.eddy3d.com/latest/components/ML_Model/",
+		filter: false,
+		countDownloads: `path_extension:"onnx"`,
+	},
 	edsnlp: {
 		prettyLabel: "EDS-NLP",
 		repoName: "edsnlp",
