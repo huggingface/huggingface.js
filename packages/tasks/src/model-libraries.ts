@@ -91,6 +91,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: true,
 		countDownloads: `path:"adapter_config.json"`,
 	},
+	"aether-lib": {
+		prettyLabel: "Aether",
+		repoName: "Aether",
+		repoUrl: "https://github.com/hadrian-labs/aether",
+		filter: false,
+		countDownloads: `path_extension:"aether"`,
+	},
 	akeratos: {
 		prettyLabel: "Akeratos",
 		repoName: "Akeratos",
