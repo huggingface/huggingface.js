@@ -110,6 +110,11 @@ const CUSTOM_TEMPLATE_MAPPING: ((ggufTmpl: string) => OllamaCustomMappedTemplate
 			: undefined,
 ];
 
+// JetBrains Mellum 2.1 Thinking has the same special tokens as qwen3-next, whose template always forces <think>.
+// Tools are written with spaces, like in the Jinja template: with compact JSON the model mixes up name and description.
+const MELLUM_TEMPLATE =
+	'{{- $lastUserIdx := -1 -}}\n{{- range $idx, $msg := .Messages -}}\n{{- if eq $msg.Role "user" }}{{ $lastUserIdx = $idx }}{{ end -}}\n{{- end }}\n{{- if or .System .Tools }}<|im_start|>system\n{{ if .System }}{{ .System }}{{ if .Tools }}\n\n{{ end }}{{ end }}\n{{- if .Tools }}# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>\n{{- range .Tools }}\n{"type": "function", "function": {"name": {{ json .Function.Name }}, "description": {{ json .Function.Description }}, "parameters": {{ json .Function.Parameters }}}}\n{{- end }}\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{"name": <function-name>, "arguments": <args-json-object>}\n</tool_call>\n{{- end -}}\n<|im_end|>\n{{ end }}\n{{- range $i, $_ := .Messages }}\n{{- $last := eq (len (slice $.Messages $i)) 1 -}}\n{{- if eq .Role "user" }}<|im_start|>user\n{{ .Content }}<|im_end|>\n{{ else if eq .Role "assistant" }}<|im_start|>assistant\n{{ if (and $.IsThinkSet (and .Thinking (or $last (gt $i $lastUserIdx)))) -}}\n<think>{{ .Thinking }}</think>\n{{ end -}}\n{{ if .Content }}{{ .Content }}{{ end }}\n{{- if .ToolCalls }}<tool_call>\n{{ range $j, $c := .ToolCalls }}{{ if $j }}\n</tool_call>\n<tool_call>\n{{ end }}{"name": "{{ $c.Function.Name }}", "arguments": {{ $c.Function.Arguments }}}{{ end }}\n</tool_call>\n{{- end }}{{ if not $last }}<|im_end|>\n{{ end }}\n{{- else if eq .Role "tool" }}<|im_start|>user\n<tool_response>\n{{ .Content }}\n</tool_response><|im_end|>\n{{ end }}\n{{- if and (ne .Role "assistant") $last }}<|im_start|>assistant\n{{ if and $.IsThinkSet (not $.Think) -}}\n<think>\n\n</think>\n\n{{ end -}}\n{{ end }}\n{{- end }}';
+
 export function convertGGUFTemplateToOllama(
 	gguf: NonNullable<GGUFParsedInfo>,
 	options?: {
@@ -130,6 +135,21 @@ export function convertGGUFTemplateToOllama(
 		if (tmpl.gguf.substring(0, 128) === truncatedGGUFTmpl) {
 			return tmpl;
 		}
+	}
+	if (
+		gguf.chat_template.match(/macro normalize_content/) &&
+		gguf.chat_template.match(/'tool-result'/) &&
+		gguf.chat_template.match(/enable_thinking/)
+	) {
+		return {
+			model: "custom-matching",
+			gguf: gguf.chat_template,
+			ollama: {
+				template: MELLUM_TEMPLATE,
+				tokens: [],
+				params: { stop: ["<|im_start|>", "<|im_end|>"] },
+			},
+		};
 	}
 	// if fails, we try matching by comparing set of special tokens
 	const tokGGUF = new Set(gguf.chat_template.match(RE_SPECIAL_TOKEN) ?? []);
