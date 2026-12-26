@@ -164,7 +164,7 @@ export function parseInfo(text: string): LeRobotInfo {
 				}
 				continue;
 			}
-			if (joints.length >= MAX_JOINT_FEATURES) {
+			if (rawFeature.dtype === "image" || joints.length >= MAX_JOINT_FEATURES) {
 				continue;
 			}
 			const names = readJointNames(rawFeature);
