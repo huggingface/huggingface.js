@@ -204,12 +204,24 @@ export async function downloadFileToCacheDir(
 	// We might already have the blob but not the pointer
 	// shortcut the download if needed
 	if (await exists(blobPath)) {
-		// create symlinks in snapshot folder to blob object
-		await createSymlink({ sourcePath: blobPath, finalPath: pointerPath });
-		if (refPath) {
-			await updateRef(refPath, commitHash);
+		let linked = true;
+		try {
+			// create symlinks in snapshot folder to blob object
+			await createSymlink({ sourcePath: blobPath, finalPath: pointerPath });
+		} catch (error) {
+			if (await exists(blobPath)) {
+				throw error;
+			}
+			// without symlinks, a concurrent call may have moved the blob to its own snapshot:
+			// use the file if it is the same snapshot, otherwise download it
+			linked = await exists(pointerPath, true);
 		}
-		return pointerPath;
+		if (linked) {
+			if (refPath) {
+				await updateRef(refPath, commitHash);
+			}
+			return pointerPath;
+		}
 	}
 
 	const incomplete = `${blobPath}.incomplete`;

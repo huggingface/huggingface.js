@@ -104,6 +104,16 @@ describe("utils/symlink", () => {
 		const content = readFileSync(join(tmpdir(), "test-symlink.txt"), "utf8");
 		expect(content).toBe("hello world");
 
+		// A concurrent call that still expects the blob must not remove the moved file
+		failSymlink = true;
+		await expect(
+			createSymlink({
+				sourcePath: join(tmpdir(), "test.txt"),
+				finalPath: join(tmpdir(), "test-symlink.txt"),
+			}),
+		).rejects.toThrow("ENOENT");
+		expect(readFileSync(join(tmpdir(), "test-symlink.txt"), "utf8")).toBe("hello world");
+
 		// The blob was moved, not duplicated
 		expect(existsSync(join(tmpdir(), "test.txt"))).toBe(false);
 
