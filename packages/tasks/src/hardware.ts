@@ -262,6 +262,7 @@ export const SKUS = {
 				msrp: 600,
 				power: 253,
 				releaseYear: 2022,
+				aliases: ["i9-13900K", "i9-13900KF", "i9-13900"],
 			},
 			"Intel Core 13th Generation (i7)": {
 				tflops: 0.82,
