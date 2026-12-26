@@ -398,6 +398,14 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		releaseYear: 2018,
 		aliases: ["Radeon Pro V340L"],
 	},
+	"Radeon Pro 560": {
+		tflops: 1.86,
+		memory: [4],
+		gfxVersion: "gfx803",
+		msrp: 100,
+		power: 50,
+		releaseYear: 2017,
+	},
 	"Radeon Pro WX 2100": {
 		tflops: 1.25,
 		memory: [2],
