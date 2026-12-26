@@ -7,7 +7,8 @@ import { modelInfo } from "./model-info";
 import { datasetInfo } from "./dataset-info";
 import { spaceInfo } from "./space-info";
 import { kernelInfo } from "./kernel-info";
-import { createWriteStream, type Stats } from "node:fs";
+import { createWriteStream, type Stats, type WriteStream } from "node:fs";
+import { Writable } from "node:stream";
 import { getHFHubCachePath, getRepoFolderName } from "./cache-management";
 import { toRepoId } from "../utils/toRepoId";
 import { downloadFileToCacheDir } from "./download-file-to-cache-dir";
@@ -377,12 +378,37 @@ describe("downloadFileToCacheDir", () => {
 		expect(lstat).toHaveBeenCalled();
 		expect(vi.mocked(lstat).mock.calls[0][0]).toBe(expectedBlob);
 
-		// symlink should have been created
+		// symlink should have been created, without moving the existing blob
 		expect(createSymlink).toHaveBeenCalledOnce();
+		expect(createSymlink).toHaveBeenCalledWith({ sourcePath: expectedBlob, finalPath: expectPointer });
 		// no download done
 		expect(fetchMock).not.toHaveBeenCalled();
 
 		expect(output).toBe(expectPointer);
+	});
+
+	test.each([
+		{ movedTo: "the same snapshot", downloads: 0 },
+		{ movedTo: "another snapshot", downloads: 1 },
+	])("blob moved to $movedTo by a concurrent call", async ({ downloads }) => {
+		const expectPointer = _getSnapshotFile({ repo: DUMMY_REPO, path: "README.md", revision: DUMMY_COMMIT });
+		vi.mocked(pathsInfo).mockResolvedValue([{ oid: DUMMY_ETAG, size: 55, path: "README.md", type: "file" }]);
+		vi.mocked(createWriteStream).mockReturnValue(new Writable({ write: (_, __, cb) => cb() }) as WriteStream);
+
+		// the blob is there at first, and gone once createSymlink needs it
+		vi.mocked(lstat).mockResolvedValueOnce({} as Stats);
+		vi.mocked(createSymlink).mockImplementationOnce(async () => {
+			if (downloads === 0) {
+				vi.mocked(stat).mockResolvedValue({} as Stats);
+			}
+			throw new Error("ENOENT");
+		});
+
+		const output = await downloadFileToCacheDir({ repo: DUMMY_REPO, path: "README.md", fetch: fetchMock });
+
+		expect(output).toBe(expectPointer);
+		expect(createSymlink).toHaveBeenCalledTimes(1 + downloads);
+		expect(rename).toHaveBeenCalledTimes(downloads);
 	});
 
 	test("expect resolve value to be the pointer path of downloaded file", async () => {
@@ -471,7 +497,7 @@ describe("downloadFileToCacheDir", () => {
 		// 2. should rename the incomplete to the blob expected name
 		expect(rename).toHaveBeenCalledWith(incomplete, expectedBlob);
 		// 3. should create symlink pointing to blob
-		expect(createSymlink).toHaveBeenCalledWith({ sourcePath: expectedBlob, finalPath: expectPointer });
+		expect(createSymlink).toHaveBeenCalledWith({ sourcePath: expectedBlob, finalPath: expectPointer, newBlob: true });
 	});
 
 	test("files of a branch go under the snapshot of the commit the branch points to", async () => {
