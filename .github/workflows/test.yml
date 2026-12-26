@@ -65,7 +65,7 @@ jobs:
       - run: |
           pnpm install --frozen-lockfile --filter .
           pnpm install --frozen-lockfile --filter ...[${STEPS_SINCE_OUTPUTS_SINCE}]...
-          pnpm --filter ...[${STEPS_SINCE_OUTPUTS_SINCE}]... build
+          pnpm --filter ...[${STEPS_SINCE_OUTPUTS_SINCE}]... --if-present build
         env:
           STEPS_SINCE_OUTPUTS_SINCE: ${{ steps.since.outputs.SINCE }}
 
@@ -89,7 +89,7 @@ jobs:
           echo "HF_TOKEN=$token" >> "$GITHUB_ENV"
 
       - name: Test
-        run: pnpm --filter ...[${STEPS_SINCE_OUTPUTS_SINCE}] test
+        run: pnpm --filter ...[${STEPS_SINCE_OUTPUTS_SINCE}] --if-present test
         env:
           STEPS_SINCE_OUTPUTS_SINCE: ${{ steps.since.outputs.SINCE }}
 
@@ -130,7 +130,7 @@ jobs:
       - run: |
           pnpm install --frozen-lockfile --filter .
           pnpm install --frozen-lockfile --filter ...[${STEPS_SINCE_OUTPUTS_SINCE}]...
-          pnpm --filter ...[${STEPS_SINCE_OUTPUTS_SINCE}]... build
+          pnpm --filter ...[${STEPS_SINCE_OUTPUTS_SINCE}]... --if-present build
         env:
           STEPS_SINCE_OUTPUTS_SINCE: ${{ steps.since.outputs.SINCE }}
 
@@ -154,7 +154,7 @@ jobs:
           echo "HF_TOKEN=$token" >> "$GITHUB_ENV"
 
       - name: Test in browser
-        run: pnpm --filter ...[${STEPS_SINCE_OUTPUTS_SINCE}] test:browser
+        run: pnpm --filter ...[${STEPS_SINCE_OUTPUTS_SINCE}] --if-present test:browser
         env:
           STEPS_SINCE_OUTPUTS_SINCE: ${{ steps.since.outputs.SINCE }}
 

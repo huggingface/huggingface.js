@@ -95,6 +95,7 @@ export async function loadUsd(url: string, options: LoadOptions = {}): Promise<L
 		maxLayers,
 		maxInstances,
 		maxTriangles,
+		variants,
 		onProgress,
 		signal,
 	} = options;
@@ -279,19 +280,16 @@ export async function loadUsd(url: string, options: LoadOptions = {}): Promise<L
 		maxInstances,
 		maxTriangles,
 		files,
+		variants,
 	};
 	worker.postMessage(request);
 
 	const scene = await scenePromise;
 	return {
+		...scene.poser,
 		root: scene.root,
 		info: scene.info as LoadInfo,
 		complete,
-		joints: scene.poser.joints,
-		setJointPositions: scene.poser.setJointPositions,
-		resetJointPositions: scene.poser.resetJointPositions,
-		getJointPositions: scene.poser.getJointPositions,
-		getWorldMatrix: scene.poser.getWorldMatrix,
 		dispose() {
 			stop(aborted());
 			scene.dispose();

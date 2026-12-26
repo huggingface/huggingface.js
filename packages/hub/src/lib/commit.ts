@@ -17,6 +17,7 @@ import { chunk } from "../utils/chunk";
 import { promisesQueue } from "../utils/promisesQueue";
 import { promisesQueueStreaming } from "../utils/promisesQueueStreaming";
 import { sha256 } from "../utils/sha256";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { WebBlob } from "../utils/WebBlob";
 import { eventToGenerator } from "../utils/eventToGenerator";
@@ -242,12 +243,12 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 	const accessToken = checkCredentials(params);
 	const repoId = toRepoId(params.repo);
 
-	if (repoId.type === "bucket") {
+	if (isBucketRepoType(repoId.type)) {
 		return yield* commitIterBucket(params);
 	}
 
 	if (params.operations.some((op) => op.operation === "copy")) {
-		throw new Error("'copy' operations are only supported when the destination repo is a bucket");
+		throw new Error("'copy' operations are only supported when the destination repo is a bucket or container");
 	}
 
 	yield { event: "phase", phase: "preuploading" };
@@ -799,7 +800,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 	const repoId = toRepoId(params.repo);
 
 	if (params.useXet === false) {
-		throw new Error("useXet must be true or undefined for buckets");
+		throw new Error(`useXet must be true or undefined for ${repoId.type} repos`);
 	}
 
 	const abortController = new AbortController();

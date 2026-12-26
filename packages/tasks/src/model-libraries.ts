@@ -74,6 +74,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"ace_step_transformer/config.json"`,
 	},
+	"ada-speech": {
+		prettyLabel: "ada-speech",
+		repoName: "ada-speech",
+		repoUrl: "https://pypi.org/project/ada-speech/",
+		snippets: snippets.adaSpeech,
+		filter: false,
+		countDownloads: `path:"model.onnx" OR path:"model.bin"`,
+	},
 	"adapter-transformers": {
 		prettyLabel: "Adapters",
 		repoName: "adapters",
@@ -106,6 +114,20 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		docsUrl: "https://huggingface.co/docs/hub/allennlp",
 		snippets: snippets.allennlp,
 		filter: true,
+	},
+	alphanovo: {
+		prettyLabel: "AlphaNovo",
+		repoName: "AlphaNovo",
+		repoUrl: "https://github.com/MannLabs/alphanovo",
+		snippets: snippets.alphanovo,
+		filter: false,
+		countDownloads: `path_extension:"ckpt"`,
+	},
+	amafloat: {
+		prettyLabel: "AmaFloat",
+		repoName: "AmaFloat",
+		repoUrl: "https://github.com/AmaLS367/AmaFloat",
+		filter: false,
 	},
 	aneforge: {
 		prettyLabel: "ANEForge",
@@ -223,12 +245,27 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.bertopic,
 		filter: true,
 	},
+	"bi-jros": {
+		prettyLabel: "Bi-JROS",
+		repoName: "Bi-JROS",
+		repoUrl: "https://github.com/Coradlut/Bi-JROS",
+		filter: false,
+		countDownloads: `path:"95.ckpt"`,
+	},
 	big_vision: {
 		prettyLabel: "Big Vision",
 		repoName: "big_vision",
 		repoUrl: "https://github.com/google-research/big_vision",
 		filter: false,
 		countDownloads: `path_extension:"npz"`,
+	},
+	"bihaba-serve": {
+		prettyLabel: "bihaba-serve",
+		repoName: "bihaba-serve",
+		repoUrl: "https://github.com/boybarley/bihaba-serve",
+		docsUrl: "https://github.com/boybarley/kisi-format",
+		filter: false,
+		countDownloads: `path_extension:"kisi4"`,
 	},
 	bionemo: {
 		prettyLabel: "BioNeMo",
@@ -484,6 +521,17 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.describe_anything,
 		filter: false,
 	},
+	"desert-ant": {
+		prettyLabel: "Desert Ant",
+		repoName: "Desert Ant",
+		repoUrl: "https://github.com/Desert-Ant-Labs/desert-ant-core",
+		docsUrl: "https://desertant.com/docs/",
+		filter: false,
+		/// Older SDK versions load `config.json` instead of an `.antk`. `who` and `face` load `voice.antk` and
+		/// `face_detect.antk` next to their main `.antk`, so counting those would count one load twice. `eye` also loads
+		/// `face_detect.antk` from the `face` repo, which is not a `face` download.
+		countDownloads: `(path_extension:"antk" OR path:"config.json") AND NOT path:"ant/voice.antk" AND NOT path:"ant/face_detect.antk"`,
+	},
 	dewml: {
 		prettyLabel: "Dew",
 		repoName: "Dew",
@@ -556,12 +604,34 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_filename:"source-identity" AND path_extension:"json"`,
 	},
+	"dudz-kestrel": {
+		prettyLabel: "DudZ Kestrel",
+		repoName: "Kestrel",
+		repoUrl: "https://github.com/skidneydudz/Kestrel",
+		docsUrl: "https://github.com/skidneydudz/Kestrel/tree/main/integration",
+		filter: false,
+		countDownloads: `path_extension:"kz" OR path_extension:"dosm" OR path_extension:"dudz"`,
+	},
 	"duo-world-model": {
 		prettyLabel: "Duo",
 		repoName: "Duo",
 		repoUrl: "https://github.com/inclusionAI/Duo",
 		filter: false,
 		countDownloads: `path:"realization/dcp/.metadata" OR path:"realization/diffusion_pytorch_model.safetensors.index.json"`,
+	},
+	duolm: {
+		prettyLabel: "DuoLM",
+		repoName: "DuoLM",
+		repoUrl: "https://github.com/jiangLLM/DuoLM",
+		filter: false,
+		countDownloads: `path:"model.safetensors"`,
+	},
+	easydetect: {
+		prettyLabel: "easydetect",
+		repoName: "easydetect",
+		repoUrl: "https://github.com/themakerrobot/easydetect",
+		snippets: snippets.easydetect,
+		filter: false,
 	},
 	edsnlp: {
 		prettyLabel: "EDS-NLP",
@@ -600,6 +670,21 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `(path_filename:"ensomi-package" AND path_extension:"json") OR path:"checkpoint.pt"`,
 	},
+	epicl: {
+		prettyLabel: "EpICL",
+		repoName: "EpICL",
+		repoUrl: "https://github.com/ElSacho/EpICL",
+		filter: false,
+		countDownloads: `path_filename:"config" AND path_extension:"json"`,
+	},
+	erallm: {
+		prettyLabel: "EraLLM",
+		repoName: "EraLLM",
+		repoUrl: "https://github.com/erallm/erallm",
+		docsUrl: "https://erallm.dev",
+		filter: false,
+		countDownloads: `path:"manifest.json"`,
+	},
 	espnet: {
 		prettyLabel: "ESPnet",
 		repoName: "ESPnet",
@@ -614,6 +699,19 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/facebookresearch/EUPE",
 		filter: false,
 		countDownloads: `path_extension:"pt"`,
+	},
+	"euphon-vad-r": {
+		prettyLabel: "Euphon VAD-R",
+		repoName: "Euphon VAD-R",
+		repoUrl: "https://huggingface.co/tetiai/euphon-vad-r",
+		snippets: snippets.euphon_vad_r,
+		filter: false,
+	},
+	f2edit: {
+		prettyLabel: "F2Edit",
+		repoName: "F2Edit",
+		repoUrl: "https://github.com/pacer12321/F2Edit",
+		filter: false,
 	},
 	"fahr-face": {
 		prettyLabel: "FAHR-Face",
@@ -683,6 +781,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		countDownloads: `path_extension:"pt"`,
 		snippets: snippets.flextab,
 	},
+	flide: {
+		prettyLabel: "Flide",
+		repoName: "Flide",
+		repoUrl: "https://github.com/OmniJev/Flide",
+		docsUrl: "https://docs.flide.org",
+		snippets: snippets.flide,
+		filter: false,
+	},
 	fme: {
 		prettyLabel: "Full Model Emulation",
 		repoName: "Full Model Emulation",
@@ -691,6 +797,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"tar"`,
 	},
+	foundationflow: {
+		prettyLabel: "FoundationFlow",
+		repoName: "FoundationFlow",
+		repoUrl: "https://github.com/nvidia-isaac/FoundationFlow",
+		filter: false,
+		countDownloads: `path_extension:"pth"`,
+	},
 	fse: {
 		prettyLabel: "fse",
 		repoName: "fse",
@@ -698,6 +811,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.fse,
 		filter: false,
 		countDownloads: `path:"config.json" OR path_extension:"model"`,
+	},
+	gapiring: {
+		prettyLabel: "Gapiring",
+		repoName: "Gapiring",
+		repoUrl: "https://huggingface.co/islomov/gapi-uz-gapiring-v2",
+		docsUrl: "https://gapi.uz/gapiring/",
+		snippets: snippets.gapiring,
+		filter: false,
+		countDownloads: `path:"edge/bundle.json" OR path:"large/bundle.json" OR path:"nano.json"`,
 	},
 	gaussianformer: {
 		prettyLabel: "GaussianFormer",
@@ -770,6 +892,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_filename:"adapter_config" AND path_extension:"json"`,
 	},
+	"greek-ocr-toolkit": {
+		prettyLabel: "Greek OCR Toolkit",
+		repoName: "Greek OCR Toolkit",
+		repoUrl: "https://github.com/fffoivos/greek-ocr-toolkit",
+		filter: false,
+		countDownloads: `path_filename:"codec" AND path_extension:"json"`,
+	},
 	grok: {
 		prettyLabel: "Grok",
 		repoName: "Grok",
@@ -789,6 +918,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "Hallo",
 		repoUrl: "https://github.com/fudan-generative-vision/hallo",
 		countDownloads: `path:"hallo/net.pth"`,
+	},
+	hatchfinder: {
+		prettyLabel: "HatchFinder",
+		repoName: "HatchFinder",
+		repoUrl: "https://github.com/GreenMap-chan/hatch-finder",
+		filter: false,
+		countDownloads: `path_extension:"pt"`,
 	},
 	"minimax-h3": {
 		prettyLabel: "MiniMax H3",
@@ -811,6 +947,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/LMD0311/HERMES",
 		filter: false,
 		countDownloads: `path:"ckpt/hermes_final.pth"`,
+	},
+	holobrain: {
+		prettyLabel: "HoloBrain",
+		repoName: "HoloBrain",
+		repoUrl: "https://github.com/HorizonRobotics/HoloBrain",
+		filter: false,
+		countDownloads: `path:"model.config.json"`,
 	},
 	holomotion: {
 		prettyLabel: "HoloMotion",
@@ -878,6 +1021,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/alexstoken/image-matching-models",
 		filter: false,
 		countDownloads: `path_extension:"safetensors"`,
+	},
+	imrnns: {
+		prettyLabel: "IMRNNs",
+		repoName: "IMRNNs",
+		repoUrl: "https://github.com/YashSaxena21/IMRNNs",
+		snippets: snippets.imrnns,
+		filter: false,
 	},
 	imstoucan: {
 		prettyLabel: "IMS Toucan",
@@ -1068,7 +1218,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		prettyLabel: "LiteRT",
 		repoName: "LiteRT",
 		repoUrl: "https://github.com/google-ai-edge/LiteRT",
-		filter: false,
+		filter: true,
 		countDownloads: `path_extension:"tflite"`,
 	},
 	"litert-lm": {
@@ -1076,7 +1226,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "LiteRT-LM",
 		repoUrl: "https://github.com/google-ai-edge/LiteRT-LM",
 		snippets: snippets.litert_lm,
-		filter: false,
+		filter: true,
 		countDownloads: `path_extension:"litertlm" OR path_extension:"task"`,
 	},
 	lerobot: {
@@ -1174,6 +1324,12 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/magenta/magenta-realtime",
 		countDownloads: `path:"models/mrt2_base/mrt2_base.mlxfn" OR path:"models/mrt2_small/mrt2_small.mlxfn" OR path:"checkpoints/mrt2_base.safetensors" OR path:"checkpoints/mrt2_small.safetensors"`,
 	},
+	"magenta-realtime-3": {
+		prettyLabel: "Magenta RT 3",
+		repoName: "Magenta RT 3",
+		repoUrl: "https://github.com/magenta/magenta-realtime",
+		countDownloads: `path:"models/mrt3_base/mrt3_base.mlxfn" OR path:"models/mrt3_small/mrt3_small.mlxfn" OR path:"checkpoints/mrt3_base.safetensors" OR path:"checkpoints/mrt3_small.safetensors"`,
+	},
 	"mamba-ssm": {
 		prettyLabel: "MambaSSM",
 		repoName: "MambaSSM",
@@ -1186,6 +1342,22 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "MANAS-1",
 		repoUrl: "https://github.com/NeurodxAI/manas-1",
 		countDownloads: `path_extension:"pt"`,
+	},
+	mantle: {
+		prettyLabel: "Mantle",
+		repoName: "Mantle",
+		repoUrl: "https://github.com/samcharles93/mantle",
+		docsUrl: "https://github.com/samcharles93/mantle/blob/main/model-container-file.md",
+		snippets: snippets.mantle,
+		filter: false,
+		countDownloads: `path_extension:"mcf"`,
+	},
+	marcos: {
+		prettyLabel: "MarCos",
+		repoName: "MarCos",
+		repoUrl: "https://github.com/Ljyustc/MarCos",
+		filter: false,
+		countDownloads: `path_extension:"pt" OR path_extension:"ckpt" OR path:"Codi_qwen0.5B_pretrain/pytorch_model.bin" OR path:"Codi_qwen0.5B_scratch/pytorch_model.bin" OR path:"Coconut_qwen0.5B_pretrain" OR path:"Coconut_qwen3B_scratch"`,
 	},
 	"mars5-tts": {
 		prettyLabel: "MARS5-TTS",
@@ -1285,6 +1457,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: true,
 		countDownloads: `path_extension:"onnx"`,
 	},
+	"ml-flito": {
+		prettyLabel: "FLiTo",
+		repoName: "FLiTo",
+		repoUrl: "https://github.com/apple-aiml-research/ml-flito",
+		filter: false,
+		countDownloads: `path:flito_*.ckpt`,
+	},
 	"ml-sharp": {
 		prettyLabel: "Sharp",
 		repoName: "Sharp",
@@ -1315,6 +1494,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		docsUrl: "https://llm.mlc.ai/docs/",
 		filter: false,
 		countDownloads: `path:"mlc-chat-config.json"`,
+	},
+	mlpf: {
+		prettyLabel: "MLPF",
+		repoName: "particleflow",
+		repoUrl: "https://github.com/jpata/particleflow",
+		docsUrl: "https://jpata.github.io/particleflow/",
+		filter: false,
+		countDownloads: `path_extension:"pth"`,
 	},
 	model2vec: {
 		prettyLabel: "Model2Vec",
@@ -1380,6 +1567,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"nbx"`,
 	},
+	nexttransformer: {
+		prettyLabel: "NextTransformer",
+		repoName: "NextTransformer",
+		repoUrl: "https://github.com/Interactive-Active-AI/NextTransformer",
+		docsUrl: "https://github.com/Interactive-Active-AI/NextTransformer/blob/main/nexttransformer/library/README.md",
+		filter: false,
+		countDownloads: `path:"model_config.json"`,
+	},
 	ninfer: {
 		prettyLabel: "NInfer",
 		repoName: "NInfer",
@@ -1400,6 +1595,20 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		repoUrl: "https://github.com/nvidia-medtech",
 		countDownloads: `path_extension:"pt" OR path_extension:"safetensors" OR path:"config.json"`,
+	},
+	"nyra-forced-aligner": {
+		prettyLabel: "nyra-forced-aligner",
+		repoName: "nyra-forced-aligner",
+		repoUrl: "https://github.com/nyrahealth/nyra-forced-aligner",
+		filter: false,
+		countDownloads: `path:"config.json" OR path:"xlsr/config.json"`,
+	},
+	"onnx-asr": {
+		prettyLabel: "onnx-asr",
+		repoName: "onnx-asr",
+		repoUrl: "https://github.com/istupakov/onnx-asr",
+		docsUrl: "https://istupakov.github.io/onnx-asr/",
+		filter: false,
 	},
 	"onnxruntime-genai": {
 		prettyLabel: "ONNX Runtime GenAI",
@@ -1435,6 +1644,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"oasr"`,
 	},
+	opencomplex2: {
+		prettyLabel: "OpenComplex2",
+		repoName: "OpenComplex2",
+		repoUrl: "https://github.com/ocx-lab/OpenComplex2",
+		filter: false,
+		countDownloads: `path:"oc2_params.pt"`,
+	},
 	opendde: {
 		prettyLabel: "OpenDDE",
 		repoName: "OpenDDE",
@@ -1451,6 +1667,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.opendecision,
 		filter: false,
 	},
+	openocrv2: {
+		prettyLabel: "OpenOCRv2",
+		repoName: "OpenOCRv2",
+		repoUrl: "https://github.com/YesianRohn/OpenOCRv2",
+		filter: false,
+		countDownloads: `path:"det/config.json"`,
+	},
 	openpeerllm: {
 		prettyLabel: "OpenPeerLLM",
 		repoName: "OpenPeerLLM",
@@ -1465,6 +1688,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/hpcaitech/Open-Sora",
 		filter: false,
 		countDownloads: `path:"Open_Sora_v2.safetensors"`,
+	},
+	openwakeword: {
+		prettyLabel: "openWakeWord",
+		repoName: "openWakeWord",
+		repoUrl: "https://github.com/dscripka/openWakeWord",
+		filter: false,
+		countDownloads: `path_extension:"onnx" OR path_extension:"tflite"`,
 	},
 	outetts: {
 		prettyLabel: "OuteTTS",
@@ -1548,6 +1778,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"tts_b6369a24.safetensors"`,
 	},
+	pokka: {
+		prettyLabel: "Pokka",
+		repoName: "Pokka",
+		repoUrl: "https://github.com/bgub/pokka",
+		docsUrl: "https://pokka.bgub.dev/docs",
+		snippets: snippets.pokka,
+		filter: false,
+		countDownloads: `(path_filename:"config" AND path_extension:"json") OR path:"pokka-pytorch/model.safetensors" OR path:"pokka-mini-pytorch/model.safetensors"`,
+	},
 	pqgan: {
 		prettyLabel: "PQGAN",
 		repoName: "PQGAN",
@@ -1591,11 +1830,24 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		docsUrl: "https://py-feat.org/",
 		filter: false,
 	},
+	py123d_garage: {
+		prettyLabel: "py123d_garage",
+		repoName: "py123d_garage",
+		repoUrl: "https://github.com/kesai-labs/py123d_garage",
+		countDownloads: `path_filename:"config" AND (path_extension:"yaml" OR path_extension:"json")`,
+		filter: false,
+	},
 	pythae: {
 		prettyLabel: "pythae",
 		repoName: "pythae",
 		repoUrl: "https://github.com/clementchadebec/benchmark_VAE",
 		snippets: snippets.pythae,
+		filter: false,
+	},
+	"quantum-morph-laboratory": {
+		prettyLabel: "Quantum Morph Laboratory",
+		repoName: "Quantum Morph Laboratory",
+		repoUrl: "https://github.com/ShamelesAbyss/Quantum-Morph-Laboratory",
 		filter: false,
 	},
 	quantumpeer: {
@@ -1610,6 +1862,20 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "Qwen3-TTS",
 		repoUrl: "https://github.com/QwenLM/Qwen3-TTS",
 		snippets: snippets.qwen3_tts,
+		filter: false,
+	},
+	radiance: {
+		prettyLabel: "Radiance",
+		repoName: "radiance",
+		repoUrl: "https://codeberg.org/StillDeadcode/radiance",
+		filter: false,
+		countDownloads: `path_extension:"rad"`,
+	},
+	recoverjev: {
+		prettyLabel: "RecoverJEV",
+		repoName: "RecoverJEV",
+		repoUrl: "https://huggingface.co/Ali0044/RecoverJEV-EVI",
+		snippets: snippets.recoverjev,
 		filter: false,
 	},
 	recurrentgemma: {
@@ -1730,6 +1996,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"model/1/fsdp2_rank_0000_checkpoint.pt"`,
 	},
+	salunblo: {
+		prettyLabel: "Salunblo",
+		repoName: "Salunblo",
+		repoUrl: "https://github.com/luqqasek/Salunblo",
+		filter: false,
+		countDownloads: `path:"manifest.json"`,
+	},
 	sam2: {
 		prettyLabel: "sam2",
 		repoName: "sam2",
@@ -1804,6 +2077,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pth"`,
 	},
+	segmento: {
+		prettyLabel: "Segmento",
+		repoName: "Segmento",
+		repoUrl: "https://github.com/halleewong/Segmento",
+		filter: false,
+		countDownloads: `path:"segmento.safetensors" OR path:"onnx/segmento_encoder.onnx"`,
+		snippets: snippets.segmento,
+	},
 	"self-forcing": {
 		prettyLabel: "SelfForcing",
 		repoName: "SelfForcing",
@@ -1819,6 +2100,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.sentenceTransformers,
 		filter: true,
 	},
+	"seq-drifting": {
+		prettyLabel: "Seq-Drifting",
+		repoName: "Seq-Drifting",
+		repoUrl: "https://github.com/jyliu-ai/Seq-Drifting",
+		filter: false,
+		countDownloads: `path_extension:"pt"`,
+	},
 	setfit: {
 		prettyLabel: "setfit",
 		repoName: "setfit",
@@ -1833,6 +2121,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/QLNI/SHADOW-250M-Instruct",
 		filter: false,
 		countDownloads: `path_extension:"shdw"`,
+	},
+	simons: {
+		prettyLabel: "Simons",
+		repoName: "Simons",
+		repoUrl: "https://github.com/Abel-ai-lab/Simons",
+		docsUrl: "https://github.com/Abel-ai-lab/Simons/blob/main/docs/GETTING_STARTED.md",
+		snippets: snippets.simons,
+		filter: false,
 	},
 	sklearn: {
 		prettyLabel: "Scikit-learn",
@@ -1858,6 +2154,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		docsUrl: "https://huggingface.co/docs/hub/span_marker",
 		snippets: snippets.span_marker,
 		filter: true,
+	},
+	"sparrow-vision": {
+		prettyLabel: "Sparrow Vision",
+		repoName: "Sparrow",
+		repoUrl: "https://github.com/Solenvo/sparrow",
+		docsUrl: "https://sparrow.solenvo.com/docs/",
+		filter: false,
+		countDownloads: `path:"model.safetensors" OR path:"sparrow.safetensors" OR path:"sparrow.pt" OR path:"sparrow-scratch.pt" OR path:"sparrow-l.pt" OR path:"sparrow-l1-historical.pt" OR path:"sparrow-rdd2022.pt"`,
+		snippets: snippets.sparrowVision,
 	},
 	speechbrain: {
 		prettyLabel: "speechbrain",
@@ -1958,6 +2263,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.strandsDecider,
 		filter: false,
 		countDownloads: `path:"strands_decider_config.json" OR path:"hobson_config.json" OR path:"decision_config.json"`,
+	},
+	subcut: {
+		prettyLabel: "SubCut",
+		repoName: "SubCut",
+		repoUrl: "https://github.com/deepak-raven/SubCut",
+		snippets: snippets.subcut,
+		filter: false,
+		countDownloads: `path_extension:"onnx" OR path_extension:"pt"`,
 	},
 	supertonic: {
 		prettyLabel: "Supertonic",
@@ -2172,8 +2485,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		prettyLabel: "Sana",
 		repoName: "Sana",
 		repoUrl: "https://github.com/NVlabs/Sana",
-		countDownloads: `path_extension:"pth"`,
+		countDownloads: `path_extension:"pth" OR (path_prefix:"checkpoints/" AND path_extension:"safetensors")`,
 		snippets: snippets.sana,
+	},
+	versormt: {
+		prettyLabel: "versorMT",
+		repoName: "versorMT",
+		repoUrl: "https://github.com/software-mansion-labs/versorMT-EU10",
+		snippets: snippets.versormt,
+		filter: false,
 	},
 	videoprism: {
 		prettyLabel: "VideoPrism",
@@ -2253,6 +2573,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/aigc-apps/VideoX-Fun",
 		filter: false,
 		countDownloads: `path_extension:"safetensors"`,
+	},
+	"vidu-s3": {
+		prettyLabel: "Vidu-S3",
+		repoName: "Vidu-S3",
+		repoUrl: "https://github.com/shengshu-ai/Vidu-S3",
+		filter: false,
+		countDownloads: `path:"avatar-mini/backbone/bf16/config.json" OR path:"avatar-mini/backbone/quantized/config.json" OR path:"avatar-pro/backbone/bf16/config.json" OR path:"avatar-pro/backbone/quantized/config.json" OR path:"editing-mini/backbone/bf16/config.json" OR path:"editing-mini/backbone/quantized/config.json" OR path:"editing-pro/backbone/bf16/config.json" OR path:"editing-pro/backbone/quantized/config.json"`,
 	},
 	"wan2.2": {
 		prettyLabel: "Wan2.2",

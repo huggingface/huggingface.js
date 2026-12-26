@@ -4,6 +4,7 @@ import type { ApiIndexTreeEntry } from "../types/api/api-index-tree";
 import type { CredentialsParams, RepoDesignation } from "../types/public";
 import { checkCredentials } from "../utils/checkCredentials";
 import { parseLinkHeader } from "../utils/parseLinkHeader";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { fetchWithServerWarnings } from "../utils/serverWarnings";
 
@@ -81,7 +82,7 @@ export async function* listFiles(
 ): AsyncGenerator<ListFileEntry> {
 	const accessToken = checkCredentials(params);
 	const repoId = toRepoId(params.repo);
-	const revision = repoId.type === "bucket" ? undefined : params.revision || "main";
+	const revision = isBucketRepoType(repoId.type) ? undefined : params.revision || "main";
 	let url: string | undefined = `${params.hubUrl || HUB_URL}/api/${repoId.type}s/${repoId.name}/tree${
 		revision ? `/${encodeURIComponent(revision)}` : ""
 	}${params.path ? "/" + params.path.split("/").map(encodeURIComponent).join("/") : ""}?recursive=${!!params.recursive}&expand=${!!params.expand}`;

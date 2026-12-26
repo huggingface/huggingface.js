@@ -10,6 +10,7 @@ const result = await loadUsd("https://example.test/root.usda", {
 	maxLayers: 64,
 	maxTriangles: 1e6,
 	maxInstances: 1000,
+	variants: { PhysX: "Enabled" },
 	maxTextureBytes: 64 * 2 ** 20,
 });
 const upAxis: string = result.info.upAxis;

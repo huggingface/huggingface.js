@@ -966,6 +966,14 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		power: 165,
 		releaseYear: 2014,
 	},
+	"GTX 970": {
+		tflops: 3.92, // float32 (GPU does not support native float16)
+		memory: [4],
+		computeCapability: 5.2,
+		msrp: 329,
+		power: 145,
+		releaseYear: 2014,
+	},
 	"GT 730 (Kepler)": {
 		tflops: 0.69, // float32 (GPU does not support native float16)
 		memory: [1, 2, 4],
@@ -997,6 +1005,14 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		msrp: 2_500,
 		power: 280,
 		releaseYear: 2018,
+	},
+	"Titan V": {
+		tflops: 29.8,
+		memory: [12],
+		computeCapability: 7.0,
+		msrp: 3_000,
+		power: 250,
+		releaseYear: 2017,
 	},
 	"GTX 1660 Ti": {
 		tflops: 10.87,
@@ -1125,6 +1141,22 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		msrp: 2_300,
 		power: 265,
 		releaseYear: 2018,
+	},
+	"Quadro P1000": {
+		tflops: 1.894, // float32 (limited float16 support on Pascal cards)
+		memory: [4],
+		computeCapability: 6.1,
+		msrp: 469,
+		power: 47,
+		releaseYear: 2017,
+	},
+	"Quadro P2000": {
+		tflops: 3.0, // float32 (limited float16 support on Pascal cards)
+		memory: [5],
+		computeCapability: 6.1,
+		msrp: 600,
+		power: 75,
+		releaseYear: 2017,
 	},
 	"Quadro P6000": {
 		tflops: 12.63, // float32 (GPU does not support native float16)
