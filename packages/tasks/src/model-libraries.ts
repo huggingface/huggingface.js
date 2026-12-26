@@ -1171,6 +1171,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pt"`,
 	},
+	kryonix: {
+		prettyLabel: "Kryonix Inference Engine",
+		repoName: "Kryonix Inference Engine",
+		repoUrl: "https://ai.kryonix.be/engine",
+		filter: false,
+		countDownloads: `path_extension:"kryonix"`,
+	},
 	k2: {
 		prettyLabel: "K2",
 		repoName: "k2",
