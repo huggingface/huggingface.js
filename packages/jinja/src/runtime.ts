@@ -796,8 +796,8 @@ export class Environment {
 		["none", (operand) => operand.type === "NullValue"],
 		["defined", (operand) => operand.type !== "UndefinedValue"],
 		["undefined", (operand) => operand.type === "UndefinedValue"],
-		["equalto", (a, b) => a.value === b.value],
-		["eq", (a, b) => a.value === b.value],
+		["equalto", isEqualTo],
+		["eq", isEqualTo],
 		["sameas", (a, b) => a.type === b.type && a.value === b.value],
 	]);
 
@@ -896,6 +896,15 @@ function isNumericLikeValue(value: AnyRuntimeValue): value is NumericLikeValue {
 
 function getNumericValue(value: NumericLikeValue): number {
 	return value instanceof BooleanValue ? Number(value.value) : value.value;
+}
+
+/**
+ * The `eq` and `equalto` tests. As in Python, booleans are equal to the numbers 0 and 1.
+ */
+function isEqualTo(a: AnyRuntimeValue, b: AnyRuntimeValue): boolean {
+	return isNumericLikeValue(a) && isNumericLikeValue(b)
+		? getNumericValue(a) === getNumericValue(b)
+		: a.type === b.type && a.value === b.value;
 }
 
 /**

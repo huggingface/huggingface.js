@@ -7166,6 +7166,7 @@ describe("Feature regressions", () => {
 			["{{ t is sameas true and one is defined }}|{{ 'a' if t is sameas false else 'b' }}", "true|b"],
 			["{{ t is sameas user.admin }}|{{ t is sameas user['admin'] is defined }}", "true|true"],
 			["{{ one is eq 1 }}|{{ one is not equalto(1) }}", "true|false"],
+			["{{ t is eq 1 }}|{{ t is equalto 1 }}|{{ '1' is eq 1 }}|{{ missing is eq none }}", "true|true|false|false"],
 			["{% macro m() %}{{ t is sameas varargs[0] }}{% endmacro %}{{ m(true) }}", "true"],
 		])("evaluates %s", (source, expected) => {
 			const template = new Template(source);
