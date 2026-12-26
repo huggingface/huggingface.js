@@ -346,6 +346,9 @@ describe("gguf", () => {
 		expect(parseGGUFQuantLabel("gpt-oss-20b-MXFP4.gguf")).toEqual("MXFP4");
 		expect(parseGGUFQuantLabel("gpt-oss-120b-MXFP4.gguf")).toEqual("MXFP4");
 		expect(parseGGUFQuantLabel("Qwable-v1-35B-A3B-MXFP4_MOE.gguf")).toEqual("MXFP4_MOE");
+		expect(parseGGUFQuantLabel("Ternary-Bonsai-2-2B-PTQ1_0.gguf")).toEqual("PTQ1_0");
+		expect(parseGGUFQuantLabel("Ternary-Bonsai-2.5-27B-PTQ1_0-mtp.gguf")).toEqual("PTQ1_0");
+		expect(parseGGUFQuantLabel("model-TQ1_0.gguf")).toEqual("TQ1_0");
 	});
 
 	it("parse quant label groups", async () => {
@@ -389,6 +392,13 @@ describe("gguf", () => {
 		];
 		const nearestQuant = findNearestQuantType(quant, availableQuants);
 		expect(nearestQuant).toEqual(GGMLFileQuantizationType.Q2_K);
+
+		expect(
+			findNearestQuantType(GGMLFileQuantizationType.Q2_0, [
+				GGMLFileQuantizationType.TQ1_0,
+				GGMLFileQuantizationType.PTQ1_0,
+			]),
+		).toEqual(GGMLFileQuantizationType.PTQ1_0);
 	});
 
 	it("should find the nearest quant (vision model)", () => {

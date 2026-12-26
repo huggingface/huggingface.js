@@ -152,6 +152,10 @@ export const GGUF_QUANT_DESCRIPTIONS: Record<GGMLQuantizationType, { txt: string
 		txt: "8-bit standard OCP-FP8 floating-point number with 1 sign bit, 4 exponent bits and 3 significand bits.",
 		src_url: "https://en.wikipedia.org/wiki/FP8",
 	},
+	[GGMLQuantizationType.PTQ1_0]: {
+		txt: "Packed ternary quantization with 128 weights per block and a shared FP16 scale (1.75 bits per weight).",
+		src_url: "https://github.com/ggml-org/llama.cpp/pull/29672",
+	},
 };
 
 const QK_K = 256;
@@ -198,4 +202,5 @@ export const GGML_QUANT_SIZES = {
 	[GGMLQuantizationType.Q1_0]: calcBPW(128, 2 + 16),
 	[GGMLQuantizationType.Q2_0]: calcBPW(64, 2 + 16),
 	[GGMLQuantizationType.F8_E4M3]: calcBPW(1, 1),
+	[GGMLQuantizationType.PTQ1_0]: calcBPW(128, 24 + 2 + 2),
 };
