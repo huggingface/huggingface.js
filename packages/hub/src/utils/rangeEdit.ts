@@ -1,7 +1,9 @@
 import { MerkleHashSubtree, hashToHex, hexToBytes, hmac } from "@huggingface/xetchunk-wasm";
 import type { MerkleHashSubtreeJson } from "@huggingface/xetchunk-wasm";
-import type { ReconstructionInfo, XetBlob } from "./XetBlob";
-import type { SplicedBlob } from "./SplicedBlob";
+import { XetBlob } from "./XetBlob";
+import type { ReconstructionInfo } from "./XetBlob";
+import { SplicedBlob } from "./SplicedBlob";
+import type { Sha256State } from "./sha256";
 import { xetWriteToken, type XetWriteTokenParams } from "./xetWriteToken";
 
 /**
@@ -27,6 +29,11 @@ export interface RangeEditCacheEntry {
 	openSubtree: MerkleHashSubtreeJson | null;
 	/** The last term's chunks (hash + length) */
 	lastTermChunks: Array<{ hash: string; length: number }>;
+	/**
+	 * Sha256 state after the file's last byte, so an append only has to hash the new data.
+	 * Only set for files uploaded to git repos (buckets don't need a sha256), outside of browsers.
+	 */
+	sha256State?: Sha256State;
 }
 
 const RANGE_EDIT_CACHE_MAX_ENTRIES = 10;
@@ -41,6 +48,33 @@ export function addToRangeEditCache(cache: RangeEditCache, xetHash: string, entr
 		}
 		cache.delete(oldest);
 	}
+}
+
+/**
+ * When `content` only appends to a file present in the cache, returns the sha256 state of the
+ * original file and the appended blobs. Any other edit changes bytes that were already hashed,
+ * so the whole file needs to be hashed again.
+ */
+export function appendSha256FromCache(
+	content: Blob,
+	cache: RangeEditCache,
+): { resumeFrom: Sha256State; appended: Blob[] } | undefined {
+	if (!(content instanceof SplicedBlob) || !(content.originalBlob instanceof XetBlob)) {
+		return undefined;
+	}
+	const original = content.originalBlob;
+	if (!original.hash || original.start !== 0) {
+		return undefined;
+	}
+	const resumeFrom = cache.get(original.hash)?.sha256State;
+	if (!resumeFrom || resumeFrom.size !== original.size) {
+		return undefined;
+	}
+	// `end >= start`, so this also excludes edits replacing the end of the file
+	if (content.spliceOperations.some((op) => op.start !== original.size)) {
+		return undefined;
+	}
+	return { resumeFrom, appended: content.spliceOperations.map((op) => op.insert) };
 }
 
 /**
