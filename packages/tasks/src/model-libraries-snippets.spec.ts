@@ -7,6 +7,7 @@ import {
 	describe_anything,
 	diffusers,
 	diffusionkit,
+	funasr,
 	gliner2,
 	indextts,
 	keras_hub,
@@ -36,6 +37,29 @@ import {
 } from "./model-libraries-snippets.js";
 
 describe("model-libraries-snippets", () => {
+	describe("funasr", () => {
+		const model: ModelData = { id: "user/asr", inference: "", tags: [], pipeline_tag: "automatic-speech-recognition" };
+
+		it.each(["SenseVoiceSmall", "Fun-ASR-Nano-2512", "Fun-ASR-MLT-Nano-2512"])(
+			"uses the bundled audio for %s",
+			(name) => {
+				const id = `FunAudioLLM/${name}`;
+				const [code] = funasr({ ...model, id });
+				expect(code).toContain(`model="${id}", hub="hf"`);
+				expect(code).toContain('f"{model.model_path}/example/en.mp3"');
+				expect(code).toContain("model.generate(");
+			},
+		);
+
+		it("does not assume a bundled sample for other ASR repositories", () => {
+			expect(funasr({ ...model, id: "user/SenseVoiceSmall" })[0]).toContain('"audio.wav"');
+		});
+
+		it("skips other tasks such as speaker classification", () => {
+			expect(funasr({ ...model, id: "funasr/campplus", pipeline_tag: "audio-classification" })).toEqual([]);
+		});
+	});
+
 	it("llama_cpp_python conversational", async () => {
 		const model: ModelData = {
 			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",

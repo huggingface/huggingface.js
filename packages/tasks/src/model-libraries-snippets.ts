@@ -1123,6 +1123,28 @@ vector = model.sv[0]`,
 	];
 };
 
+export const funasr = (model: ModelData): string[] => {
+	if (model.pipeline_tag !== "automatic-speech-recognition") {
+		return [];
+	}
+
+	const hasExample = [
+		"FunAudioLLM/SenseVoiceSmall",
+		"FunAudioLLM/Fun-ASR-Nano-2512",
+		"FunAudioLLM/Fun-ASR-MLT-Nano-2512",
+	].includes(model.id);
+	const audio = hasExample ? 'f"{model.model_path}/example/en.mp3"' : '"audio.wav"';
+	return [
+		`# pip install torch torchaudio funasr
+from funasr import AutoModel
+
+model = AutoModel(model="${model.id}", hub="hf", device="cpu", trust_remote_code=False, disable_update=True)
+audio = ${audio}
+result = model.generate(input=audio)
+print(result[0]["text"])`,
+	];
+};
+
 export const gapiring = (model: ModelData): string[] => [
 	`# pip install "gapiring>=0.2.1"
 from gapiring import Gapiring

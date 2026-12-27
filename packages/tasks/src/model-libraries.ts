@@ -827,6 +827,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"config.json" OR path_extension:"model"`,
 	},
+	funasr: {
+		prettyLabel: "FunASR",
+		repoName: "FunASR",
+		repoUrl: "https://github.com/modelscope/FunASR",
+		docsUrl: "https://www.funasr.com/en/docs/",
+		snippets: snippets.funasr,
+		filter: false,
+	},
 	gapiring: {
 		prettyLabel: "Gapiring",
 		repoName: "Gapiring",
