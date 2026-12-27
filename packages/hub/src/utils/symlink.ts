@@ -5,6 +5,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as os from "node:os";
+import { randomUUID } from "node:crypto";
 
 function expandUser(path: string): string {
 	if (path.startsWith("~")) {
@@ -55,28 +56,38 @@ export async function createSymlink(params: {
 	const abs_src = path.resolve(expandUser(params.sourcePath));
 	const abs_dst = path.resolve(expandUser(params.finalPath));
 
-	try {
-		// Only remove a symlink: a concurrent call may have just moved the only copy of the blob to `abs_dst`
-		if ((await fs.lstat(abs_dst)).isSymbolicLink()) {
-			await fs.rm(abs_dst);
-		}
-	} catch {
-		// ignore
-	}
+	const createLink = () => fs.symlink(path.relative(path.dirname(abs_dst), abs_src), abs_dst);
 
 	try {
-		await fs.symlink(path.relative(path.dirname(abs_dst), abs_src), abs_dst);
-	} catch {
-		if (await isSameFile(abs_src, abs_dst)) {
-			// a concurrent call just created the same symlink
-			return;
+		try {
+			await createLink();
+		} catch (error) {
+			if (await isSameFile(abs_src, abs_dst)) {
+				// already linked, for example by a concurrent call
+				return;
+			}
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !(await fs.lstat(abs_dst)).isSymbolicLink()) {
+				throw error;
+			}
+			// replace the symlink to another file
+			await fs.rm(abs_dst);
+			await createLink();
 		}
+	} catch {
+		// `abs_dst` is only ever replaced by a complete file, as a concurrent call may be using it
 		if (params.newBlob) {
 			console.info(`Symlink not supported. Moving file from ${abs_src} to ${abs_dst}`);
 			await fs.rename(abs_src, abs_dst);
 		} else {
 			console.info(`Symlink not supported. Copying file from ${abs_src} to ${abs_dst}`);
-			await fs.copyFile(abs_src, abs_dst);
+			const tmp = `${abs_src}.${randomUUID()}.tmp`;
+			try {
+				await fs.copyFile(abs_src, tmp);
+				await fs.rename(tmp, abs_dst);
+			} catch (error) {
+				await fs.rm(tmp, { force: true });
+				throw error;
+			}
 		}
 	}
 }
