@@ -1124,7 +1124,15 @@ vector = model.sv[0]`,
 };
 
 export const funasr = (model: ModelData): string[] => {
-	if (model.pipeline_tag !== "automatic-speech-recognition") {
+	// The offline AutoModel example needs a standalone PyTorch checkpoint.
+	const unsupported = [
+		"funasr/Paraformer-large", // ONNX only
+		"funasr/paraformer-zh-streaming", // needs chunked decoding
+		"felixmurraytang/wuxue-nano-lora", // adapter only
+		"lvmmai2/asrtools-models", // multiple models in subdirectories
+		"manateelazycat/paraformer-zh-trt-hf", // TensorRT engines
+	];
+	if (model.pipeline_tag !== "automatic-speech-recognition" || unsupported.includes(model.id)) {
 		return [];
 	}
 
@@ -1138,7 +1146,7 @@ export const funasr = (model: ModelData): string[] => {
 		`# pip install torch torchaudio funasr
 from funasr import AutoModel
 
-model = AutoModel(model="${model.id}", hub="hf", device="cpu", trust_remote_code=False, disable_update=True)
+model = AutoModel(model="${model.id}", hub="hf", device="cpu")
 audio = ${audio}
 result = model.generate(input=audio)
 print(result[0]["text"])`,
