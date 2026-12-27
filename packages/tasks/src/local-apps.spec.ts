@@ -413,4 +413,32 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 			{ label: "Releases", url: "https://github.com/bartowski/Llama-3.2-3B-Instruct-GGUF/releases" },
 		]);
 	});
+
+	it("framesui", async () => {
+		const { displayOnModelPage, deeplink } = LOCAL_APPS.framesui;
+		const singleFile: ModelData = {
+			id: "Comfy-Org/Z-Image-Turbo",
+			tags: ["diffusion-single-file"],
+			library_name: "diffusion-single-file",
+			inference: "",
+		};
+		const lora: ModelData = {
+			id: "nerijs/pixel-art-xl",
+			tags: ["diffusers", "lora"],
+			library_name: "diffusers",
+			pipeline_tag: "text-to-image",
+			inference: "",
+		};
+
+		expect(displayOnModelPage(singleFile)).toBe(true);
+		expect(displayOnModelPage(lora)).toBe(true);
+		expect(displayOnModelPage({ ...lora, tags: ["diffusers"] })).toBe(false);
+		expect(displayOnModelPage({ ...lora, library_name: "peft", pipeline_tag: "text-generation" })).toBe(false);
+		expect(displayOnModelPage({ ...singleFile, gguf: { total: 1 } })).toBe(false);
+
+		expect(deeplink(lora).href).toBe("framesui://model?hf=nerijs/pixel-art-xl");
+		const url = deeplink(singleFile, "split_files/vae/ae.safetensors");
+		expect(url.searchParams.get("hf")).toBe("Comfy-Org/Z-Image-Turbo");
+		expect(url.searchParams.get("file")).toBe("split_files/vae/ae.safetensors");
+	});
 });
