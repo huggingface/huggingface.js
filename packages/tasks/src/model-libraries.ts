@@ -1032,7 +1032,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 	},
 	hyperflare: {
 		prettyLabel: "Hyperflare",
-		repoName: "hyperflare-inference",
+		repoName: "Hyperflare",
 		repoUrl: "https://github.com/NVIDIA/hyperflare-inference",
 		filter: false,
 		countDownloads: `path:"model.safetensors"`,
