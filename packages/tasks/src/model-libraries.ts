@@ -1030,6 +1030,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"json"`,
 	},
+	hyperflare: {
+		prettyLabel: "Hyperflare",
+		repoName: "Hyperflare",
+		repoUrl: "https://github.com/NVIDIA/hyperflare-inference",
+		filter: false,
+		countDownloads: `path:"model.safetensors"`,
+	},
 	"image-matching-models": {
 		prettyLabel: "Image Matching Models",
 		repoName: "Image Matching Models",
