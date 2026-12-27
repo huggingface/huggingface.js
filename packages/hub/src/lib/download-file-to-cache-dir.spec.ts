@@ -401,7 +401,7 @@ describe("downloadFileToCacheDir", () => {
 			if (downloads === 0) {
 				vi.mocked(stat).mockResolvedValue({} as Stats);
 			}
-			throw new Error("ENOENT");
+			throw Object.assign(new Error("blob is gone"), { code: "ENOENT" });
 		});
 
 		const output = await downloadFileToCacheDir({ repo: DUMMY_REPO, path: "README.md", fetch: fetchMock });
@@ -409,6 +409,23 @@ describe("downloadFileToCacheDir", () => {
 		expect(output).toBe(expectPointer);
 		expect(createSymlink).toHaveBeenCalledTimes(1 + downloads);
 		expect(rename).toHaveBeenCalledTimes(downloads);
+	});
+
+	test.each([
+		{ code: "EPERM", ok: true },
+		{ code: "ENOSPC", ok: false },
+	])("new blob that fails to move with $code while the snapshot file exists", async ({ code, ok }) => {
+		const expectPointer = _getSnapshotFile({ repo: DUMMY_REPO, path: "README.md", revision: DUMMY_COMMIT });
+		vi.mocked(pathsInfo).mockResolvedValue([{ oid: DUMMY_ETAG, size: 55, path: "README.md", type: "file" }]);
+		vi.mocked(createWriteStream).mockReturnValue(new Writable({ write: (_, __, cb) => cb() }) as WriteStream);
+		vi.mocked(createSymlink).mockImplementationOnce(async () => {
+			vi.mocked(stat).mockResolvedValue({} as Stats);
+			throw Object.assign(new Error(code), { code });
+		});
+
+		const output = downloadFileToCacheDir({ repo: DUMMY_REPO, path: "README.md", fetch: fetchMock });
+
+		await (ok ? expect(output).resolves.toBe(expectPointer) : expect(output).rejects.toThrow(code));
 	});
 
 	test("expect resolve value to be the pointer path of downloaded file", async () => {

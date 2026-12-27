@@ -5,7 +5,6 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as os from "node:os";
-import { randomUUID } from "node:crypto";
 
 function expandUser(path: string): string {
 	if (path.startsWith("~")) {
@@ -56,24 +55,36 @@ export async function createSymlink(params: {
 	const abs_src = path.resolve(expandUser(params.sourcePath));
 	const abs_dst = path.resolve(expandUser(params.finalPath));
 
-	// Never remove `abs_dst` upfront: a concurrent call may have just moved the only copy of the blob there.
-	const tmp_dst = `${abs_dst}.${randomUUID()}.tmp`;
+	try {
+		// Only remove a symlink: a concurrent call may have just moved the only copy of the blob to `abs_dst`
+		if ((await fs.lstat(abs_dst)).isSymbolicLink()) {
+			await fs.rm(abs_dst);
+		}
+	} catch {
+		// ignore
+	}
 
 	try {
-		try {
-			await fs.symlink(path.relative(path.dirname(abs_dst), abs_src), tmp_dst);
-		} catch {
-			if (params.newBlob) {
-				console.info(`Symlink not supported. Moving file from ${abs_src} to ${abs_dst}`);
-				await fs.rename(abs_src, abs_dst);
-				return;
-			}
-			console.info(`Symlink not supported. Copying file from ${abs_src} to ${abs_dst}`);
-			await fs.copyFile(abs_src, tmp_dst);
+		await fs.symlink(path.relative(path.dirname(abs_dst), abs_src), abs_dst);
+	} catch {
+		if (await isSameFile(abs_src, abs_dst)) {
+			// a concurrent call just created the same symlink
+			return;
 		}
-		await fs.rename(tmp_dst, abs_dst);
-	} catch (error) {
-		await fs.rm(tmp_dst, { force: true });
-		throw error;
+		if (params.newBlob) {
+			console.info(`Symlink not supported. Moving file from ${abs_src} to ${abs_dst}`);
+			await fs.rename(abs_src, abs_dst);
+		} else {
+			console.info(`Symlink not supported. Copying file from ${abs_src} to ${abs_dst}`);
+			await fs.copyFile(abs_src, abs_dst);
+		}
+	}
+}
+
+async function isSameFile(a: string, b: string): Promise<boolean> {
+	try {
+		return (await fs.realpath(a)) === (await fs.realpath(b));
+	} catch {
+		return false;
 	}
 }

@@ -48,6 +48,15 @@ async function exists(path: string, followSymlinks?: boolean): Promise<boolean> 
 }
 
 /**
+ * Without symlinks, two calls can write the same snapshot file. The slower one fails because the blob is gone or,
+ * on Windows, because the file is in use, but the file of the other call can be used.
+ */
+async function isCachedByConcurrentCall(error: unknown, pointerPath: string): Promise<boolean> {
+	const code = (error as NodeJS.ErrnoException).code ?? "";
+	return ["ENOENT", "EPERM", "EACCES", "EBUSY"].includes(code) && (await exists(pointerPath, true));
+}
+
+/**
  * Record in refs/<revision> the commit a branch or tag points to, unless it is already there.
  */
 async function updateRef(refPath: string, commitHash: string): Promise<void> {
@@ -209,12 +218,11 @@ export async function downloadFileToCacheDir(
 			// create symlinks in snapshot folder to blob object
 			await createSymlink({ sourcePath: blobPath, finalPath: pointerPath });
 		} catch (error) {
-			if (await exists(blobPath)) {
+			linked = await isCachedByConcurrentCall(error, pointerPath);
+			// without symlinks, a concurrent call may have moved the blob to another snapshot: download it again
+			if (!linked && (await exists(blobPath))) {
 				throw error;
 			}
-			// without symlinks, a concurrent call may have moved the blob to its own snapshot:
-			// use the file if it is the same snapshot, otherwise download it
-			linked = await exists(pointerPath, true);
 		}
 		if (linked) {
 			if (refPath) {
@@ -241,7 +249,13 @@ export async function downloadFileToCacheDir(
 	// rename .incomplete file to expect blob
 	await rename(incomplete, blobPath);
 	// create symlinks in snapshot folder to blob object
-	await createSymlink({ sourcePath: blobPath, finalPath: pointerPath, newBlob: true });
+	try {
+		await createSymlink({ sourcePath: blobPath, finalPath: pointerPath, newBlob: true });
+	} catch (error) {
+		if (!(await isCachedByConcurrentCall(error, pointerPath))) {
+			throw error;
+		}
+	}
 	if (refPath) {
 		await updateRef(refPath, commitHash);
 	}
