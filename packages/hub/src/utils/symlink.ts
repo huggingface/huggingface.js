@@ -56,39 +56,51 @@ export async function createSymlink(params: {
 	const abs_src = path.resolve(expandUser(params.sourcePath));
 	const abs_dst = path.resolve(expandUser(params.finalPath));
 
-	const createLink = () => fs.symlink(path.relative(path.dirname(abs_dst), abs_src), abs_dst);
-
-	try {
+	for (let attempt = 0; attempt < 3; attempt++) {
 		try {
-			await createLink();
+			await fs.symlink(path.relative(path.dirname(abs_dst), abs_src), abs_dst);
+			return;
 		} catch (error) {
 			if (await isSameFile(abs_src, abs_dst)) {
 				// already linked, for example by a concurrent call
 				return;
 			}
-			if ((error as NodeJS.ErrnoException).code !== "EEXIST" || !(await fs.lstat(abs_dst)).isSymbolicLink()) {
-				throw error;
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+				break;
 			}
-			// replace the symlink to another file
-			await fs.rm(abs_dst);
-			await createLink();
+			const stats = await fs.lstat(abs_dst).catch(() => undefined);
+			if (stats?.isSymbolicLink()) {
+				// replace the symlink to another file
+				await fs.rm(abs_dst, { force: true });
+			} else if (stats) {
+				break;
+			}
+			// otherwise a concurrent call just removed it: try again
 		}
-	} catch {
-		// `abs_dst` is only ever replaced by a complete file, as a concurrent call may be using it
-		if (params.newBlob) {
-			console.info(`Symlink not supported. Moving file from ${abs_src} to ${abs_dst}`);
+	}
+
+	// `abs_dst` is only ever replaced by a complete file, as a concurrent call may be using it
+	if (params.newBlob) {
+		console.info(`Symlink not supported. Moving file from ${abs_src} to ${abs_dst}`);
+		try {
 			await fs.rename(abs_src, abs_dst);
-		} else {
-			console.info(`Symlink not supported. Copying file from ${abs_src} to ${abs_dst}`);
-			const tmp = `${abs_src}.${randomUUID()}.tmp`;
-			try {
-				await fs.copyFile(abs_src, tmp);
-				await fs.rename(tmp, abs_dst);
-			} catch (error) {
-				await fs.rm(tmp, { force: true });
+			return;
+		} catch (error) {
+			// a file can't be moved to another file system
+			if ((error as NodeJS.ErrnoException).code !== "EXDEV") {
 				throw error;
 			}
 		}
+	}
+
+	console.info(`Symlink not supported. Copying file from ${abs_src} to ${abs_dst}`);
+	const tmp = path.join(path.dirname(abs_dst), `${randomUUID()}.tmp`);
+	try {
+		await fs.copyFile(abs_src, tmp);
+		await fs.rename(tmp, abs_dst);
+	} catch (error) {
+		await fs.rm(tmp, { force: true });
+		throw error;
 	}
 }
 
