@@ -495,6 +495,15 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		releaseYear: 2025,
 		aliases: ["Strix Halo", "Radeon 8060S"],
 	},
+	"Ryzen AI Max 385": {
+		tflops: 22.94,
+		memory: [32, 64],
+		gfxVersion: "gfx1151",
+		msrp: 1_100,
+		power: 120,
+		releaseYear: 2025,
+		aliases: ["Strix Halo", "Radeon 8050S"],
+	},
 	"Ryzen AI Max+ PRO 495": {
 		tflops: 30.72,
 		memory: [128, 192],
