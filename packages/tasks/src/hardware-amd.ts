@@ -499,7 +499,7 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		tflops: 22.94,
 		memory: [32, 64],
 		gfxVersion: "gfx1151",
-		msrp: 1_100,
+		msrp: 1_600,
 		power: 120,
 		releaseYear: 2025,
 		aliases: ["Strix Halo", "Radeon 8050S"],
