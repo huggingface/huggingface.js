@@ -2444,13 +2444,10 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 	},
 	tqllm: {
 		prettyLabel: "tqLLM",
-		repoName: "tqllm",
+		repoName: "tqLLM",
 		repoUrl: "https://github.com/turbo-tan/tqllm",
 		docsUrl: "https://tqllm.com",
-		snippets: snippets.tqllm,
 		filter: false,
-		/// Count single-file GGUFs and shard 1 of split GGUFs, skipping all secondary shards (-00002-of-* and higher).
-		countDownloads: `path_extension:"gguf" AND NOT (path:*-?????-of-?????.gguf AND NOT path:*-00001-of-?????.gguf)`,
 	},
 	transformers: {
 		prettyLabel: "Transformers",
