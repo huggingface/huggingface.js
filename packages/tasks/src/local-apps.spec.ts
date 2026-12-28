@@ -150,6 +150,72 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 	}'`);
 	});
 
+	describe("Quench", () => {
+		const { displayOnModelPage, snippet } = LOCAL_APPS.quench;
+		const model: ModelData = {
+			id: "mlx-community/Qwen3-0.6B-4bit",
+			inference: "",
+			tags: ["mlx", "safetensors", "conversational"],
+			pipeline_tag: "text-generation",
+			config: { model_type: "qwen3", quantization_config: { bits: 4 } },
+		};
+
+		it("downloads and runs the same publisher's model on Apple silicon", () => {
+			expect(displayOnModelPage(model)).toBe(true);
+			const [{ setup, content }] = snippet(model);
+			expect(setup).toBe("# Requires Apple silicon and macOS 26.2 or later\nbrew install deestiz/tap/quench hf");
+			expect(content).toBe('hf download "mlx-community/Qwen3-0.6B-4bit" && quench run "mlx-community/Qwen3-0.6B-4bit"');
+		});
+
+		it("includes sign-in for a private Quench checkpoint", () => {
+			const checkpoint: ModelData = {
+				id: "user/model",
+				inference: "",
+				tags: ["safetensors"],
+				library_name: "quench",
+				pipeline_tag: "text-generation",
+				private: true,
+			};
+			expect(displayOnModelPage(checkpoint)).toBe(true);
+			expect(snippet(checkpoint)[0].setup).toContain("hf auth login");
+		});
+
+		it("recognizes MLX conversions without a library or pipeline tag", () => {
+			expect(
+				displayOnModelPage({
+					id: "mlx-community/Qwen3.5-4B-4bit",
+					inference: "",
+					tags: ["safetensors"],
+					config: { model_type: "qwen3_5", quantization_config: { bits: 4 } },
+				}),
+			).toBe(true);
+		});
+
+		it("supports text chat with a quantized MLX Glimmer model", () => {
+			expect(
+				displayOnModelPage({
+					...model,
+					id: "user/glimmer",
+					pipeline_tag: "image-text-to-text",
+					config: { model_type: "muse_glimmer", quantization_config: { bits: 6 } },
+				}),
+			).toBe(true);
+		});
+
+		it.each<[string, Partial<ModelData>]>([
+			["unsupported architectures", { config: { ...model.config, model_type: "qwen3_vl" } }],
+			["3-bit weights", { config: { model_type: "qwen3", quantization_config: { bits: 3 } } }],
+			["GPTQ", { config: { model_type: "qwen3", quantization_config: { bits: 4, quant_method: "gptq" } } }],
+			["non-MLX conversions", { id: "user/model", tags: ["safetensors"] }],
+			["GGUF repositories", { gguf: { total: 1 } }],
+			["adapters", { tags: [...model.tags, "peft"] }],
+			["embeddings", { tags: [...model.tags, "feature-extraction"], pipeline_tag: undefined }],
+			["non-chat tasks", { pipeline_tag: "text-classification" }],
+		])("skips %s", (_, overrides) => {
+			expect(displayOnModelPage({ ...model, ...overrides })).toBe(false);
+		});
+	});
+
 	it("pi", async () => {
 		const { snippet: snippetFunc } = LOCAL_APPS["pi"];
 		const model: ModelData = {

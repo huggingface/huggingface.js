@@ -119,6 +119,28 @@ function isMlxModel(model: ModelData) {
 	return model.tags.includes("mlx");
 }
 
+function isQuenchModel(model: ModelData): boolean {
+	if (model.pipeline_tag && model.pipeline_tag !== "text-generation" && model.pipeline_tag !== "image-text-to-text") {
+		return false;
+	}
+	if (model.gguf || model.config?.peft || model.tags.includes("peft") || isEmbeddingModel(model)) {
+		return false;
+	}
+	if (model.library_name === "quench") {
+		return true;
+	}
+
+	// Some mlx-community conversions have no MLX tag or pipeline tag.
+	const { model_type, quantization_config } = model.config ?? {};
+	return (
+		(isMlxModel(model) || model.id.startsWith("mlx-community/")) &&
+		model.tags.includes("safetensors") &&
+		["qwen3", "qwen3_5", "qwen3_5_text", "muse_glimmer", "muse_glimmer_text"].includes(model_type ?? "") &&
+		!quantization_config?.quant_method &&
+		[4, 5, 6, 8].includes(quantization_config?.bits ?? 0)
+	);
+}
+
 /**
  * Returns the model's chat template string, coalescing across sources:
  * GGUF metadata > chat_template_jinja file > tokenizer_config.json
@@ -403,6 +425,18 @@ const snippetTgi = (model: ModelData): LocalAppSnippet[] => {
 	];
 };
 
+const snippetQuench = (model: ModelData): LocalAppSnippet[] => [
+	{
+		title: "Chat in the terminal",
+		setup: [
+			"# Requires Apple silicon and macOS 26.2 or later",
+			"brew install deestiz/tap/quench hf",
+			...(model.private ? ["hf auth login"] : []),
+		].join("\n"),
+		content: `hf download "${model.id}" && quench run "${model.id}"`,
+	},
+];
+
 const snippetMlxLm = (model: ModelData): LocalAppSnippet[] => {
 	const openaiCurl = [
 		"# Calling the OpenAI-compatible server with curl",
@@ -653,6 +687,14 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: (model) => model.pipeline_tag === "text-generation" && isMlxModel(model),
 		snippet: snippetMlxLm,
+	},
+	quench: {
+		prettyLabel: "Quench",
+		docsUrl: "https://github.com/DeeStiz/quench",
+		mainTask: "text-generation",
+		macOSOnly: true,
+		displayOnModelPage: isQuenchModel,
+		snippet: snippetQuench,
 	},
 	tgi: {
 		prettyLabel: "TGI",
