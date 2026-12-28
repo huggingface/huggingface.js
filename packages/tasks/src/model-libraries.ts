@@ -2442,6 +2442,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"model.safetensors"`,
 	},
+	tqllm: {
+		prettyLabel: "tqLLM",
+		repoName: "tqLLM",
+		repoUrl: "https://github.com/turbo-tan/tqllm",
+		docsUrl: "https://tqllm.com",
+		filter: false,
+	},
 	transformers: {
 		prettyLabel: "Transformers",
 		repoName: "🤗/transformers",
