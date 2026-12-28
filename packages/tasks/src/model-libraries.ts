@@ -1887,6 +1887,12 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"setup.py"`,
 	},
+	quench: {
+		prettyLabel: "Quench",
+		repoName: "Quench",
+		repoUrl: "https://github.com/DeeStiz/quench",
+		filter: false,
+	},
 	qwen3_tts: {
 		prettyLabel: "Qwen3-TTS",
 		repoName: "Qwen3-TTS",
