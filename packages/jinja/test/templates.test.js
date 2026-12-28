@@ -7134,6 +7134,28 @@ describe("Feature regressions", () => {
 			expect(template.render()).toBe(target);
 		});
 
+		it("groups adjacent messages by role with loop.changed", () => {
+			const template = new Template(
+				`{% for m in messages %}{% if loop.changed(m.role) %}[{{ m.role }}]{% endif %}{{ m.content }}{% endfor %}`,
+			);
+			const messages = [
+				{ role: "tool", content: "A" },
+				{ role: "tool", content: "B" },
+				{ role: "assistant", content: "C" },
+				{ role: "tool", content: "D" },
+			];
+			expect(template.render({ messages })).toBe("[tool]AB[assistant]C[tool]D");
+			expect(template.render({ messages })).toBe("[tool]AB[assistant]C[tool]D");
+		});
+
+		it("compares each call with the last call in the same loop", () => {
+			const template = new Template(
+				`{% for x in [1, 2, 1, 3] %}{% if x != 2 %}{% if loop.changed("role", x) %}A{% endif %}{% endif %}` +
+					`{% for y in [1, 1] %}{% if loop.changed(y) %}B{% endif %}{% endfor %}|{% endfor %}`,
+			);
+			expect(template.render()).toBe("AB|B|B|AB|");
+		});
+
 		it("passes the loop object to functions as a mapping", () => {
 			const seen = [];
 			const peek = (loop, [nested]) => {

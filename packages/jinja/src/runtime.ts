@@ -525,6 +525,17 @@ export class ObjectValue extends RuntimeValue<Map<string, AnyRuntimeValue>> {
 	}
 }
 
+function createLoopChanged(): FunctionValue {
+	let previous: AnyRuntimeValue[] | undefined;
+	return new FunctionValue((args) => {
+		const last = previous;
+		previous = args;
+		return new BooleanValue(
+			!last || last.length !== args.length || args.some((arg, i) => arg.value !== last[i].value),
+		);
+	});
+}
+
 /**
  * Represents the special `loop` variable of a for loop: an object whose entries are only created if the template
  * uses them. It keeps only the values they depend on, rather than the whole sequence, so that a `loop` which outlives
@@ -538,8 +549,13 @@ class LoopValue extends ObjectValue {
 		readonly length: number,
 		readonly previtem: AnyRuntimeValue | undefined,
 		readonly nextitem: AnyRuntimeValue | undefined,
+		readonly changed: FunctionValue,
 	) {
 		super();
+	}
+
+	override get builtins(): Map<string, AnyRuntimeValue> {
+		return super.builtins.set("changed", this.changed);
 	}
 
 	createEntries(): Map<string, AnyRuntimeValue> {
@@ -2150,6 +2166,8 @@ export class Interpreter {
 
 		let result = "";
 
+		// Each iteration gets a new LoopValue, but changed() compares consecutive calls in the same loop.
+		const changed = createLoopChanged();
 		let noIteration = true;
 		for (let i = 0; i < items.length; ++i) {
 			// Update the loop variable
@@ -2160,6 +2178,7 @@ export class Interpreter {
 					items.length,
 					i > 0 ? items[i - 1] : undefined,
 					i < items.length - 1 ? items[i + 1] : undefined,
+					changed,
 				),
 			);
 
