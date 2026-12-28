@@ -436,6 +436,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"safetensors"`,
 	},
+	continuonet: {
+		prettyLabel: "ContinuoNet",
+		repoName: "ContinuoNet",
+		repoUrl: "https://github.com/cbassuarez/continuonet",
+		filter: false,
+		countDownloads: `path:"player.zip"`,
+	},
 	cooperscene: {
 		prettyLabel: "CooperScene",
 		repoName: "CooperScene",
