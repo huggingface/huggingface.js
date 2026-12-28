@@ -2449,8 +2449,8 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		docsUrl: "https://tqllm.com",
 		snippets: snippets.tqllm,
 		filter: false,
-		/// Skip secondary shards (-00002-of-*, etc.) so multi-shard GGUF models are counted once per download.
-		countDownloads: `path_extension:"gguf" AND NOT path:*-00002-of-*.gguf AND NOT path:*-00003-of-*.gguf AND NOT path:*-00004-of-*.gguf`,
+		/// Count single-file GGUFs and shard 1 of split GGUFs, skipping all secondary shards (-00002-of-* and higher).
+		countDownloads: `path_extension:"gguf" AND NOT (path:*-?????-of-?????.gguf AND NOT path:*-00001-of-?????.gguf)`,
 	},
 	transformers: {
 		prettyLabel: "Transformers",

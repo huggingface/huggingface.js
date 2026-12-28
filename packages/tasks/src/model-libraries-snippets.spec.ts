@@ -102,9 +102,16 @@ print(output)`);
 		expect(snippet.join("\n")).toEqual(`# Install tqLLM (Linux / WSL / macOS):
 curl -fsSL https://tqllm.com/install.sh | bash
 
-# Download and serve with tqserve (OpenAI-compatible API):
-hf download YTan2000/Muse-Glimmer-1.5-30B-TQX {{GGUF_FILE}} --local-dir models
-tqserve --model models/{{GGUF_FILE}} --context 65536 --port 8086`);
+# Download the selected GGUF (including sibling shards if split) and serve with tqserve:
+FILE="{{GGUF_FILE}}"
+BASE="\${FILE%-[0-9][0-9][0-9][0-9][0-9]-of-[0-9][0-9][0-9][0-9][0-9].gguf}"
+if [ "$BASE" != "$FILE" ]; then
+	hf download YTan2000/Muse-Glimmer-1.5-30B-TQX --include "\${BASE}-*-of-*.gguf" --local-dir models
+	FILE="\${BASE}-00001-of-\${FILE##*-of-}"
+else
+	hf download YTan2000/Muse-Glimmer-1.5-30B-TQX "$FILE" --local-dir models
+fi
+tqserve --model "models/$FILE" --context 65536 --port 8086`);
 	});
 
 	describe("microduck", () => {

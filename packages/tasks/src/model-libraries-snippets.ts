@@ -2485,9 +2485,16 @@ export const tqllm = (model: ModelData): string[] => [
 	`# Install tqLLM (Linux / WSL / macOS):
 curl -fsSL https://tqllm.com/install.sh | bash
 
-# Download and serve with tqserve (OpenAI-compatible API):
-hf download ${model.id} {{GGUF_FILE}} --local-dir models
-tqserve --model models/{{GGUF_FILE}} --context 65536 --port 8086`,
+# Download the selected GGUF (including sibling shards if split) and serve with tqserve:
+FILE="{{GGUF_FILE}}"
+BASE="\${FILE%-[0-9][0-9][0-9][0-9][0-9]-of-[0-9][0-9][0-9][0-9][0-9].gguf}"
+if [ "$BASE" != "$FILE" ]; then
+	hf download ${model.id} --include "\${BASE}-*-of-*.gguf" --local-dir models
+	FILE="\${BASE}-00001-of-\${FILE##*-of-}"
+else
+	hf download ${model.id} "$FILE" --local-dir models
+fi
+tqserve --model "models/$FILE" --context 65536 --port 8086`,
 ];
 
 export const s1s2 = (model: ModelData): string[] => [
