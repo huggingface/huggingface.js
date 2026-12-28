@@ -2481,6 +2481,15 @@ export const torch_pointcloud = (model: ModelData): string[] => [
 model = tp.create_model("${nameWithoutNamespace(model.id)}", pretrained=True)`,
 ];
 
+export const tqllm = (model: ModelData): string[] => [
+	`# Install tqLLM (Linux / WSL / macOS):
+curl -fsSL https://tqllm.com/install.sh | bash
+
+# Download and serve with tqserve (OpenAI-compatible API):
+hf download ${model.id} {{GGUF_FILE}} --local-dir models
+tqserve --model models/{{GGUF_FILE}} --context 65536 --port 8086`,
+];
+
 export const s1s2 = (model: ModelData): string[] => [
 	`npm i @s1s2/web onnxruntime-web @huggingface/transformers`,
 	`import { S1S2 } from "@s1s2/web";

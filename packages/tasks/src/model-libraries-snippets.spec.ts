@@ -29,6 +29,7 @@ import {
 	sklearn,
 	speechbrain,
 	timm,
+	tqllm,
 	transformers,
 	transformersJS,
 	ultralytics,
@@ -87,6 +88,23 @@ output = llm(
 	echo=True
 )
 print(output)`);
+	});
+
+	it("tqllm", () => {
+		const model: ModelData = {
+			id: "YTan2000/Muse-Glimmer-1.5-30B-TQX",
+			pipeline_tag: "text-generation",
+			tags: ["gguf", "tqllm", "tqx", "conversational"],
+			inference: "",
+		};
+		const snippet = tqllm(model);
+
+		expect(snippet.join("\n")).toEqual(`# Install tqLLM (Linux / WSL / macOS):
+curl -fsSL https://tqllm.com/install.sh | bash
+
+# Download and serve with tqserve (OpenAI-compatible API):
+hf download YTan2000/Muse-Glimmer-1.5-30B-TQX {{GGUF_FILE}} --local-dir models
+tqserve --model models/{{GGUF_FILE}} --context 65536 --port 8086`);
 	});
 
 	describe("microduck", () => {

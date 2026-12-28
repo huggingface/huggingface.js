@@ -2442,6 +2442,16 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"model.safetensors"`,
 	},
+	tqllm: {
+		prettyLabel: "tqLLM",
+		repoName: "tqllm",
+		repoUrl: "https://github.com/turbo-tan/tqllm",
+		docsUrl: "https://tqllm.com",
+		snippets: snippets.tqllm,
+		filter: false,
+		/// Skip secondary shards (-00002-of-*, etc.) so multi-shard GGUF models are counted once per download.
+		countDownloads: `path_extension:"gguf" AND NOT path:*-00002-of-*.gguf AND NOT path:*-00003-of-*.gguf AND NOT path:*-00004-of-*.gguf`,
+	},
 	transformers: {
 		prettyLabel: "Transformers",
 		repoName: "🤗/transformers",
