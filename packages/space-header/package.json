@@ -45,5 +45,5 @@
 		"tsup": "^8.1.0",
 		"typescript": "^5.4.5"
 	},
-	"packageManager": "pnpm@10.10.0"
+	"packageManager": "pnpm@10.34.9"
 }

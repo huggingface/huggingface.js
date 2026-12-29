@@ -1,5 +1,9 @@
 import type { ModelData, TransformersInfo } from "./model-data.js";
-import type { WidgetExampleTextInput, WidgetExampleSentenceSimilarityInput } from "./widget-example.js";
+import type {
+	WidgetExampleAssetInput,
+	WidgetExampleTextInput,
+	WidgetExampleSentenceSimilarityInput,
+} from "./widget-example.js";
 import { LIBRARY_TASK_MAPPING, REMOVED_IN_V5_TRANSFORMERS_PIPELINES } from "./library-to-tasks.js";
 import { getModelInputSnippet } from "./snippets/inputs.js";
 import type { ChatCompletionInputMessage } from "./tasks/index.js";
@@ -74,6 +78,38 @@ pipelined_run(cfg)`,
 	];
 };
 
+export const adaSpeech = (model: ModelData): string[] => {
+	if (model.pipeline_tag === "automatic-speech-recognition") {
+		return [
+			`pip install -U ada-speech`,
+			`from ada.stt import Transcriber
+
+stt = Transcriber("${model.id}")
+print(stt.transcribe("recording.wav", language="ta").text)`,
+		];
+	}
+	if (model.pipeline_tag === "translation") {
+		// each translation model has one direction, named in its id
+		const [direction, text] = model.id.includes("en-ta")
+			? ["en-ta", "hello, how are you?"]
+			: ["ta-en", "நாளை காலை வருகிறேன்"];
+		return [
+			`pip install -U "ada-speech[translate]"`,
+			`from ada.mt import Translator
+
+tr = Translator({"${direction}": "${model.id}"})
+print(tr.translate("${text}"))`,
+		];
+	}
+	return [
+		`pip install -U "ada-speech[fix]"`,
+		`from ada.fix import Fixer
+
+fx = Fixer("${model.id}")
+print(fx("hello how are you i am fine"))`,
+	];
+};
+
 export const adapters = (model: ModelData): string[] => [
 	`from adapters import AutoAdapterModel
 
@@ -82,6 +118,16 @@ model = AutoAdapterModel.from_pretrained("${escapeStringForJson(
 	)}")
 model.load_adapter("${model.id}", set_active=True)`,
 ];
+
+export const akeratos = (model: ModelData): string[] => {
+	const dir = model.id.split("/").pop() ?? "model";
+	return [
+		`# Needs an Apple silicon Mac with macOS 14 or later
+pip install akeratos huggingface_hub`,
+		`hf download ${model.id} --local-dir ${dir}
+bake generate ${dir} --prompt "The capital of France is"`,
+	];
+};
 
 export const alkove = (model: ModelData): string[] => {
 	const name = /^alkove-([a-z]+)-/.exec(model.id.split("/").pop() ?? "")?.[1] ?? "focus";
@@ -115,6 +161,15 @@ export const allennlp = (model: ModelData): string[] => {
 	}
 	return allennlpUnknown(model);
 };
+
+export const alphanovo = (model: ModelData): string[] => [
+	`pip install alphanovo
+hf download ${model.id} alphanovo.ckpt --local-dir checkpoints`,
+	`alphanovo-inference \\
+  inference.model.checkpoint=checkpoints/alphanovo.ckpt \\
+  inference.peak_path=run.raw \\
+  inference.output_path=outputs/run`,
+];
 
 export const araclip = (model: ModelData): string[] => [
 	`from araclip import AraClip
@@ -393,6 +448,26 @@ from clientside.clients import make_hugging_face_client
 cxr_client = make_hugging_face_client('cxr_model')
 print(cxr_client.get_image_embeddings_from_images([img]))`,
 ];
+
+export const imrnns = (model: ModelData): string[] => {
+	// Other IMRNNs repositories may not use the canonical checkpoint layout.
+	if (model.id.toLowerCase() !== "yashsaxena21/imrnns") {
+		return [];
+	}
+
+	return [
+		`# pip install imrnns
+
+from imrnns import IMRNNAdapter
+
+adapter = IMRNNAdapter.from_pretrained(
+    repo_id="yashsaxena21/IMRNNs",
+    encoder="minilm",
+    dataset="scifact",
+    device="cpu",
+)`,
+	];
+};
 
 export const depth_anything_v2 = (model: ModelData): string[] => {
 	let encoder: string;
@@ -845,6 +920,23 @@ for text in model.generate(
 `,
 ];
 
+export const easydetect = (model: ModelData): string[] => {
+	// the picture of the model card's widget, or one of the Hub's sample pictures
+	const picture =
+		(model.widgetData?.[0] as WidgetExampleAssetInput | undefined)?.src ??
+		"https://huggingface.co/datasets/mishig/sample_images/resolve/main/savanna.jpg";
+	return [
+		`pip install -U easydetect`,
+		`from easydetect import Detector
+
+# the model this repository's config.json names (or hf:${model.id}/<file>.onnx)
+model = Detector("hf:${model.id}")
+result = model("${escapeStringForJson(picture)}")[0]
+result.save("result.jpg")
+print(result.summary())`,
+	];
+};
+
 export const edsnlp = (model: ModelData): string[] => {
 	const packageName = nameWithoutNamespace(model.id).replaceAll("-", "_");
 	return [
@@ -991,6 +1083,24 @@ print(f'Accuracy {accuracy_score(y_test, predictions):.2%}')
 	return [installSnippet, classificationSnippet, regressionsSnippet, matchingSnippet];
 };
 
+export const flide = (model: ModelData): string[] => [
+	`# Install Flide and serve the model on localhost:8000
+pip install flide torchvision
+flide serve --model ${model.id}`,
+	`# Ask a yes/no question and a choice question about one support ticket
+curl http://localhost:8000/v1/systemone \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "state": {"ticket": "I was charged twice for order 4471 and the refund page shows an error."},
+    "questions": {
+      "refund": {"type": "noul", "instructions": "The customer wants money back"},
+      "team": {"type": "choice", "instructions": "Which team should handle this ticket?",
+               "criteria": {"billing": "billing", "tech": "technical support", "shipping": "shipping"}}
+    }
+  }'
+# answers.refund.noul is the probability of yes, answers.team.probabilities has one per option`,
+];
+
 export const fse = (model: ModelData): string[] => {
 	if (model.config?.model_type === "fse") {
 		return [
@@ -1012,6 +1122,44 @@ model.train(sentences)
 vector = model.sv[0]`,
 	];
 };
+
+export const funasr = (model: ModelData): string[] => {
+	// The offline AutoModel example needs a standalone PyTorch checkpoint.
+	const unsupported = [
+		"funasr/Paraformer-large", // ONNX only
+		"funasr/paraformer-zh-streaming", // needs chunked decoding
+		"felixmurraytang/wuxue-nano-lora", // adapter only
+		"lvmmai2/asrtools-models", // multiple models in subdirectories
+		"manateelazycat/paraformer-zh-trt-hf", // TensorRT engines
+	];
+	if (model.pipeline_tag !== "automatic-speech-recognition" || unsupported.includes(model.id)) {
+		return [];
+	}
+
+	const hasExample = [
+		"FunAudioLLM/SenseVoiceSmall",
+		"FunAudioLLM/Fun-ASR-Nano-2512",
+		"FunAudioLLM/Fun-ASR-MLT-Nano-2512",
+	].includes(model.id);
+	const audio = hasExample ? 'f"{model.model_path}/example/en.mp3"' : '"audio.wav"';
+	return [
+		`# pip install torch torchaudio funasr
+from funasr import AutoModel
+
+model = AutoModel(model="${model.id}", hub="hf", device="cpu")
+audio = ${audio}
+result = model.generate(input=audio)
+print(result[0]["text"])`,
+	];
+};
+
+export const gapiring = (model: ModelData): string[] => [
+	`# pip install "gapiring>=0.2.1"
+from gapiring import Gapiring
+
+tts = Gapiring(repo_id="${model.id}")
+tts.save("output.wav", "Assalomu alaykum! Namuna kompaniyasining virtual yordamchisiman, sizga qanday yordam bera olaman?")`,
+];
 
 export const gaussianformer = (model: ModelData): string[] => [
 	`# pip install "gaussianformer @ git+https://github.com/SVLwoof/gaussianformer"
@@ -1608,6 +1756,18 @@ results = model("https://raw.githubusercontent.com/LibreYOLO/libreyolo/release/l
 	];
 };
 
+export const liteparse = (): string[] => [
+	`# pip install liteparse
+from liteparse import LiteParse, models
+
+models.pull("ocria-nano")  # once: downloads this model and ONNX Runtime
+result = LiteParse(ocr_backend="ocria-nano", output_format="markdown").parse("scan.pdf")
+print(result.text)`,
+	`# CLI: pip install liteparse, npm i -g @llamaindex/liteparse or cargo install liteparse
+lit models pull ocria-nano
+lit parse scan.pdf --format markdown`,
+];
+
 export const lightning_ir = (model: ModelData): string[] => {
 	if (model.tags.includes("bi-encoder")) {
 		return [
@@ -1803,6 +1963,15 @@ export const mamba_ssm = (model: ModelData): string[] => [
 
 model = MambaLMHeadModel.from_pretrained("${model.id}")`,
 ];
+
+export const mantle = (model: ModelData): string[] => {
+	const dir = model.id.split("/").pop() ?? "model";
+	return [
+		`# Build and install Mantle: https://github.com/samcharles93/mantle#setup
+hf download ${model.id} --include "*.mcf" --local-dir ./${dir}
+mantle run --models-path ./${dir}`,
+	];
+};
 
 export const mars5_tts = (model: ModelData): string[] => [
 	`# Install from https://github.com/Camb-ai/MARS5-TTS
@@ -2128,6 +2297,16 @@ audio = tts_model.generate_audio(voice_state, "Hello world, this is a test.")
 scipy.io.wavfile.write("output.wav", tts_model.sample_rate, audio.numpy())`,
 ];
 
+export const pokka = (model: ModelData): string[] => [
+	`# pip install pokka-tts
+import soundfile as sf
+from pokka import PokkaTTS
+
+tts = PokkaTTS.from_pretrained("${model.id}")
+wav, _ = tts.generate("Hello from Pokka!", lang="en")
+sf.write("out.wav", wav, tts.SAMPLE_RATE)`,
+];
+
 export const pyannote_audio_pipeline = (model: ModelData): string[] => [
 	`from pyannote.audio import Pipeline
 
@@ -2166,6 +2345,15 @@ export const pyannote_audio = (model: ModelData): string[] => {
 	}
 	return pyannote_audio_model(model);
 };
+
+export const recoverjev = (model: ModelData): string[] => [
+	`pip install "recoverjev[hub]"`,
+	`from recoverjev import Observation, RecoverJEV
+
+model = RecoverJEV.from_pretrained("${model.id}")
+obs = Observation(status="timeout", expected_records=28, received_records=0, verification_latency_ms=14)
+print(model.predict(obs).action)`,
+];
 
 export const redefiner = (model: ModelData): string[] => {
 	if (!model.config?.model_type) {
@@ -2213,6 +2401,17 @@ export const renderformer = (model: ModelData): string[] => [
 
 from renderformer import RenderFormerRenderingPipeline
 pipeline = RenderFormerRenderingPipeline.from_pretrained("${model.id}")`,
+];
+
+export const reverb_tts = (model: ModelData): string[] => [
+	`# pip install reverb-tts
+import soundfile as sf
+from reverb_tts import TTS
+
+tts = TTS.from_pretrained("${model.id}")
+voice = tts.preset_voice("en_male_narrator_1")
+audio = tts.generate("Hello! This is a preset voice speaking.", voice, language="en")
+sf.write("output.wav", audio, tts.sample_rate)`,
 ];
 
 export const routee_powertrain = (model: ModelData): string[] => [
@@ -2345,6 +2544,17 @@ model = load(hf_hub_download("${model.id}", "${escapeStringForJson(modelFile)}")
 	];
 };
 
+export const simons = (model: ModelData): string[] => [
+	`pip install simons-forecasting`,
+	`from simons import Simons
+
+model = Simons.from_pretrained("${model.id}")  # device="cuda" to run on a GPU`,
+	`import torch
+
+history = torch.randn(8, 2000).cumsum(-1)  # [batch, time]; NaN marks missing values
+quantiles = model.forecast(history, horizon=96)  # [batch, 96, 9]: quantiles 0.1 to 0.9`,
+];
+
 export const sklearn = (model: ModelData): string[] => {
 	const declaredFile = model.config?.sklearn?.model?.file;
 	if (model.tags.includes("skops")) {
@@ -2402,6 +2612,18 @@ output = output.to(torch.float32).div(torch.max(torch.abs(output))).clamp(-1, 1)
 torchaudio.save("output.wav", output, sample_rate)`,
 ];
 
+export const euphon_vad_r = (model: ModelData): string[] => [
+	`# pip install euphon-vad-r
+from euphon_vadr import Listener
+
+listener = Listener.from_pretrained("${model.id}")
+
+# 16 kHz mono float32 audio, in chunks of any size
+for user_chunk, agent_chunk in audio_stream():
+    for event in listener.push(user_chunk, agent_chunk):
+        print(event.to_json())  # speech_start, end_of_turn, barge_in, backchannel, ...`,
+];
+
 export const fastai = (model: ModelData): string[] => [
 	`from huggingface_hub import from_pretrained_fastai
 
@@ -2439,10 +2661,11 @@ with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
 
 export const sam_3d_objects = (model: ModelData): string[] => [
 	`from inference import Inference, load_image, load_single_mask
-from huggingface_hub import hf_hub_download
+from huggingface_hub import snapshot_download
 
-path = hf_hub_download("${model.id}", "pipeline.yaml")
-inference = Inference(path, compile=False)
+# pipeline.yaml loads the other checkpoints from its own folder, so download all of checkpoints/
+local_dir = snapshot_download("${model.id}", allow_patterns=["checkpoints/*"])
+inference = Inference(f"{local_dir}/checkpoints/pipeline.yaml", compile=False)
 
 image = load_image("path_to_image.png")
 mask = load_single_mask("path_to_mask.png", index=14)
@@ -2534,6 +2757,19 @@ model = SentenceTransformer("${model.id}")
 embeddings = model.encode(["Hello from the Neural Engine"], normalize_embeddings=True)`,
 	];
 };
+
+export const segmento = (model: ModelData): string[] => [
+	`git clone https://github.com/halleewong/Segmento
+cd Segmento
+pip install -e .`,
+	`from segmento import SegmentoPredictor
+
+predictor = SegmentoPredictor.from_pretrained("${model.id}", device="cuda")
+# context set: images and label maps (0 = background), as file paths (NIfTI, MGH, NRRD) or voxel volumes
+predictor.set_context(["ctx1_image.nii.gz", "ctx2_image.nii.gz"], ["ctx1_label.nii.gz", "ctx2_label.nii.gz"])
+pred = predictor.predict("target_image.nii.gz")  # label map on the target's voxel grid
+pred.save("target_pred.nii.gz")`,
+];
 
 export const sentenceTransformers = (model: ModelData): string[] => {
 	const remote_code_snippet = model.tags.includes(TAG_CUSTOM_CODE) ? ", trust_remote_code=True" : "";
@@ -2664,6 +2900,15 @@ model = SpanMarkerModel.from_pretrained("${model.id}")
 
 entities = model.predict("Amelia Earhart flew her single engine Lockheed Vega 5B across the Atlantic to Paris.")
 print(entities)`,
+];
+
+export const sparrowVision = (model: ModelData): string[] => [
+	`pip install -U sparrow-vision`,
+	`from sparrow import Sparrow
+
+model = Sparrow.from_pretrained("${model.id}")
+result = model("photo.jpg")[0]
+result.save("prediction.jpg")`,
 ];
 
 export const stanza = (model: ModelData): string[] => [
@@ -3097,8 +3342,19 @@ IWorker engine = WorkerFactory.CreateWorker(BackendType.GPUCompute, model);
 `,
 ];
 
-export const sana = (model: ModelData): string[] => [
-	`
+export const sana = (model: ModelData): string[] => {
+	if (model.id.includes("SANA-Video_2.5")) {
+		return [
+			`# git clone https://github.com/NVlabs/Sana && cd Sana && ./environment_setup.sh sana
+# Text to 768p video with synchronized stereo audio, 8-step few-step model
+python inference_video_scripts/inference_sana_video25.py \\
+    --config configs/sana_video25/SanaVideo25_768p.yaml \\
+    --prompt "A chef tastes a sauce in a busy kitchen and says it needs a pinch more salt." \\
+    --fewstep`,
+		];
+	}
+	return [
+		`
 # Load the model and infer image from text
 import torch
 from app.sana_pipeline import SanaPipeline
@@ -3115,6 +3371,15 @@ image = sana(
     pag_guidance_scale=2.0,
     num_inference_steps=18,
 ) `,
+	];
+};
+
+export const versormt = (model: ModelData): string[] => [
+	`# pip install versormt
+from versormt import Translator
+
+translator = Translator.from_pretrained("${model.id}")
+translator.translate("Where is the train station?", src="en", tgt="pl")`,
 ];
 
 export const vibevoice = (model: ModelData): string[] => [
@@ -3324,6 +3589,14 @@ processor.cutout(image, alpha).save("output.png")`;
 
 	return [installSnippet, predictSnippet, manualSnippet];
 };
+
+export const subcut = (model: ModelData): string[] => [
+	`# pip install git+https://github.com/deepak-raven/SubCut.git
+from subcut import SubCutPipeline
+
+pipe = SubCutPipeline.from_pretrained("${model.id}")
+alpha = pipe("wallpaper.jpg")`,
+];
 
 export const supertonic = (): string[] => [
 	`from supertonic import TTS
@@ -3641,6 +3914,32 @@ export const nemo = (model: ModelData): string[] => {
 	return command ?? [`# tag did not correspond to a valid NeMo domain.`];
 };
 
+export const neurobrix = (model: ModelData): string[] => {
+	const cardData = model.cardData as Record<string, unknown> | undefined;
+	const baseModel = Array.isArray(model.cardData?.base_model)
+		? model.cardData.base_model[0]
+		: model.cardData?.base_model;
+	const id = (typeof cardData?.neurobrix_id === "string" ? cardData.neurobrix_id : undefined) ?? baseModel ?? model.id;
+	// One argument set per pipeline, as the CLI expects them (`neurobrix run --help`).
+	const args: Record<string, string> = {
+		"automatic-speech-recognition": `--audio recording.wav`,
+		"audio-text-to-text": `--audio recording.wav --prompt "Summarize this recording."`,
+		"image-to-image": `--input-image photo.png --output result.png`,
+		"image-text-to-text": `--input-image photo.jpg --prompt "What is in this image?"`,
+		"any-to-any": `--mode text --input-image photo.jpg --prompt "Describe this image."`,
+		"text-to-image": `--prompt "a lighthouse at dusk" --output image.png`,
+		"text-to-video": `--prompt "a hot air balloon over mountains" --output video.mp4`,
+		"image-to-video": `--input-image first_frame.png --prompt "the camera slowly pulls back" --output video.mp4`,
+		"text-to-speech": `--prompt "Hello from my own GPU."${id === "hexgrad/Kokoro-82M" ? " --speaker af_heart" : ""} --output speech.wav`,
+	};
+	const run = args[model.pipeline_tag ?? ""] ?? `--prompt "Hello"`;
+	return [
+		`# pip install neurobrix
+neurobrix import ${id} --accept-license
+neurobrix run --model ${id} ${run}`,
+	];
+};
+
 export const outetts = (model: ModelData): string[] => {
 	// Don’t show this block on GGUF / ONNX mirrors
 	const t = model.tags ?? [];
@@ -3773,6 +4072,17 @@ export const hezar = (model: ModelData): string[] => [
 	`from hezar import Model
 
 model = Model.load("${model.id}")`,
+];
+
+export const yhatmodels = (model: ModelData): string[] => [
+	`pip install yhatmodels`,
+	`from yhatmodels import ChakraTS
+
+model = ChakraTS.from_pretrained("${model.id}")  # downloads once, then runs offline`,
+	`import numpy as np
+
+history = 10 + np.sin(np.arange(500) / 24 * 2 * np.pi)  # any series: sales, demand, sensor readings
+q = model.forecast(history, h=48)  # the next 48 steps: quantiles 0.1, 0.5 and 0.9`,
 ];
 
 export const zao = (model: ModelData): string[] => [

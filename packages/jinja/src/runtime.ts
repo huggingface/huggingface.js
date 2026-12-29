@@ -770,7 +770,10 @@ export class Environment {
 		["string", (operand) => operand.type === "StringValue"],
 		["number", (operand) => operand instanceof IntegerValue || operand instanceof FloatValue],
 		["integer", (operand) => operand instanceof IntegerValue],
-		["iterable", (operand) => operand.type === "ArrayValue" || operand.type === "StringValue"],
+		[
+			"iterable",
+			(operand) => operand instanceof ArrayValue || operand instanceof StringValue || operand instanceof ObjectValue,
+		],
 		["mapping", (operand) => operand instanceof ObjectValue],
 		[
 			"sequence",
@@ -1222,6 +1225,9 @@ export class Interpreter {
 			// Evaulate pure numeric operations with binary operators.
 			const a = left.value,
 				b = right.value;
+			if (b === 0 && ["/", "//", "%"].includes(operator)) {
+				throw new Error("division by zero");
+			}
 			switch (operator) {
 				// Arithmetic operators
 				case "+":
@@ -2088,6 +2094,10 @@ export class Interpreter {
 			test = select.test;
 		} else {
 			iterable = this.evaluate(node.iterable, scope);
+		}
+
+		if (iterable instanceof StringValue) {
+			iterable = new ArrayValue(Array.from(iterable.value, (char) => new StringValue(char)));
 		}
 
 		if (!(iterable instanceof ArrayValue || iterable instanceof ObjectValue)) {

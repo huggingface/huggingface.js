@@ -13,6 +13,9 @@ import type { ApiDatasetInfo } from "../types/api/api-dataset";
 import { spaceInfo } from "./space-info";
 import type { SpaceEntry } from "./list-spaces";
 import type { ApiSpaceInfo } from "../types/api/api-space";
+import { kernelInfo } from "./kernel-info";
+import type { KernelEntry } from "./kernel-info";
+import type { ApiKernelInfo } from "../types/api/api-kernel";
 
 vi.mock("node:fs/promises", () => ({
 	writeFile: vi.fn(),
@@ -29,6 +32,10 @@ vi.mock("./dataset-info", () => ({
 
 vi.mock("./model-info", () => ({
 	modelInfo: vi.fn(),
+}));
+
+vi.mock("./kernel-info", () => ({
+	kernelInfo: vi.fn(),
 }));
 
 vi.mock("./list-files", () => ({
@@ -62,6 +69,9 @@ beforeEach(() => {
 	vi.mocked(spaceInfo).mockResolvedValue({
 		sha: DUMMY_SHA,
 	} as SpaceEntry & ApiSpaceInfo);
+	vi.mocked(kernelInfo).mockResolvedValue({
+		sha: DUMMY_SHA,
+	} as KernelEntry & ApiKernelInfo);
 });
 
 describe("snapshotDownload", () => {
@@ -269,5 +279,78 @@ describe("snapshotDownload", () => {
 				accessToken: accessTokenMock,
 			}),
 		);
+	});
+
+	test("repo type kernel should use kernelInfo", async () => {
+		await snapshotDownload({
+			repo: {
+				name: "foo/bar",
+				type: "kernel",
+			},
+		});
+
+		expect(kernelInfo).toHaveBeenCalledOnce();
+		expect(kernelInfo).toHaveBeenCalledWith({
+			name: "foo/bar",
+			additionalFields: ["sha"],
+			revision: "main",
+			repo: {
+				name: "foo/bar",
+				type: "kernel",
+			},
+		});
+	});
+
+	test("should reject bucket and container repos", async () => {
+		for (const repo of ["buckets/foo/bar", "containers/foo/bar"]) {
+			await expect(snapshotDownload({ repo })).rejects.toThrowError(/not supported/);
+		}
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(writeFile).not.toHaveBeenCalled();
+	});
+
+	test("should reject unsafe repo names before any network call or filesystem write", async () => {
+		await expect(
+			snapshotDownload({
+				repo: "a\\..\\..\\evil",
+			}),
+		).rejects.toThrow(TypeError);
+
+		expect(modelInfo).not.toHaveBeenCalled();
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(writeFile).not.toHaveBeenCalled();
+	});
+
+	test("should reject unsafe revision before any network call or filesystem write", async () => {
+		for (const revision of ["../evil", "a\\..\\..\\evil", "/etc/passwd", "C:\\evil", "refs/foo:bar"]) {
+			await expect(
+				snapshotDownload({
+					repo: { name: "foo/bar", type: "model" },
+					revision,
+				}),
+			).rejects.toThrowError(/Invalid revision/);
+		}
+
+		expect(modelInfo).not.toHaveBeenCalled();
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(writeFile).not.toHaveBeenCalled();
+	});
+
+	test("should reject unsafe commit hash returned by the API before touching the filesystem", async () => {
+		for (const badSha of ["../../evil", "a\\..\\..\\evil", "/etc/passwd", "..", ""]) {
+			vi.mocked(modelInfo).mockResolvedValueOnce({
+				sha: badSha,
+			} as unknown as Awaited<ReturnType<typeof modelInfo>>);
+
+			await expect(
+				snapshotDownload({
+					repo: { name: "foo/bar", type: "model" },
+				}),
+			).rejects.toThrowError(/Invalid commitHash/);
+		}
+
+		expect(mkdir).not.toHaveBeenCalled();
+		expect(writeFile).not.toHaveBeenCalled();
+		expect(listFiles).not.toHaveBeenCalled();
 	});
 });

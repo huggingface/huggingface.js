@@ -144,6 +144,12 @@ impl UsdLoader {
         self.inner.mark_unavailable(path);
     }
 
+    /// Selects a variant on the default prim (see [`Loader::select_variant`]).
+    #[wasm_bindgen(js_name = selectVariant)]
+    pub fn select_variant(&mut self, set: &str, variant: &str) {
+        self.inner.select_variant(set, variant);
+    }
+
     /// Composes the stage at `root`. Returns the layers still missing; when
     /// that is empty the scene is ready for [`take_scene`](Self::take_scene).
     /// The scene draws at most `max_instances` mesh instances.

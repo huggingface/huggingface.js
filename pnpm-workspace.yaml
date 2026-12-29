@@ -13,8 +13,6 @@ packages:
   - packages/jinja
   - packages/space-header
   - packages/ollama-utils
-  - packages/mcp-client
-  - packages/tiny-agents
   - packages/blake3-jit
   - packages/xetchunk-wasm
   - packages/gearhash-jit

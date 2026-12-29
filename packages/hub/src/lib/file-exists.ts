@@ -2,6 +2,7 @@ import { HUB_URL } from "../consts";
 import { createApiError } from "../error";
 import type { CredentialsParams, RepoDesignation } from "../types/public";
 import { checkCredentials } from "../utils/checkCredentials";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { fetchWithServerWarnings } from "../utils/serverWarnings";
 
@@ -21,8 +22,9 @@ export async function fileExists(
 	const repoId = toRepoId(params.repo);
 
 	const hubUrl = params.hubUrl ?? HUB_URL;
-	const revision = repoId.type === "bucket" ? undefined : (params.revision ?? "main");
-	const endpoint = repoId.type === "bucket" ? "resolve" : "raw";
+	const isBucket = isBucketRepoType(repoId.type);
+	const revision = isBucket ? undefined : (params.revision ?? "main");
+	const endpoint = isBucket ? "resolve" : "raw";
 	const url = `${hubUrl}/${repoId.type === "model" ? "" : `${repoId.type}s/`}${repoId.name}/${endpoint}${
 		revision ? `/${encodeURIComponent(revision)}` : ""
 	}/${params.path.split("/").map(encodeURIComponent).join("/")}`;

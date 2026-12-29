@@ -11,6 +11,7 @@ use std::rc::Rc;
 
 use openusd::{sdf, usd};
 
+pub mod coupling;
 pub mod deps;
 pub mod extract;
 mod implicit;
@@ -28,6 +29,8 @@ pub struct Loader {
     files: Files,
     /// Layers the host could not fetch; composition goes on without them.
     unavailable: HashSet<String>,
+    /// Variant set -> the variant to select on the default prim.
+    variants: Vec<(String, String)>,
 }
 
 /// What [`Loader::compose`] produced: a planned scene (triangle data still to
@@ -81,6 +84,12 @@ impl Loader {
         self.unavailable.insert(path.to_owned());
     }
 
+    /// Selects `variant` in `set` on the default prim, over what the file
+    /// selects. Ignored by a stage without that set or variant.
+    pub fn select_variant(&mut self, set: &str, variant: &str) {
+        self.variants.push((set.to_owned(), variant.to_owned()));
+    }
+
     /// Composes the stage rooted at `root`. When composition asks for layers
     /// that were never added, returns them instead so the host can fetch them
     /// and call again. The stage takes ownership of the layer bytes, so the
@@ -95,6 +104,7 @@ impl Loader {
             .resolver(resolver)
             .schema_registry(openusd_schemas::schema_registry())
             .open(root)?;
+        self.apply_variants(&stage)?;
         // Composition opens references and payloads lazily: walk the whole
         // stage first so every layer it needs is asked for before extracting.
         stage.traverse(usd::PrimPredicate::DEFAULT_PROXIES, |_| {})?;
@@ -127,6 +137,22 @@ impl Loader {
             });
         }
         Ok(Composed::Scene(Box::new(scene)))
+    }
+
+    fn apply_variants(&self, stage: &usd::Stage) -> openusd::Result<()> {
+        let Some(name) = stage.default_prim().filter(|_| !self.variants.is_empty()) else {
+            return Ok(());
+        };
+        let sets = stage
+            .prim(sdf::Path::new(&format!("/{}", name.as_str()))?)?
+            .variant_sets();
+        for (set, variant) in &self.variants {
+            // Authored on the root layer in memory, the strongest there is without a session layer.
+            if sets.get(set.as_str()).names()?.contains(variant) {
+                sets.set_selection(set.as_str(), variant)?;
+            }
+        }
+        Ok(())
     }
 
     /// Moves out the USDZ packages `scene`'s textures live in, by package path,

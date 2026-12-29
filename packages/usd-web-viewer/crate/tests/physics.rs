@@ -147,14 +147,15 @@ fn joints_report_limits_by_kind() {
         dofs.iter()
             .map(|d| d["dof"].as_str().unwrap())
             .collect::<Vec<_>>(),
-        ["rotX", "transY", "rotY"]
+        ["transY", "rotX", "rotY"],
+        "in UsdPhysics' degree-of-freedom order"
     );
-    assert!(close(&dofs[0]["low"], -10.0) && close(&dofs[0]["high"], 10.0));
     assert!(
-        close(&dofs[1]["low"], 0.01) && close(&dofs[1]["high"], -0.01),
+        close(&dofs[0]["low"], 0.01) && close(&dofs[0]["high"], -0.01),
         "{}",
-        dofs[1]
+        dofs[0]
     );
+    assert!(close(&dofs[1]["low"], -10.0) && close(&dofs[1]["high"], 10.0));
     assert!(close(&dofs[2]["low"], -5.0) && dofs[2]["high"].is_null());
     // A prismatic mimic's offset is in meters, whatever its instance is named.
     let slide_follower = &find(joints, "/Cabinet/Joints/SlideFollower")["mimic"];
@@ -164,6 +165,11 @@ fn joints_report_limits_by_kind() {
     assert_eq!(
         follower["mimic"],
         json!({ "reference": "/Cabinet/Joints/Hinge", "gearing": -1.0, "offset": 0.0 })
+    );
+    // A limit past UsdPhysics' sentinel is none.
+    assert!(
+        close(&follower["lower"], -45.0) && follower["upper"].is_null(),
+        "{follower}"
     );
 }
 
@@ -237,7 +243,8 @@ fn drives_and_articulation_roots_are_in_si_units() {
     ] {
         assert!(close(&slide[key], expected), "{key}: {}", slide[key]);
     }
-    assert_eq!(slide["targetVelocity"], Value::Null);
+    // Not authored: the schema's fallback.
+    assert!(close(&slide["targetVelocity"], 0.0));
     // An angular drive keeps degrees; its stiffness is in N·m per degree.
     let hinge = &find(joints, "/Cabinet/Joints/Hinge")["drives"][0];
     assert!(close(&hinge["targetPosition"], 45.0));
@@ -284,4 +291,129 @@ fn disabled_joints_are_reported_and_attach_nothing() {
 fn dump() {
     let root = std::env::var("USD_PHYSICS_DUMP").expect("USD_PHYSICS_DUMP");
     println!("{}", serde_json::to_string_pretty(&physics(&root)).unwrap());
+}
+
+/// What `usda`, as the only layer, reports for physics, and its scene.
+fn compose_inline(usda: &str) -> usd_wasm::Scene {
+    common::compose("/inline.usda", |p| {
+        (p == "/inline.usda").then(|| usda.as_bytes().to_vec())
+    })
+    .unwrap_or_else(|e| panic!("{e}"))
+    .scene
+}
+
+#[test]
+fn a_joint_on_a_part_of_a_scaled_body_turns_with_the_part() {
+    // The part is turned 45° inside a body stretched 2x along X: in the world
+    // it is turned atan(1/2) = 26.565°, and that is where the hinge rests.
+    let scene = compose_inline(
+        r#"#usda 1.0
+def Xform "Base" (prepend apiSchemas = ["PhysicsRigidBodyAPI"]) {}
+def Xform "Body" (prepend apiSchemas = ["PhysicsRigidBodyAPI"])
+{
+    double3 xformOp:scale = (2, 1, 1)
+    uniform token[] xformOpOrder = ["xformOp:scale"]
+    def Xform "Part"
+    {
+        double3 xformOp:rotateXYZ = (0, 0, 45)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+    }
+}
+def PhysicsRevoluteJoint "Hinge"
+{
+    uniform token physics:axis = "Z"
+    rel physics:body0 = </Base>
+    rel physics:body1 = </Body/Part>
+}
+"#,
+    );
+    let hinge = &scene.physics.joints[0];
+    assert_eq!(hinge.body1.as_deref(), Some("/Body"));
+    assert!((hinge.rest - 26.565).abs() < 1e-3, "{}", hinge.rest);
+}
+
+#[test]
+fn a_broken_rigid_body_does_not_fail_the_load() {
+    // A body placed by inverting a singular matrix has no transform; the cube still draws.
+    let scene = compose_inline(
+        r#"#usda 1.0
+def Cube "Visible" {}
+def Xform "Flat" (prepend apiSchemas = ["PhysicsRigidBodyAPI"])
+{
+    matrix4d xformOp:transform = ( (0, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1) )
+    uniform token[] xformOpOrder = ["!invert!xformOp:transform"]
+}
+"#,
+    );
+    assert_eq!(scene.instances.len(), 1);
+}
+
+#[test]
+fn one_way_coupling_requires_an_enabled_and_connected_graph() {
+    let source = include_str!("../../fixtures/coupling.usda");
+    let link = |text: &str| {
+        let loaded = common::compose("/bin.usda", |_| Some(text.as_bytes().to_vec())).unwrap();
+        let joints = serde_json::to_value(loaded.scene.physics.joints).unwrap();
+        find(&joints, "/Bin/Lift")["coupling"].clone()
+    };
+    let coupling = link(source);
+    assert_eq!(coupling["reference"], "/Bin/Press");
+    assert!(close(&coupling["scale"], 5.6));
+    assert!(close(&coupling["offset"], 1.0));
+    assert!(close(&coupling["lower"], 0.0));
+    assert!(close(&coupling["upper"], 80.0));
+    // A hinge that drives a slider: degrees in, stage units out, reported in meters.
+    let slider = source
+        .replace(
+            "PhysicsRevoluteJoint \"Lift\"",
+            "PhysicsPrismaticJoint \"Lift\"",
+        )
+        .replace("drive:angular", "drive:linear")
+        .replace("#usda 1.0", "#usda 1.0\n(\n    metersPerUnit = 0.01\n)");
+    let coupling = link(&slider);
+    assert!(close(&coupling["scale"], 0.056), "{coupling}");
+    assert!(close(&coupling["offset"], 0.01));
+    assert!(close(&coupling["upper"], 0.8));
+    // An attribute the joint's type does not have moves nothing.
+    assert!(link(&source.replace("drive:angular", "drive:linear")).is_null());
+    assert!(link(&source.replace("= true", "= false")).is_null());
+    assert!(link(&source.replace("Scale.outputs:product", "Scale.outputs:other")).is_null());
+}
+
+#[test]
+fn newton_and_physx_mimics_read_alike_in_public_units() {
+    let source = r#"#usda 1.0
+(
+    metersPerUnit = 0.01
+)
+def Xform "Vise" (prepend apiSchemas = ["PhysicsRigidBodyAPI"]) {}
+def PhysicsRevoluteJoint "Screw" { rel physics:body1 = </Vise> }
+def PhysicsPrismaticJoint "Jaw" (prepend apiSchemas = ["PhysxMimicJointAPI:rotX"])
+{
+    rel physics:body1 = </Vise>
+    float physxMimicJoint:rotX:gearing = -0.5
+    rel physxMimicJoint:rotX:referenceJoint = </Screw>
+}
+def PhysicsRevoluteJoint "Finger" (prepend apiSchemas = ["NewtonMimicAPI"])
+{
+    rel physics:body1 = </Vise>
+    bool newton:mimicEnabled = true
+    float newton:mimicCoef0 = 10
+    float newton:mimicCoef1 = -0.7
+    rel newton:mimicJoint = </Screw>
+}
+"#;
+    let joints = |text: &str| serde_json::to_value(compose_inline(text).physics.joints).unwrap();
+    let read = joints(source);
+    let jaw = &find(&read, "/Jaw")["mimic"];
+    assert_eq!(jaw["reference"], "/Screw");
+    assert!(close(&jaw["gearing"], -0.005), "{jaw}");
+    let finger = &find(&read, "/Finger")["mimic"];
+    assert_eq!(finger["reference"], "/Screw");
+    assert!(
+        close(&finger["gearing"], 0.7) && close(&finger["offset"], -10.0),
+        "{finger}"
+    );
+    let off = joints(&source.replace("mimicEnabled = true", "mimicEnabled = false"));
+    assert!(find(&off, "/Finger")["mimic"].is_null());
 }

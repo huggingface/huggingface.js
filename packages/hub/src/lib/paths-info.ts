@@ -1,5 +1,6 @@
 import type { CredentialsParams, RepoDesignation } from "../types/public";
 import { checkCredentials } from "../utils/checkCredentials";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { HUB_URL } from "../consts";
 import { createApiError } from "../error";
@@ -45,6 +46,10 @@ export interface PathInfo {
 	 * Only available for bucket repos.
 	 */
 	uploadedAt?: string;
+	/**
+	 * POSIX file mode (st_mode), e.g. `0o100755`. Only available for bucket files that have a mode set.
+	 */
+	mode?: number;
 	securityFileStatus?: SecurityFileStatus;
 }
 
@@ -94,7 +99,7 @@ export async function pathsInfo(
 
 	const hubUrl = params.hubUrl ?? HUB_URL;
 
-	const revision = repoId.type === "bucket" ? undefined : (params.revision ?? "main");
+	const revision = isBucketRepoType(repoId.type) ? undefined : (params.revision ?? "main");
 	const url = `${hubUrl}/api/${repoId.type}s/${repoId.name}/paths-info${
 		revision ? `/${encodeURIComponent(revision)}` : ""
 	}`;
@@ -131,6 +136,7 @@ export async function pathsInfo(
 		size: item.size,
 		xetHash: item.xetHash,
 		uploadedAt: item.uploadedAt,
+		mode: item.mode,
 		securityFileStatus: item.securityFileStatus,
 		lastCommit: item.lastCommit
 			? {

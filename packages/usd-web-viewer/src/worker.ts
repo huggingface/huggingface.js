@@ -50,6 +50,7 @@ self.onmessage = async ({ data }) => {
 		maxInstances,
 		maxTriangles,
 		files,
+		variants,
 	} = data;
 	const request = requestFor(url, files);
 	const fetchBytes = (target: string, budget: Budget) => fetchLimited(target, budget, { fetchFn: request });
@@ -83,6 +84,7 @@ self.onmessage = async ({ data }) => {
 			maxLayerBytes,
 			maxLayers,
 			maxInstances,
+			variants,
 			preload,
 			onProgress: progress,
 		});
