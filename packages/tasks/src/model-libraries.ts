@@ -1356,6 +1356,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/SandAI-org/MAGI-1",
 		countDownloads: `path:"ckpt/vae/config.json"`,
 	},
+	"magi-2": {
+		prettyLabel: "MAGI-2",
+		repoName: "MAGI-2",
+		repoUrl: "https://github.com/SandAI-org/MAGI-2",
+		filter: false,
+		countDownloads: `path:"config.json"`,
+	},
 	"magenta-realtime": {
 		prettyLabel: "Magenta RT",
 		repoName: "Magenta RT",
