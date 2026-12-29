@@ -1361,7 +1361,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "MAGI-2",
 		repoUrl: "https://github.com/SandAI-org/MAGI-2",
 		filter: false,
-		countDownloads: `path:"config.json"`,
+		countDownloads: `path:"model.safetensors.index.json"`,
 	},
 	"magenta-realtime": {
 		prettyLabel: "Magenta RT",
