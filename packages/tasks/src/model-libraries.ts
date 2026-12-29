@@ -88,7 +88,6 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "aic-sdk",
 		repoUrl: "https://github.com/ai-coustics/aic-sdk-py",
 		docsUrl: "https://docs.ai-coustics.com",
-		snippets: snippets.aic_sdk,
 		filter: false,
 		countDownloads: `path:"config.json"`,
 	},
