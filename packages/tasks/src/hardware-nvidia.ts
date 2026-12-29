@@ -1080,6 +1080,14 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		power: 265,
 		releaseYear: 2018,
 	},
+	"Quadro RTX 4000": {
+		tflops: 14.2,
+		memory: [8],
+		computeCapability: 7.5,
+		msrp: 900,
+		power: 160,
+		releaseYear: 2018,
+	},
 	"Quadro P1000": {
 		tflops: 1.894, // float32 (limited float16 support on Pascal cards)
 		memory: [4],
