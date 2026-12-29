@@ -956,6 +956,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pt"`,
 	},
+	"hdlab-lightning": {
+		prettyLabel: "HDLab Lightning",
+		repoName: "HDLab Lightning",
+		repoUrl: "https://github.com/pora1245/hdlab-Lightning",
+		filter: false,
+		countDownloads: `path_filename:"config" AND path_extension:"json"`,
+	},
 	"minimax-h3": {
 		prettyLabel: "MiniMax H3",
 		repoName: "MiniMax-H3",
