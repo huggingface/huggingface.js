@@ -1754,6 +1754,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.outetts,
 		filter: false,
 	},
+	"p-run": {
+		prettyLabel: "P-Run",
+		repoName: "P-Run",
+		repoUrl: "https://github.com/314rock/P-Run",
+		filter: false,
+		countDownloads: `path_extension:"prk"`,
+	},
 	paddlenlp: {
 		prettyLabel: "paddlenlp",
 		repoName: "PaddleNLP",
@@ -2433,6 +2440,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.timm,
 		filter: true,
 		countDownloads: `path:"pytorch_model.bin" OR path:"model.safetensors"`,
+	},
+	tinyaccent: {
+		prettyLabel: "tinyAccent",
+		repoName: "TinyAccentor",
+		repoUrl: "https://github.com/314rock/TinyAccentor",
+		filter: false,
+		countDownloads: `path_extension:"tacc"`,
 	},
 	tirex: {
 		prettyLabel: "TiRex",
