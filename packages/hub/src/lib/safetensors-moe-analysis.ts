@@ -114,11 +114,16 @@ function hasExpertAxis(name: string, info: TensorInfo, numExperts: number): bool
 	return /\.experts\.mlp\.(?:w1|v1|w2)(?:\.|$)/.test(name) && info.shape[0] % numExperts === 0;
 }
 
+// MTP heads the config doesn't declare (Qwen3-Next, MiMo) still sit in a named module.
+function isUndeclaredMtpTensor(name: string): boolean {
+	return /(?:^|\.)(?:mtp|mtp_module|mtp_layers)\./.test(name);
+}
+
 // The caller removed recognized components. Any remaining draft head or
 // lookup table would be charged to every token.
 function isUnresolvedAuxiliaryTensor(name: string): boolean {
 	return (
-		/(?:^|\.)(?:mtp|mtp_module|mtp_layers|dfly_layers)\./.test(name) ||
+		/(?:^|\.)dfly_layers\./.test(name) ||
 		/^(?:model\.)?(?:language_model\.)?layers\.\d+\.enorm\./.test(name) ||
 		/(?:^|\.)(?:ngram_embeddings?|engram\.(?:embed|embedding|table)|engram_layer\.multi_head_embedding)\./.test(name)
 	);
@@ -150,6 +155,9 @@ export function computeMoeInfo(
 	const { projectionSize, numExperts } = moeConfig;
 
 	for (const [name, info, count] of tensorCounts) {
+		if (isUndeclaredMtpTensor(name)) {
+			continue;
+		}
 		if (isUnresolvedAuxiliaryTensor(name)) {
 			return undefined;
 		}

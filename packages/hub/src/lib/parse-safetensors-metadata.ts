@@ -1503,6 +1503,8 @@ function resolveQuantizationMultiplier(
 			}
 			return byteWeight && quantConfig.load_in_8bit ? 1 : fallback;
 
+		case "eetq":
+			return byteWeight ? 1 : fallback;
 		case "nvfp4":
 			return dtype === "U8" && quantConfig.bits === 4 ? 2 : fallback;
 		default: {

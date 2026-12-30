@@ -864,7 +864,34 @@ describe("parseSafetensorsMetadata", () => {
 			},
 		);
 
-		it.each(["mtp_module.heads.0", "layers.2.enorm", "layers.0.engram.embed", "ngram_embedding"])(
+		it("counts EETQ int8 weights as one value per byte", async () => {
+			const result = await parse(
+				{ "model.q_proj.weight": tensor("I8", 4, 2) },
+				{ quantization_config: { quant_method: "eetq", weights: "int8" } },
+			);
+			assert.deepStrictEqual(result.parameterCount, { I8: 8 });
+			assert.strictEqual(result.parameterCountUnreliable, undefined);
+		});
+
+		it.each(["mtp.layers.0", "mtp_module.heads.0", "model.mtp.layers.0"])(
+			"leaves an undeclared MTP module (%s) out of the MoE split",
+			async (part) => {
+				const result = await parse(
+					{
+						"model.mlp.experts.down_proj.weight": tensor("BF16", 2, 4, 4),
+						"model.norm.weight": tensor("BF16", 4),
+						[`${part}.mlp.experts.0.down_proj.weight`]: tensor("BF16", 4, 4),
+						[`${part}.mlp.experts.1.down_proj.weight`]: tensor("BF16", 4, 4),
+					},
+					routing,
+				);
+				assert.deepStrictEqual(result.parameterCount, { BF16: 68 });
+				assert.strictEqual(result.moe?.perExpert, 16);
+				assert.strictEqual(result.moe?.active, 20);
+			},
+		);
+
+		it.each(["layers.2.enorm", "layers.0.engram.embed", "ngram_embedding"])(
 			"omits the MoE estimate when %s cannot be separated from the main model",
 			async (part) => {
 				const result = await parse(
