@@ -292,10 +292,14 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		const snippet = snippetFunc(model);
 
 		expect(displayOnModelPage(model)).toBe(true);
-		expect(snippet[0].setup).toContain("brew install llama.cpp");
-		expect(snippet[0].setup).toContain("winget install llama.cpp");
-		expect(snippet[0].content).toContain("llama serve -hf bartowski/Llama-3.2-3B-Instruct-GGUF:{{QUANT_TAG}}");
-		expect(snippet[1].content).toContain("http://127.0.0.1:9931/v1");
+		expect(snippet[0].title).toContain("macOS, Linux");
+		expect(snippet[0].setup).toBe("# Install llama.cpp:\nbrew install llama.cpp");
+		expect(snippet[1].title).toContain("Windows");
+		expect(snippet[1].setup).toBe("# Install llama.cpp:\nwinget install llama.cpp");
+		for (const step of snippet.slice(0, 2)) {
+			expect(step.content).toContain("llama serve -hf bartowski/Llama-3.2-3B-Instruct-GGUF:{{QUANT_TAG}}");
+		}
+		expect(snippet[2].content).toContain("http://127.0.0.1:9931/v1");
 	});
 
 	it("celebrains local ai studio - mlx", async () => {

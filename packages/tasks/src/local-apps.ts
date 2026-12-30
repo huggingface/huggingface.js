@@ -592,18 +592,20 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 
 const snippetCelebrainsLocalAiStudio = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
 	const serverStep = getLocalServerStep(model, filepath);
-	if (!isMlxModel(model)) {
-		// The app also runs on Windows, where Homebrew is not available
-		serverStep.setup = [
-			"# Install llama.cpp (macOS, Linux):",
-			"brew install llama.cpp",
-			"# Install llama.cpp (Windows):",
-			"winget install llama.cpp",
-		].join("\n");
-	}
+	// The app also runs on Windows, where Homebrew is not available
+	const serverSteps = isMlxModel(model)
+		? [serverStep]
+		: [
+				{ ...serverStep, title: "Start the llama.cpp server (macOS, Linux)" },
+				{
+					...serverStep,
+					title: "Start the llama.cpp server (Windows)",
+					setup: "# Install llama.cpp:\nwinget install llama.cpp",
+				},
+			];
 
 	return [
-		serverStep,
+		...serverSteps,
 		{
 			title: "Add the server to Celebrains Local AI Studio",
 			setup:
