@@ -68,6 +68,34 @@ const { metadata, tensorInfos } = await gguf(
 );
 ```
 
+### Inspecting quantization across shards
+
+A model labeled `Q8_0` can also contain `F32` tensors. The `general.file_type` metadata describes the file (`GGMLFileQuantizationType`), while each tensor's `dtype` describes how that tensor is stored (`GGMLQuantizationType`).
+
+Pass one shard URL to `ggufAllShards` to read the full set. This example counts tensor elements, not bytes, across all three shards:
+
+```ts
+import { GGMLQuantizationType, ggufAllShards } from "@huggingface/gguf";
+
+const { shards } = await ggufAllShards(
+  "https://huggingface.co/ggml-org/models-moved/resolve/499bc8821c6b12b4e53c5bffcb21ec206f212d81/tinyllamas/split/stories15M-q8_0-00001-of-00003.gguf",
+);
+
+const elementsByType = new Map<string, bigint>();
+for (const { tensorInfos } of shards) {
+  for (const { dtype, shape } of tensorInfos) {
+    const type = GGMLQuantizationType[dtype] ?? String(dtype);
+    const elements = shape.reduce((size, dim) => size * dim, 1n);
+    elementsByType.set(type, (elementsByType.get(type) ?? 0n) + elements);
+  }
+}
+
+console.log(Object.fromEntries(elementsByType));
+// { Q8_0: 24403968n, F32: 3744n }
+```
+
+For local shards in Node.js, pass a shard path and `{ allowLocalFile: true }` instead. Keep all shards in the same directory with their original filenames.
+
 ### Typed metadata
 
 You can get metadata with type information by setting `typedMetadata: true`. This provides both the original value and its GGUF data type:
