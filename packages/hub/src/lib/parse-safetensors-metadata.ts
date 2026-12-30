@@ -200,20 +200,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function uniqueValue<T>(values: Iterable<T>): T | undefined {
-	let first: T | undefined;
-	let seen = false;
-	for (const value of values) {
-		if (!seen) {
-			first = value;
-			seen = true;
-		} else if (value !== first) {
-			return undefined;
-		}
-	}
-	return first;
-}
-
 /** Reads a bit width out of a free-form format/dtype string, e.g. `"mxfp4-pack-quantized"` -> 4. */
 function bitsFromFormatString(format: string | null | undefined): number | undefined {
 	if (typeof format !== "string") {
@@ -1416,23 +1402,25 @@ function resolveCompressedTensorsMultiplier(
 			Array.isArray(g?.targets) &&
 			g.targets.some((target) => typeof target === "string" && matchesCompressedTensorsTarget(target, moduleName)),
 	);
+	// Overlapping targets are ambiguous — fall back conservatively.
+	if (matches.length > 1) {
+		return undefined;
+	}
+	const [group] = matches;
 	const formatOf = (g: (typeof groups)[number]) => g?.format ?? quantConfig.format;
-	const isPacked = (format: unknown): format is string =>
-		typeof format === "string" && format.toLowerCase().endsWith("pack-quantized");
+	const isPacked = (format: unknown) => typeof format === "string" && format.toLowerCase().endsWith("pack-quantized");
 	const isInt8 = (format: unknown) => {
 		const normalized = typeof format === "string" ? format.toLowerCase() : undefined;
 		return normalized === "int-quantized" || normalized === "naive-quantized";
 	};
 	const isInt8Group = (g: (typeof groups)[number]) => isInt8(formatOf(g)) && (g?.weights?.num_bits ?? 8) === 8;
-	const packedWidthOf = (g: (typeof groups)[number]) => g?.weights?.num_bits ?? bitsFromFormatString(formatOf(g));
 
-	if (matches.length > 0) {
-		if (isUnpackedByte && matches.every(isInt8Group)) {
+	if (group) {
+		if (isUnpackedByte && isInt8Group(group)) {
 			return 1;
 		}
-		return matches.every((g) => isPacked(formatOf(g)))
-			? packingFactor(dtype, uniqueValue(matches.map(packedWidthOf)))
-			: undefined;
+		const fmt = formatOf(group);
+		return isPacked(fmt) ? packingFactor(dtype, group.weights?.num_bits ?? bitsFromFormatString(fmt)) : undefined;
 	}
 
 	// Class targets like "Linear" cannot be matched by name, so establishing 1-per-byte INT8
@@ -1443,49 +1431,44 @@ function resolveCompressedTensorsMultiplier(
 
 	// Fused projections can have different names from the original targets.
 	// For an unmatched packed tensor, all candidate packed widths must agree.
-	const hasPackedSuffix = tensorName.endsWith("_packed");
-	if (!hasPackedSuffix && (!isPacked(quantConfig.format) || !groups.every((g) => isPacked(formatOf(g))))) {
+	if (
+		!tensorName.endsWith("_packed") &&
+		(!isPacked(quantConfig.format) || !groups.every((g) => isPacked(formatOf(g))))
+	) {
 		return undefined;
 	}
-	const packedGroups = groups.filter((g) => isPacked(formatOf(g)));
+	const widths = new Set(
+		groups.filter((g) => isPacked(formatOf(g))).map((g) => g?.weights?.num_bits ?? bitsFromFormatString(formatOf(g))),
+	);
 	const bits =
-		packedGroups.length > 0 ? uniqueValue(packedGroups.map(packedWidthOf)) : bitsFromFormatString(quantConfig.format);
+		widths.size === 0 ? bitsFromFormatString(quantConfig.format) : widths.size === 1 ? [...widths][0] : undefined;
 	return packingFactor(dtype, bits);
 }
 
-interface QuarkOverrides {
-	exact: Map<string, string | null | undefined>;
-	wildcards: Array<[string, string | null | undefined]>;
-	unmatchable: Array<string | null | undefined>;
-}
+const quarkOverrideConflictCache = new WeakMap<QuantizationConfig, boolean>();
 
-const quarkOverridesCache = new WeakMap<QuantizationConfig, QuarkOverrides>();
-
-function getQuarkOverrides(quantConfig: QuantizationConfig): QuarkOverrides {
-	const cached = quarkOverridesCache.get(quantConfig);
-	if (cached) {
+function hasConflictingQuarkOverride(quantConfig: QuantizationConfig, globalFormat: string): boolean {
+	const cached = quarkOverrideConflictCache.get(quantConfig);
+	if (cached !== undefined) {
 		return cached;
 	}
-	const overrides: QuarkOverrides = { exact: new Map(), wildcards: [], unmatchable: [] };
-	if (isRecord(quantConfig.layer_quant_config)) {
-		for (const [pattern, cfg] of Object.entries(quantConfig.layer_quant_config)) {
-			const weightDtype = cfg?.weight?.dtype;
-			if (/[?[\]]/.test(pattern)) {
-				overrides.unmatchable.push(weightDtype);
-			} else if (pattern.includes("*")) {
-				overrides.wildcards.push([pattern, weightDtype]);
-			} else {
-				overrides.exact.set(pattern, weightDtype);
-			}
-		}
-	}
-	if (isRecord(quantConfig.layer_type_quant_config)) {
-		for (const cfg of Object.values(quantConfig.layer_type_quant_config)) {
-			overrides.unmatchable.push(cfg?.weight?.dtype);
-		}
-	}
-	quarkOverridesCache.set(quantConfig, overrides);
-	return overrides;
+	const target = globalFormat.toLowerCase();
+	// Native float overrides (e.g. fp8_e4m3 attention beside fp4 experts) don't store integer
+	// tensors. Any other override that disagrees with global makes integer weights ambiguous.
+	const conflict = [quantConfig.layer_quant_config, quantConfig.layer_type_quant_config].some(
+		(overrides) =>
+			isRecord(overrides) &&
+			Object.values(overrides).some((cfg) => {
+				const weightDtype = cfg?.weight?.dtype;
+				return (
+					weightDtype != null &&
+					(typeof weightDtype !== "string" ||
+						(!NATIVE_FLOAT_FORMAT_RE.test(weightDtype) && weightDtype.toLowerCase() !== target))
+				);
+			}),
+	);
+	quarkOverrideConflictCache.set(quantConfig, conflict);
+	return conflict;
 }
 
 function resolveQuarkMultiplier(
@@ -1494,33 +1477,13 @@ function resolveQuarkMultiplier(
 	quantConfig: QuantizationConfig,
 	isUnpackedByte: boolean,
 ): number | undefined {
-	if (!isUnpackedByte || !tensorName.endsWith(".weight")) {
+	const format = quantConfig.global_quant_config?.weight?.dtype;
+	if (!isUnpackedByte || !tensorName.endsWith(".weight") || typeof format !== "string") {
 		return undefined;
 	}
-	const moduleName = getTensorModuleName(tensorName);
-	const { exact, wildcards, unmatchable } = getQuarkOverrides(quantConfig);
-
-	const matched = [
-		...(exact.has(moduleName) ? [exact.get(moduleName)] : []),
-		...wildcards.filter(([pattern]) => globMatch(pattern, moduleName)).map(([, format]) => format),
-	];
-	if (matched.length > 0) {
-		return uniqueValue(matched.map((format) => multiplierFromFormatString(dtype, format, isUnpackedByte)));
-	}
-
-	const global = multiplierFromFormatString(dtype, quantConfig.global_quant_config?.weight?.dtype, isUnpackedByte);
-	if (global === undefined) {
-		return undefined;
-	}
-	// Class-level or unsupported-glob overrides can't be matched by name; allow them only when
-	// they declare a native float dtype (never stored in integer tensors) or agree with global.
-	const conflicts = unmatchable.some(
-		(format) =>
-			format != null &&
-			!(typeof format === "string" && NATIVE_FLOAT_FORMAT_RE.test(format)) &&
-			multiplierFromFormatString(dtype, format, isUnpackedByte) !== global,
-	);
-	return conflicts ? undefined : global;
+	return hasConflictingQuarkOverride(quantConfig, format)
+		? undefined
+		: multiplierFromFormatString(dtype, format, isUnpackedByte);
 }
 
 function resolveMethodMultiplier(

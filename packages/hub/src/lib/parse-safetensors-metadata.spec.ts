@@ -915,77 +915,46 @@ describe("parseSafetensorsMetadata", () => {
 			assert.strictEqual(result.parameterCountUnreliable, true);
 		});
 
-		it("resolves mixed Quark layer overrides and flags conflicting ones", async () => {
-			const mixedQuark = {
+		it("allows Quark native float overrides and flags conflicting integer overrides", async () => {
+			const fp4WithFp8Attn = {
 				quant_method: "quark",
-				global_quant_config: { weight: { dtype: "int8" } },
-				layer_quant_config: {
-					"*experts*": { weight: { dtype: "fp4" } },
-					"*self_attn*": { weight: { dtype: "fp8_e4m3" } },
-				},
+				global_quant_config: { weight: { dtype: "fp4" } },
+				layer_quant_config: { "*self_attn*": { weight: { dtype: "fp8_e4m3" } } },
 				layer_type_quant_config: { Embedding: { weight: { dtype: "fp8_e4m3" } } },
 			};
 			const resolved = await parse(
 				{
-					"model.dense.weight": tensor("I8", 4, 4),
 					"model.self_attn.q_proj.weight": tensor("F8_E4M3", 4, 4),
 					"model.mlp.experts.0.w1.weight": tensor("U8", 4, 2),
 					"model.mlp.experts.1.w1.weight": tensor("U8", 4, 2),
 				},
-				{ ...routing, hidden_size: 4, moe_intermediate_size: 4, quantization_config: mixedQuark },
+				{ ...routing, hidden_size: 4, moe_intermediate_size: 4, quantization_config: fp4WithFp8Attn },
 			);
-			assert.deepStrictEqual(resolved.parameterCount, { I8: 16, F8_E4M3: 16, U8: 32 });
+			assert.deepStrictEqual(resolved.parameterCount, { F8_E4M3: 16, U8: 32 });
 			assert.strictEqual(resolved.parameterCountUnreliable, undefined);
-			assert.strictEqual(resolved.moe?.active, 48);
+			assert.strictEqual(resolved.moe?.active, 32);
 
-			const reversed = await parse(
+			for (const quantization_config of [
 				{
-					"model.dense.weight": tensor("I8", 4, 4),
-					"model.mlp.experts.0.w1.weight": tensor("U8", 4, 2),
+					quant_method: "quark",
+					global_quant_config: { weight: { dtype: "int8" } },
+					layer_quant_config: { "*experts*": { weight: { dtype: "fp4" } } },
 				},
 				{
-					quantization_config: {
-						quant_method: "quark",
-						global_quant_config: { weight: { dtype: "fp4" } },
-						layer_quant_config: { "model.dense": { weight: { dtype: "int8" } } },
-					},
+					quant_method: "quark",
+					global_quant_config: { weight: { dtype: "fp4" } },
+					layer_quant_config: { "model.dense": { weight: { dtype: "int8" } } },
 				},
-			);
-			assert.deepStrictEqual(reversed.parameterCount, { I8: 16, U8: 16 });
-			assert.strictEqual(reversed.parameterCountUnreliable, undefined);
-
-			const fp8OverrideOnInt = await parse(
-				{ "model.self_attn.q_proj.weight": tensor("I8", 4, 4) },
-				{ quantization_config: mixedQuark },
-			);
-			assert.strictEqual(fp8OverrideOnInt.parameterCountUnreliable, true);
-
-			const conflictingGlobs = await parse(
-				{ "model.mlp.down_proj.weight": tensor("U8", 4, 2) },
 				{
-					quantization_config: {
-						quant_method: "quark",
-						global_quant_config: { weight: { dtype: "fp4" } },
-						layer_quant_config: {
-							"*mlp*": { weight: { dtype: "fp4" } },
-							"*down_proj": { weight: { dtype: "int8" } },
-						},
-					},
+					quant_method: "quark",
+					global_quant_config: { weight: { dtype: "int8" } },
+					layer_type_quant_config: { Linear: { weight: { dtype: "fp4" } } },
 				},
-			);
-			assert.strictEqual(conflictingGlobs.parameterCountUnreliable, true);
-
-			const conflictingLayerType = await parse(
-				{ "model.dense.weight": tensor("I8", 4, 4) },
-				{
-					quantization_config: {
-						quant_method: "quark",
-						global_quant_config: { weight: { dtype: "int8" } },
-						layer_type_quant_config: { Linear: { weight: { dtype: "fp4" } } },
-					},
-				},
-			);
-			assert.strictEqual(conflictingLayerType.parameterCountUnreliable, true);
+			]) {
+				const flagged = await parse({ "model.dense.weight": tensor("I8", 4, 4) }, { quantization_config });
+				assert.strictEqual(flagged.parameterCountUnreliable, true);
+				assert.strictEqual(flagged.moe, undefined);
+			}
 		});
 
 		it.each(["streams", "trellis", "tq_words", "weight_packed", "qweight", "weight"])(
