@@ -203,6 +203,42 @@ export async function* sha256(
 	return yield* cryptoModule.sha256Node(buffer, { abortSignal: opts?.abortSignal });
 }
 
+/**
+ * Sha256 state of some content, from which hashing can continue when more data is appended to it.
+ */
+export interface Sha256State {
+	/** `Hash` from `node:crypto`, not finalized. Typed as unknown to keep node types out of the public API. */
+	hash: unknown;
+	/** Number of bytes hashed so far */
+	size: number;
+}
+
+/**
+ * Same as {@link sha256}, but also returns the sha256 state, so the content can be appended to
+ * later without being read again. With `resumeFrom`, only the `appended` blobs are read.
+ *
+ * In browsers no state is returned, and the content is always hashed in full.
+ *
+ * @yields progress (0-1)
+ */
+export async function* sha256Resumable(
+	content: Blob,
+	opts?: Parameters<typeof sha256>[1] & { append?: { resumeFrom: Sha256State; appended: Blob[] } },
+): AsyncGenerator<number, { sha256: string; state?: Sha256State }> {
+	if (isFrontend) {
+		return { sha256: yield* sha256(content, opts) };
+	}
+
+	if (!cryptoModule) {
+		cryptoModule = await import("./sha256-node");
+	}
+
+	return yield* cryptoModule.sha256NodeResumable(opts?.append?.appended ?? [content], {
+		resumeFrom: opts?.append?.resumeFrom,
+		abortSignal: opts?.abortSignal,
+	});
+}
+
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports
 let cryptoModule: typeof import("./sha256-node");
 // eslint-disable-next-line @typescript-eslint/consistent-type-imports

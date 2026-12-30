@@ -3,6 +3,7 @@ import type { RepoId } from "../types/public";
 import { createXorbs } from "./createXorbs";
 import { addToRangeEditCache } from "./rangeEdit";
 import type { RangeEditCache } from "./rangeEdit";
+import type { Sha256State } from "./sha256";
 import { sum } from "./sum";
 import { xetWriteToken } from "./xetWriteToken";
 
@@ -87,7 +88,7 @@ interface UploadShardsParams {
  * Outputs the file sha256 after their xorbs/shards have been uploaded.
  */
 export async function* uploadShards(
-	source: AsyncGenerator<{ content: Blob; path: string; sha256?: string }>,
+	source: AsyncGenerator<{ content: Blob; path: string; sha256?: string; sha256State?: Sha256State }>,
 	params: UploadShardsParams,
 ): AsyncGenerator<
 	| {
@@ -214,6 +215,7 @@ export async function* uploadShards(
 						})),
 						openSubtree: output.rangeEditCachePayload.openSubtree,
 						lastTermChunks: output.rangeEditCachePayload.lastTermChunks,
+						...(output.sha256State && { sha256State: output.sha256State }),
 					});
 				}
 
