@@ -13,10 +13,50 @@ import {
 	parseTotalParameters,
 	assertSafeShardFilename,
 	encodeShardFilename,
+	fetchTransformersQuantizationMetadata,
 	SafetensorParseError,
+	TRANSFORMERS_QUANTIZATION_METADATA_PATH,
 } from "./parse-safetensors-metadata";
-import type { Dtype, MlxQuantizationConfig, TensorInfo, SafetensorsFileHeader } from "./parse-safetensors-metadata";
+import type {
+	Dtype,
+	MlxQuantizationConfig,
+	TensorInfo,
+	SafetensorsFileHeader,
+	TransformersQuantizationMetadata,
+} from "./parse-safetensors-metadata";
 import { sum } from "../utils/sum";
+
+const TEST_QUANTIZATION_METADATA: TransformersQuantizationMetadata = {
+	quantizers: {
+		bitnet: { quantized_element_size: 0.25, weight_names: ["weight"] },
+		bitsandbytes_4bit: {
+			quantized_element_size: 0.5,
+			weight_names: ["weight"],
+			auxiliary_names: [
+				"weight.nested_absmax",
+				"weight.nested_quant_map",
+				"weight.quant_map",
+				"weight.absmax",
+				"weight.quant_state.bitsandbytes__nf4",
+				"weight.quant_state.bitsandbytes__fp4",
+			],
+		},
+		bitsandbytes_8bit: {
+			quantized_element_size: 1.0,
+			weight_names: ["weight"],
+			auxiliary_names: ["SCB", "weight_format"],
+		},
+		fouroversix: { quantized_element_size: 0.5 },
+		metal: { weight_names: ["weight"], auxiliary_names: ["scales", "qbiases"] },
+		mxfp4: {
+			quantized_element_size: 0.5,
+			weight_names: ["gate_up_proj_blocks", "down_proj_blocks"],
+			auxiliary_names: ["gate_up_proj_scales", "down_proj_scales"],
+		},
+		nvfp4: { quantized_element_size: 0.5 },
+		sinq: { weight_names: ["W_q"], auxiliary_names: ["meta"] },
+	},
+};
 
 describe("parseSafetensorsMetadata", () => {
 	/**
@@ -37,6 +77,9 @@ describe("parseSafetensorsMetadata", () => {
 		const configFile = config ? new TextEncoder().encode(JSON.stringify(config)) : undefined;
 		return (async (input: RequestInfo | URL, init?: RequestInit) => {
 			const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+			if (url.endsWith(TRANSFORMERS_QUANTIZATION_METADATA_PATH)) {
+				return new Response(JSON.stringify(TEST_QUANTIZATION_METADATA), { status: 200 });
+			}
 			const resource = url.endsWith(".safetensors") ? file : url.endsWith("config.json") ? configFile : undefined;
 			if (!resource) {
 				// The sharded index, existence probes... — `downloadFile` treats a 404 as "not
@@ -948,6 +991,8 @@ describe("parseSafetensorsMetadata", () => {
 					"layers.0.attn.weight": tensor("BF16", [64, 64]),
 				}),
 				{ quant_method: "mxfp4" },
+				undefined,
+				TEST_QUANTIZATION_METADATA,
 			);
 
 			assert.deepStrictEqual(parameterCount, { U8: 98_304, F32: 64, BF16: 4_096 });
@@ -1446,6 +1491,23 @@ describe("parseSafetensorsMetadata", () => {
 		assert.strictEqual(parse.parameterCount.F32, undefined);
 	});
 
+	it("counts BitNet 1.58-bit weights packed 4-per-U8 (microsoft/bitnet-b1.58-2B-4T)", async () => {
+		// Previously counted U8 weights once per byte, reporting 849_786_880 (0.85B) for a 2.41B model.
+		const parse = await parseSafetensorsMetadata({
+			repo: "microsoft/bitnet-b1.58-2B-4T",
+			revision: "04c3b9ad9361b824064a1f25ea60a8be9599b127",
+			computeParametersCount: true,
+		});
+
+		assert(!parse.sharded);
+		assert.deepStrictEqual(parse.parameterCount, {
+			BF16: 328_775_680,
+			U8: 2_084_044_800, // 521_011_200 packed bytes x 4
+		});
+		// exactly the microsoft/bitnet-b1.58-2B-4T-bf16 parameter count
+		assert.strictEqual(sum(Object.values(parse.parameterCount)), 2_412_820_480);
+	});
+
 	it("excludes compressed-tensors `weight_g_idx` actorder indices (RedHatAI/Llama-3.3-70B-Instruct-quantized.w4a16)", async () => {
 		// `actorder: "group"` makes the pack-quantized compressor emit one I32 permutation index per
 		// input column. Being an integer container it was counted *and* multiplied by the packing
@@ -1714,6 +1776,127 @@ describe("parseSafetensorsMetadata", () => {
 			assert.strictEqual(getQuantizationMultiplier(EXPERT, "U8", { quant_method: "fp8" }, "fp6"), 1);
 			assert.strictEqual(getQuantizationMultiplier(EXPERT, "F6_E2M3", { quant_method: "fp8" }, "fp6"), 1);
 		});
+
+		describe("transformers-metadata quantizers", () => {
+			const tensor = (dtype: Dtype, shape: number[]): TensorInfo => ({ dtype, shape, data_offsets: [0, 0] });
+
+			it("packs BitNet 1.58-bit U8 weights 4x (quantized_element_size: 0.25)", () => {
+				const parameterCount = computeNumOfParamsByDtypeSingleFile(
+					{
+						"model.embed_tokens.weight": tensor("BF16", [100, 64]),
+						"model.layers.0.mlp.down_proj.weight": tensor("U8", [16, 64]),
+						"model.layers.0.mlp.down_proj.weight_scale": tensor("BF16", [1]),
+					},
+					{ quant_method: "bitnet", modules_to_not_convert: ["lm_head"] },
+					undefined,
+					TEST_QUANTIZATION_METADATA,
+				);
+				assert.deepStrictEqual(parameterCount, { BF16: 6_400, U8: 4_096 });
+			});
+
+			it("packs standalone nvfp4 and fouroversix U8/I8 weights 2x", () => {
+				for (const quant_method of ["nvfp4", "fouroversix"]) {
+					assert.strictEqual(
+						getQuantizationMultiplier(
+							"model.layers.0.mlp.up_proj.weight",
+							"U8",
+							{ quant_method },
+							undefined,
+							undefined,
+							TEST_QUANTIZATION_METADATA,
+						),
+						2,
+					);
+					assert.strictEqual(
+						getQuantizationMultiplier(
+							"model.layers.0.mlp.up_proj.weight",
+							"I8",
+							{ quant_method },
+							undefined,
+							undefined,
+							TEST_QUANTIZATION_METADATA,
+						),
+						2,
+					);
+					assert.strictEqual(
+						getQuantizationMultiplier(
+							"model.layers.0.mlp.up_proj.weight",
+							"BF16",
+							{ quant_method },
+							undefined,
+							undefined,
+							TEST_QUANTIZATION_METADATA,
+						),
+						1,
+					);
+				}
+			});
+
+			it("excludes bitsandbytes 8-bit SCB and weight_format auxiliary tensors", () => {
+				const parameterCount = computeNumOfParamsByDtypeSingleFile(
+					{
+						"model.layers.0.self_attn.q_proj.weight": tensor("I8", [64, 64]),
+						"model.layers.0.self_attn.q_proj.SCB": tensor("F32", [64]),
+						"model.layers.0.self_attn.q_proj.weight_format": tensor("U8", [1]),
+					},
+					{ quant_method: "bitsandbytes", load_in_8bit: true },
+					undefined,
+					TEST_QUANTIZATION_METADATA,
+				);
+				assert.deepStrictEqual(parameterCount, { I8: 4_096 });
+			});
+
+			it("excludes sinq meta and metal scales/qbiases while keeping bias", () => {
+				const sinqCount = computeNumOfParamsByDtypeSingleFile(
+					{
+						"model.layers.0.self_attn.q_proj.W_q": tensor("U8", [64, 32]),
+						"model.layers.0.self_attn.q_proj.meta": tensor("F32", [16]),
+						"model.layers.0.self_attn.q_proj.bias": tensor("BF16", [64]),
+					},
+					{ quant_method: "sinq" },
+					undefined,
+					TEST_QUANTIZATION_METADATA,
+				);
+				assert.deepStrictEqual(sinqCount, { U8: 2_048, BF16: 64 });
+
+				const metalCount = computeNumOfParamsByDtypeSingleFile(
+					{
+						"model.layers.0.self_attn.q_proj.weight": tensor("U32", [64, 8]),
+						"model.layers.0.self_attn.q_proj.scales": tensor("F16", [64, 1]),
+						"model.layers.0.self_attn.q_proj.qbiases": tensor("F16", [64, 1]),
+					},
+					{ quant_method: "metal" },
+					undefined,
+					TEST_QUANTIZATION_METADATA,
+				);
+				assert.deepStrictEqual(metalCount, { U32: 512 });
+			});
+
+			it("fetches quantization.json from transformers-metadata and throws on failure", async () => {
+				const urls: string[] = [];
+				const okFetch = (async (input: RequestInfo | URL) => {
+					urls.push(String(input));
+					return new Response(JSON.stringify(TEST_QUANTIZATION_METADATA), { status: 200 });
+				}) as typeof fetch;
+
+				const fetched = await fetchTransformersQuantizationMetadata({
+					hubUrl: "https://hub.example",
+					fetch: okFetch,
+				});
+				assert.deepStrictEqual(urls, [`https://hub.example/${TRANSFORMERS_QUANTIZATION_METADATA_PATH}`]);
+				assert.deepStrictEqual(fetched, TEST_QUANTIZATION_METADATA);
+
+				const missingFetch = (async () => new Response(null, { status: 404 })) as typeof fetch;
+				await expect(
+					fetchTransformersQuantizationMetadata({ hubUrl: "https://hub.example", fetch: missingFetch }),
+				).rejects.toThrow(/HTTP 404/);
+
+				const invalidFetch = (async () => new Response(JSON.stringify({}), { status: 200 })) as typeof fetch;
+				await expect(
+					fetchTransformersQuantizationMetadata({ hubUrl: "https://hub.example", fetch: invalidFetch }),
+				).rejects.toThrow(/Invalid Transformers quantization metadata/);
+			});
+		});
 	});
 
 	describe("globMatch", () => {
@@ -1813,6 +1996,18 @@ describe("parseSafetensorsMetadata", () => {
 			assert.strictEqual(isQuantizedTensor("model.lm_head.weight", config), false);
 			assert.strictEqual(isQuantizedTensor("model.embed_tokens.weight", config), false);
 			assert.strictEqual(isQuantizedTensor("model.layers.0.self_attn.q_proj.weight", config), true);
+		});
+
+		it("matches modules_to_not_convert on module boundaries", () => {
+			// Wildcard without trailing `.*` (e.g. openai/gpt-oss-20b) still excludes child tensors
+			const attnConfig = makeConfig(["model.layers.*.self_attn"]);
+			assert.strictEqual(isQuantizedTensor("model.layers.0.self_attn.q_proj.weight", attnConfig), false);
+			assert.strictEqual(isQuantizedTensor("model.layers.0.self_attn_norm.weight", attnConfig), true);
+
+			// Bare module name `gate` excludes the MoE router, not `gate_proj`
+			const gateConfig = makeConfig(["gate"]);
+			assert.strictEqual(isQuantizedTensor("model.layers.0.mlp.gate.weight", gateConfig), false);
+			assert.strictEqual(isQuantizedTensor("model.layers.0.mlp.gate_proj.weight", gateConfig), true);
 		});
 	});
 
