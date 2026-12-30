@@ -798,6 +798,54 @@ describe("parseSafetensorsMetadata", () => {
 			assert.strictEqual(result.moe?.active, 256);
 		});
 
+		const int8 = { format: "int-quantized", weights: { num_bits: 8 } };
+		const mixed = {
+			quant_method: "compressed-tensors",
+			format: "mixed-precision",
+			config_groups: {
+				dense: { ...int8, targets: ["model.dense"] },
+				other: { format: "pack-quantized", targets: ["model.other"] },
+			},
+		};
+
+		it.each([
+			{
+				quant_method: "compressed-tensors",
+				format: int8.format,
+				config_groups: { linear: { ...int8, targets: ["Linear"] } },
+			},
+			{ quant_method: "compressed-tensors", format: "naive-quantized" },
+			mixed,
+			{ quant_method: "quark", global_quant_config: { weight: { dtype: "int8" } } },
+			{ quant_method: "modelopt", quant_algo: "INT8_SQ" },
+			{ quant_method: "modelopt_mixed", quantized_layers: { "model.dense": { quant_algo: "INT8" } } },
+			{ quant_method: "bitsandbytes", load_in_8bit: true },
+		])("keeps INT8 counts and derived estimates for %j", async (quantization_config) => {
+			const result = await parse(
+				{
+					"model.dense.weight": tensor("I8", 4, 4),
+					"model.mlp.experts.down_proj.weight": tensor("BF16", 2, 4, 4),
+					"mtp.head.weight": tensor("BF16", 4),
+				},
+				{ ...routing, mtp_num_hidden_layers: 1, quantization_config },
+			);
+			assert.deepStrictEqual(result.parameterCount, { I8: 16, BF16: 36 });
+			assert.strictEqual(result.parameterCountUnreliable, undefined);
+			assert.deepStrictEqual(result.parameterCountByComponent, { mtp: 4 });
+			assert.strictEqual(result.moe?.active, 32);
+		});
+
+		it.each([
+			["unknown.weight", "I8", mixed],
+			["unknown.weight", "I8", { ...mixed, config_groups: { dense: mixed.config_groups.dense } }],
+			["other.weight", "I8", mixed],
+			["dense.weight_packed", "I8", mixed],
+			["dense.weight", "I32", mixed],
+		] as const)("keeps ambiguous %s (%s) flagged for %j", async (name, dtype, quantization_config) => {
+			const result = await parse({ [`model.${name}`]: tensor(dtype, 4, 4) }, { quantization_config });
+			assert.strictEqual(result.parameterCountUnreliable, true);
+		});
+
 		it.each(["streams", "trellis", "tq_words", "weight_packed", "qweight", "weight"])(
 			"flags unresolved %s packing and withholds derived estimates",
 			async (suffix) => {
