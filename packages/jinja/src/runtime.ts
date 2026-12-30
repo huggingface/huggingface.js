@@ -1310,6 +1310,26 @@ export class Interpreter {
 			}
 		}
 
+		if (operator === "*") {
+			// Sequence repetition: `'ab' * 3`, `3 * 'ab'`, `[1] * 2`. Counts below 1 give an empty sequence, like Python.
+			// Booleans count as integers here too.
+			const isCount = (value: AnyRuntimeValue) => value instanceof IntegerValue || value instanceof BooleanValue;
+			const [sequence, count] = isCount(right) ? [left, right] : [right, left];
+			if (isCount(count)) {
+				const times = Math.max(0, Number(count.value));
+				if (sequence instanceof StringValue) {
+					return new StringValue(sequence.value.repeat(times));
+				}
+				if (sequence instanceof ArrayValue) {
+					const items: AnyRuntimeValue[] = [];
+					for (let i = 0; i < times; ++i) {
+						items.push(...sequence.value);
+					}
+					return new ArrayValue(items);
+				}
+			}
+		}
+
 		if (left instanceof StringValue || right instanceof StringValue) {
 			// Support string concatenation as long as at least one operand is a string
 			switch (operator) {
