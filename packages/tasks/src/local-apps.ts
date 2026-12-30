@@ -592,6 +592,15 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 
 const snippetCelebrainsLocalAiStudio = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
 	const serverStep = getLocalServerStep(model, filepath);
+	if (!isMlxModel(model)) {
+		// The app also runs on Windows, where Homebrew is not available
+		serverStep.setup = [
+			"# Install llama.cpp (macOS, Linux):",
+			"brew install llama.cpp",
+			"# Install llama.cpp (Windows):",
+			"winget install llama.cpp",
+		].join("\n");
+	}
 
 	return [
 		serverStep,
@@ -841,7 +850,9 @@ export const LOCAL_APPS = {
 		prettyLabel: "Celebrains Local AI Studio",
 		docsUrl: "https://www.celebrains.co.uk/ai-suite/local-studio/",
 		mainTask: "text-generation",
-		displayOnModelPage: (model) => isLlamaCppGgufModel(model) || isMlxModel(model),
+		displayOnModelPage: (model) =>
+			(model.pipeline_tag === "text-generation" && (isLlamaCppGgufModel(model) || isMlxModel(model))) ||
+			(model.pipeline_tag === "image-text-to-text" && isLlamaCppGgufModel(model) && !isMlxModel(model)),
 		snippet: snippetCelebrainsLocalAiStudio,
 	},
 } satisfies Record<string, LocalApp>;
