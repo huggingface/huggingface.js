@@ -1562,6 +1562,9 @@ export class Interpreter {
 					default:
 						throw new Error(`Unknown BooleanValue filter: ${filter.value}`);
 				}
+			} else if (filter.value === "string" && (operand instanceof NullValue || operand instanceof UndefinedValue)) {
+				// Python's str(None) is "None", and an undefined value stringifies to ""
+				return new StringValue(operand instanceof NullValue ? "None" : "");
 			}
 			throw new Error(`Cannot apply filter "${filter.value}" to type: ${operand.type}`);
 		} else if (filterNode.type === "CallExpression") {
