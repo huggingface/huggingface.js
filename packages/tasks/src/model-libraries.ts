@@ -2320,6 +2320,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: true,
 		countDownloads: `path:"models/default.zip"`,
 	},
+	"stem-fission": {
+		prettyLabel: "Stem Fission",
+		repoName: "Stem Fission",
+		repoUrl: "https://github.com/facebookresearch/stem-fission",
+		filter: false,
+		countDownloads: `path:stem-fission-*-encoder-*.pt`,
+	},
 	"strands-decider": {
 		prettyLabel: "Strands Decider",
 		repoName: "Strands Decider",
