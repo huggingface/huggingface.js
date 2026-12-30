@@ -590,6 +590,24 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	];
 };
 
+const snippetCelebrainsLocalAiStudio = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
+	const serverStep = getLocalServerStep(model, filepath);
+
+	return [
+		serverStep,
+		{
+			title: "Add the server to Celebrains Local AI Studio",
+			setup:
+				"# Download Celebrains Local AI Studio (Windows, macOS, Linux) from https://www.celebrains.co.uk/ai-suite/local-studio/",
+			content: [
+				"# In Local AI Studio, add this OpenAI-compatible server:",
+				`# http://127.0.0.1:${getLocalServerPort(model)}/v1`,
+				"# Ollama, vLLM and MLX servers can be added the same way.",
+			].join("\n"),
+		},
+	];
+};
+
 /**
  * Add your new local app here.
  *
@@ -818,6 +836,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: isToolCallingLocalAgentModel,
 		snippet: snippetOpenClaw,
+	},
+	"celebrains-local-ai-studio": {
+		prettyLabel: "Celebrains Local AI Studio",
+		docsUrl: "https://www.celebrains.co.uk/ai-suite/local-studio/",
+		mainTask: "text-generation",
+		displayOnModelPage: (model) => isLlamaCppGgufModel(model) || isMlxModel(model),
+		snippet: snippetCelebrainsLocalAiStudio,
 	},
 } satisfies Record<string, LocalApp>;
 
