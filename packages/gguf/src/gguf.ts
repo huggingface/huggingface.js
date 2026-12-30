@@ -15,6 +15,8 @@ export type {
 } from "./types";
 export { GGUFValueType, GGMLQuantizationType, Architecture } from "./types";
 export { GGUF_QUANT_DESCRIPTIONS } from "./quant-descriptions";
+export { computeWeightSize, PER_LAYER_TOKEN_EMBD_TENSOR } from "./weight-size";
+export type { GGUFWeightSize } from "./weight-size";
 export {
 	parseGGUFQuantLabel,
 	GGUF_QUANT_RE,

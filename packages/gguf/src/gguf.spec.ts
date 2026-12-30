@@ -1,6 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { GGUFParseOutput, MetadataValue, GGUFTypedMetadata } from "./gguf";
 import {
+	computeWeightSize,
+	PER_LAYER_TOKEN_EMBD_TENSOR,
 	GGMLFileQuantizationType,
 	GGMLQuantizationType,
 	GGUFValueType,
@@ -1067,6 +1069,27 @@ describe("gguf", () => {
 				),
 			);
 			expect(parameterCount).toBe(64 + 32);
+		});
+	});
+
+	describe("computeWeightSize", () => {
+		const weights = { name: "blk.0.ffn_down.weight", shape: [256n, 8n], dtype: GGMLQuantizationType.Q4_K };
+		const weightsBytes = 8 * 144;
+
+		it("counts every tensor of a regular model as fast memory", () => {
+			const tokenEmbd = { name: "token_embd.weight", shape: [32n, 4n], dtype: GGMLQuantizationType.Q8_0 };
+			expect(computeWeightSize([weights, tokenEmbd])).toEqual({
+				fastMemoryBytes: weightsBytes + 4 * 34,
+				lookupTableBytes: 0,
+			});
+		});
+
+		it("counts the per-layer token embedding table apart", () => {
+			const table = { name: PER_LAYER_TOKEN_EMBD_TENSOR, shape: [96n, 1000n], dtype: GGMLQuantizationType.Q8_0 };
+			expect(computeWeightSize([table, weights])).toEqual({
+				fastMemoryBytes: weightsBytes,
+				lookupTableBytes: 1000 * 3 * 34,
+			});
 		});
 	});
 
