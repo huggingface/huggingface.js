@@ -512,6 +512,10 @@ export const PIPELINE_DATA = {
 		name: "Text Ranking",
 		modality: "nlp",
 	},
+	decision: {
+		name: "Decision",
+		modality: "nlp",
+	},
 	"text-retrieval": {
 		name: "Text Retrieval",
 		subtasks: [
