@@ -342,6 +342,10 @@ describe("gguf", () => {
 		expect(parseGGUFQuantLabel("Codestral-22B-v0.1-IQ3_XS.gguf")).toEqual("IQ3_XS");
 		expect(parseGGUFQuantLabel("Codestral-22B-v0.1-Q4_0_4_4.gguf")).toEqual("Q4_0"); // TODO: investigate Q4_0_4_4
 		expect(parseGGUFQuantLabel("Qwen3-4B-UD-Q2_K_XL.gguf")).toEqual("UD-Q2_K_XL"); // unsloth UD (Unsloth Dynamic) prefix
+		expect(parseGGUFQuantLabel("Qwen3.5-35B-A3B-UD-Q4_K_L.gguf")).toEqual("UD-Q4_K_L");
+		expect(parseGGUFQuantLabel("Muse-Glimmer-1.5-30B-UD-Q5_K_L.gguf")).toEqual("UD-Q5_K_L");
+		expect(parseGGUFQuantLabel("gemma-2-9b-it-Q4_K_L.gguf")).toEqual("Q4_K_L");
+		expect(parseGGUFQuantLabel("gemma-2-9b-it-Q5_K_L.gguf")).toEqual("Q5_K_L");
 		// llama.cpp names gpt-oss files after the tensor type (MXFP4) even though general.file_type is MXFP4_MOE
 		expect(parseGGUFQuantLabel("gpt-oss-20b-MXFP4.gguf")).toEqual("MXFP4");
 		expect(parseGGUFQuantLabel("gpt-oss-120b-MXFP4.gguf")).toEqual("MXFP4");
@@ -389,6 +393,14 @@ describe("gguf", () => {
 		];
 		const nearestQuant = findNearestQuantType(quant, availableQuants);
 		expect(nearestQuant).toEqual(GGMLFileQuantizationType.Q2_K);
+	});
+
+	it("should find the nearest quant (Q4_K_L and Q5_K_L sit between XL and M)", () => {
+		const { Q4_K_XL, Q4_K_L, Q4_K_M, Q5_K_XL, Q5_K_L, Q5_K_M } = GGMLFileQuantizationType;
+		expect(findNearestQuantType(Q5_K_L, [Q5_K_XL, Q5_K_M])).toEqual(Q5_K_M);
+		expect(findNearestQuantType(Q5_K_XL, [Q5_K_L, Q5_K_M])).toEqual(Q5_K_L);
+		expect(findNearestQuantType(Q4_K_L, [Q4_K_XL, Q4_K_M])).toEqual(Q4_K_M);
+		expect(findNearestQuantType(Q4_K_XL, [Q4_K_L, Q4_K_M])).toEqual(Q4_K_L);
 	});
 
 	it("should find the nearest quant (vision model)", () => {
