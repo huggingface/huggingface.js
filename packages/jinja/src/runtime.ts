@@ -796,8 +796,9 @@ export class Environment {
 		["none", (operand) => operand.type === "NullValue"],
 		["defined", (operand) => operand.type !== "UndefinedValue"],
 		["undefined", (operand) => operand.type === "UndefinedValue"],
-		["equalto", (a, b) => a.value === b.value],
-		["eq", (a, b) => a.value === b.value],
+		["equalto", isEqualTo],
+		["eq", isEqualTo],
+		["sameas", (a, b) => a.type === b.type && a.value === b.value],
 	]);
 
 	tests: ReadonlyMap<string, (...value: AnyRuntimeValue[]) => boolean> = Environment.TESTS;
@@ -895,6 +896,15 @@ function isNumericLikeValue(value: AnyRuntimeValue): value is NumericLikeValue {
 
 function getNumericValue(value: NumericLikeValue): number {
 	return value instanceof BooleanValue ? Number(value.value) : value.value;
+}
+
+/**
+ * The `eq` and `equalto` tests. As in Python, booleans are equal to the numbers 0 and 1.
+ */
+function isEqualTo(a: AnyRuntimeValue, b: AnyRuntimeValue): boolean {
+	return isNumericLikeValue(a) && isNumericLikeValue(b)
+		? getNumericValue(a) === getNumericValue(b)
+		: a.type === b.type && a.value === b.value;
 }
 
 /**
@@ -1133,9 +1143,12 @@ function findAccessedSpecialMacroArguments(parameters: Parameter[], body: Statem
 				visitFilter(expression.filter);
 				return;
 			}
-			case "TestExpression":
-				visit((node as TestExpression).operand);
+			case "TestExpression": {
+				const expression = node as TestExpression;
+				visit(expression.operand);
+				visit(expression.args);
 				return;
+			}
 			case "SelectExpression": {
 				const expression = node as SelectExpression;
 				visit(expression.test);
@@ -1835,15 +1848,17 @@ export class Interpreter {
 	private evaluateTestExpression(node: TestExpression, environment: Environment): BooleanValue {
 		// For now, we only support the built-in tests
 		// https://jinja.palletsprojects.com/en/3.0.x/templates/#list-of-builtin-tests
-		//
-		// TODO: Add support for non-identifier tests. e.g., divisibleby(number)
 		const operand = this.evaluate(node.operand, environment);
 
 		const test = environment.tests.get(node.test.value);
 		if (!test) {
 			throw new Error(`Unknown test: ${node.test.value}`);
 		}
-		const result = test(operand);
+		const args = this.evaluateCallArguments(node.args, environment);
+		if (args.length !== Math.max(test.length - 1, 0) || args.at(-1) instanceof KeywordArgumentsValue) {
+			throw new Error(`Invalid arguments for test: ${node.test.value}`);
+		}
+		const result = test(operand, ...args);
 		return new BooleanValue(node.negate ? !result : result);
 	}
 

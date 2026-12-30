@@ -35,6 +35,9 @@ import {
 
 type ArgumentListMode = "call" | "parameters";
 
+// Keywords that can follow a test (e.g., `x is defined and y`), so they never start its argument
+const KEYWORDS_AFTER_TEST = new Set(["and", "or", "if", "else", "is", "in", "not"]);
+
 /**
  * Generate the Abstract Syntax Tree (AST) from a list of tokens.
  * Operator precedence can be found here: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Operator_precedence#table
@@ -651,14 +654,28 @@ export function parse(tokens: Token[]): Program {
 				++current; // consume not
 			}
 
-			const filter = parsePrimaryExpression();
-			if (!(filter instanceof Identifier)) {
+			const test = parsePrimaryExpression();
+			if (!(test instanceof Identifier)) {
 				throw new SyntaxError(`Expected identifier for the test`);
 			}
-			// TODO: Add support for non-identifier tests
-			operand = new TestExpression(operand, negate, filter);
+			operand = new TestExpression(operand, negate, test, parseTestArguments());
 		}
 		return operand;
+	}
+
+	function parseTestArguments(): Expression[] {
+		if (is(TOKEN_TYPES.OpenParen)) {
+			// e.g., x is sameas(true)
+			return parseArgs("call");
+		}
+		// A single argument can be passed without parentheses, e.g., x is sameas true
+		const hasArgument = is(TOKEN_TYPES.Identifier)
+			? !KEYWORDS_AFTER_TEST.has(tokens[current].value)
+			: is(TOKEN_TYPES.NumericLiteral) ||
+				is(TOKEN_TYPES.StringLiteral) ||
+				is(TOKEN_TYPES.OpenSquareBracket) ||
+				is(TOKEN_TYPES.OpenCurlyBracket);
+		return hasArgument ? [parseCallMemberExpression()] : [];
 	}
 
 	function parseFilterExpression(): Statement {
