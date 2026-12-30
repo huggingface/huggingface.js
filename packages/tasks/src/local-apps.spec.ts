@@ -398,6 +398,29 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(displayOnModelPage(model)).toBe(false);
 	});
 
+	it("phosphene allowlist and deeplink", async () => {
+		const { displayOnModelPage, deeplink } = LOCAL_APPS.phosphene;
+		const supportedModel: ModelData = {
+			id: "Lightricks/LTX-2.5",
+			tags: [],
+			inference: "",
+		};
+		const unrelatedModel: ModelData = {
+			id: "meta-llama/Llama-3.2-3B-Instruct",
+			tags: ["conversational"],
+			inference: "",
+		};
+
+		expect(displayOnModelPage(supportedModel)).toBe(true);
+		expect(displayOnModelPage({ ...supportedModel, id: "inclusionAI/Ming-Image-0.2-Design" })).toBe(true);
+		expect(displayOnModelPage({ ...supportedModel, id: "ideogram-ai/Ideogram-4.6-dev" })).toBe(true);
+		expect(displayOnModelPage({ ...supportedModel, id: "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice" })).toBe(true);
+		expect(displayOnModelPage({ ...supportedModel, id: "ACE-Music/ACE-Music-V1-Flash" })).toBe(true);
+		expect(displayOnModelPage({ ...supportedModel, id: "m-a-p/YuE2-3B" })).toBe(true);
+		expect(displayOnModelPage(unrelatedModel)).toBe(false);
+		expect(deeplink().href).toBe("https://phosphene.video/download/");
+	});
+
 	it("links as a function", async () => {
 		const model: ModelData = {
 			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
