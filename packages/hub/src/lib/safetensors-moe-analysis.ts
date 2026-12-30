@@ -114,6 +114,25 @@ function hasExpertAxis(name: string, info: TensorInfo, numExperts: number): bool
 	return /\.experts\.mlp\.(?:w1|v1|w2)(?:\.|$)/.test(name) && info.shape[0] % numExperts === 0;
 }
 
+// The caller removed recognized components. Any remaining draft head or
+// lookup table would be charged to every token.
+function isUnresolvedAuxiliaryTensor(name: string): boolean {
+	return (
+		/(?:^|\.)(?:mtp|mtp_module|mtp_layers|dfly_layers)\./.test(name) ||
+		/^(?:model\.)?(?:language_model\.)?layers\.\d+\.enorm\./.test(name) ||
+		/(?:^|\.)(?:ngram_embeddings?|engram\.(?:embed|embedding|table)|engram_layer\.multi_head_embedding)\./.test(name)
+	);
+}
+
+/** Fused gate/up projections contain two matrices. */
+function getProjectionMatrixCount(name: string): 1 | 2 | undefined {
+	const projection = /\.(w[123]|w13|(?:gate_up|gate|up|down)_proj)(?:[._]weight)?(?:_packed|_blocks)?$/.exec(name)?.[1];
+	if (!projection) {
+		return undefined;
+	}
+	return projection === "gate_up_proj" || projection === "w13" ? 2 : 1;
+}
+
 /** Splits per-tensor counts into routed experts and the rest; `undefined` if no known MoE layout. */
 export function computeMoeInfo(
 	tensorCounts: Iterable<[TensorName, TensorInfo, number]>,
@@ -131,13 +150,7 @@ export function computeMoeInfo(
 	const { projectionSize, numExperts } = moeConfig;
 
 	for (const [name, info, count] of tensorCounts) {
-		// Recognized components were removed by the caller. A remaining draft
-		// head or lookup table would be charged to every token.
-		if (
-			/(?:^|\.)(?:mtp|mtp_module|mtp_layers|dfly_layers)\./.test(name) ||
-			/^(?:model\.)?(?:language_model\.)?layers\.\d+\.enorm\./.test(name) ||
-			/(?:^|\.)(?:ngram_embeddings?|engram\.(?:embed|embedding|table)|engram_layer\.multi_head_embedding)\./.test(name)
-		) {
+		if (isUnresolvedAuxiliaryTensor(name)) {
 			return undefined;
 		}
 		total += count;
@@ -154,19 +167,16 @@ export function computeMoeInfo(
 			return undefined;
 		}
 		// A projection with the wrong expert axis must not fall through to alwaysActive.
-		const projection = /\.(w[123]|w13|(?:gate_up|gate|up|down)_proj)(?:[._]weight)?(?:_packed|_blocks)?$/.exec(name);
+		const matrices = getProjectionMatrixCount(name);
 		if (expertIndex === null && !hasExpertAxis(name, info, numExperts)) {
-			if (projection) {
+			if (matrices) {
 				return undefined;
 			}
 			continue;
 		}
-		if (projection && projectionSize) {
-			// Compare logical counts after unpacking. A fused gate/up has two matrices.
-			const matrices = projection[1] === "gate_up_proj" || projection[1] === "w13" ? 2 : 1;
-			if (count !== projectionSize * matrices * (expertIndex === null ? numExperts : 1)) {
-				return undefined;
-			}
+		// Compare logical counts after unpacking.
+		if (matrices && projectionSize && count !== projectionSize * matrices * (expertIndex === null ? numExperts : 1)) {
+			return undefined;
 		}
 		routedExpert += count;
 		if (expertIndex !== null) {

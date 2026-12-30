@@ -701,6 +701,27 @@ describe("parseSafetensorsMetadata", () => {
 			assert.strictEqual(moe?.active, 24);
 		});
 
+		it.each([
+			["modelopt", "model.k_proj.k_scale", "F32", true],
+			["modelopt", "model.sk_proj.k_scale", "F32", false],
+			["modelopt_mixed", "model.v_proj.v_scale", "F32", true],
+			["modelopt_mixed", "model.w1_weight_amax", "BF16", false],
+			["modelopt_mixed", "model.w1_weight_scale", "BF16", true],
+			["fp8", "model.w1_weight_scale", "BF16", true],
+			["fp8", "model.w1_weight_amax", "F32", false],
+			["compressed-tensors", "model.experts.gate_up_proj_scale", "BF16", true],
+			["compressed-tensors", "model.experts.other_down_proj_scale", "BF16", false],
+			["compressed-tensors", "model.shared_experts.down_proj_scale", "BF16", false],
+			["nvfp4", "model.scales_swizzled", "U8", true],
+			["nvfp4", "model.scales_swizzled", "F32", false],
+			["nvfp4", "model.other_scales_swizzled", "U8", false],
+			["mxfp4", "model.down_proj_scale", "U8", true],
+			["mxfp4", "model.down_proj_scale", "BF16", false],
+		] as const)("checks %s auxiliary tensor boundaries for %s (%s)", (quant_method, name, dtype, skip) => {
+			const counts = computeNumOfParamsByDtypeSingleFile({ [name]: tensor(dtype, 1) }, { quant_method });
+			assert.strictEqual(counts[dtype] === undefined, skip);
+		});
+
 		it("keeps ModelOpt indices and excludes calibration state", async () => {
 			const { parameterCount } = await parse(
 				{

@@ -97,15 +97,32 @@ const QUANTIZATION_AUXILIARY_SUFFIXES = [
 	"weight_g_idx",
 ];
 
-/** MXFP4 block scales: `..._scales` in gpt-oss, `..._scale` elsewhere. Underscore-joined, so the suffix list above misses them. */
-const MXFP4_SCALES_SUFFIXES = ["_scales", "_scale"];
+interface AuxiliaryTensorRule {
+	/** Match the full tensor name, including the leading dot or underscore. */
+	suffixes: readonly string[];
+	dtype?: Dtype;
+	routedExpertOnly?: boolean;
+}
 
-/**
- * Underscore-joined scale names ModelOpt uses for fused expert tensors (see `shouldSkipTensor`).
- * Some fp8 checkpoints use the same naming, e.g. `model.llm.layers.0.mlp.experts.w1_weight_scale`
- * in thinkingmachines/Inkling-2-Small-MXFP8 (one UE8M0 exponent per 32 weights stored as `U8`).
- */
-const MODELOPT_FUSED_SCALE_SUFFIXES = ["_weight_scale", "_weight_scale_2", "_input_scale"];
+// Fused expert scales share the tensor's name, e.g. experts.w1_weight_scale.
+const FUSED_SCALES: AuxiliaryTensorRule = { suffixes: ["_weight_scale", "_weight_scale_2", "_input_scale"] };
+const MODELOPT_AUXILIARIES: AuxiliaryTensorRule[] = [
+	FUSED_SCALES,
+	{
+		dtype: "F32",
+		suffixes: [".k_proj.k_scale", ".v_proj.v_scale", "_weight_amax", "_weight_outer_scale_denominator"],
+	},
+];
+
+const AUXILIARIES_BY_METHOD = new Map<string, readonly AuxiliaryTensorRule[]>([
+	["modelopt", MODELOPT_AUXILIARIES],
+	["modelopt_mixed", MODELOPT_AUXILIARIES],
+	["fp8", [FUSED_SCALES]],
+	// Preserve learnable scales stored in other dtypes.
+	["mxfp4", [{ dtype: "U8", suffixes: ["_scales", "_scale"] }]],
+	["nvfp4", [{ dtype: "U8", suffixes: [".scales_swizzled"] }]],
+	["compressed-tensors", [{ routedExpertOnly: true, suffixes: [".gate_up_proj_scale", ".down_proj_scale"] }]],
+]);
 
 /**
  * bitsandbytes keeps its double-quantization state beside each 4-bit weight: `absmax` (one value
@@ -1725,6 +1742,14 @@ function getTensorSuffix(tensorName: string): string {
 	return lastDotIndex === -1 ? tensorName : tensorName.slice(lastDotIndex + 1);
 }
 
+function matchesAuxiliaryRule(tensorName: string, dtype: Dtype, rule: AuxiliaryTensorRule): boolean {
+	return (
+		(!rule.dtype || rule.dtype === dtype) &&
+		(!rule.routedExpertOnly || isRoutedExpertTensor(tensorName)) &&
+		rule.suffixes.some((suffix) => tensorName.endsWith(suffix))
+	);
+}
+
 function shouldSkipTensor(
 	tensorName: string,
 	dtype: Dtype,
@@ -1740,60 +1765,25 @@ function shouldSkipTensor(
 		return false;
 	}
 	// Scales / zero-points accompanying quantized weights are bookkeeping, not parameters.
-	if (QUANTIZATION_AUXILIARY_SUFFIXES.includes(getTensorSuffix(tensorName))) {
+	const suffix = getTensorSuffix(tensorName);
+	if (QUANTIZATION_AUXILIARY_SUFFIXES.includes(suffix)) {
 		return true;
 	}
 	const quantMethod = getQuantizationMethod(quantConfig);
+	if (!quantMethod) {
+		return false;
+	}
 
 	if (quantMethod === MLX_QUANTIZATION_METHOD && isQuantizedTensor(tensorName, quantConfig, mlxQuantizedModules)) {
-		const suffix = getTensorSuffix(tensorName);
 		const mode = getMlxQuantizationParameters(tensorName, quantConfig)?.mode;
 		return suffix === "scales" || (suffix === "biases" && mode === "affine");
 	}
-
-	/// U8-gated, so a learnable `*_scale` in another architecture is left alone
-	if (quantMethod === "mxfp4") {
-		const suffix = getTensorSuffix(tensorName);
-		return dtype === "U8" && MXFP4_SCALES_SUFFIXES.some((s) => suffix.endsWith(s));
-	}
-
-	if (
-		quantMethod === "compressed-tensors" &&
-		isRoutedExpertTensor(tensorName) &&
-		/\.(?:gate_up|down)_proj_scale$/.test(tensorName)
-	) {
-		return true;
-	}
-	if (quantMethod === "nvfp4" && dtype === "U8" && tensorName.endsWith(".scales_swizzled")) {
-		return true;
-	}
-	// ModelOpt and some fp8 checkpoints name the scales of fused (3D) expert tensors after the tensor
-	// itself, e.g. `…experts.gate_up_proj_weight_scale` / `…experts.w1_weight_scale`, so the
-	// dot-separated suffix check above can't see them.
-	if (quantMethod === "modelopt" || quantMethod === "modelopt_mixed" || quantMethod === "fp8") {
-		const suffix = getTensorSuffix(tensorName);
-		return (
-			MODELOPT_FUSED_SCALE_SUFFIXES.some((s) => suffix.endsWith(s)) ||
-			(dtype === "F32" &&
-				quantMethod !== "fp8" &&
-				(tensorName.endsWith(".k_proj.k_scale") ||
-					tensorName.endsWith(".v_proj.v_scale") ||
-					suffix.endsWith("_weight_amax") ||
-					suffix.endsWith("_weight_outer_scale_denominator")))
-		);
-	}
-
 	if (quantMethod === "bitsandbytes") {
-		const bnbSuffix = getTensorSuffix(tensorName);
-		return BITSANDBYTES_AUXILIARY_SUFFIXES.includes(bnbSuffix) || bnbSuffix.startsWith(BITSANDBYTES_QUANT_STATE_PREFIX);
+		return BITSANDBYTES_AUXILIARY_SUFFIXES.includes(suffix) || suffix.startsWith(BITSANDBYTES_QUANT_STATE_PREFIX);
+	}
+	if (quantMethod === "gptq" || quantMethod === "awq") {
+		return isQuantizedTensor(tensorName, quantConfig) && GPTQ_AWQ_AUXILIARY_SUFFIXES.includes(suffix);
 	}
 
-	if (quantMethod !== "gptq" && quantMethod !== "awq") {
-		return false;
-	}
-	if (!isQuantizedTensor(tensorName, quantConfig)) {
-		return false;
-	}
-	const suffix = getTensorSuffix(tensorName);
-	return suffix !== GPTQ_QWEIGHT_SUFFIX && GPTQ_AWQ_AUXILIARY_SUFFIXES.includes(suffix);
+	return AUXILIARIES_BY_METHOD.get(quantMethod)?.some((rule) => matchesAuxiliaryRule(tensorName, dtype, rule)) ?? false;
 }
