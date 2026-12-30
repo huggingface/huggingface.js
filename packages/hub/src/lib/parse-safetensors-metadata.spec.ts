@@ -668,6 +668,309 @@ describe("parseSafetensorsMetadata", () => {
 		});
 	});
 
+	describe("logical parameters across checkpoint formats", () => {
+		const tensor = (dtype: Dtype, ...shape: number[]): TensorInfo => ({ dtype, shape, data_offsets: [0, 0] });
+		const parse = (header: SafetensorsFileHeader, config: Record<string, unknown>) =>
+			parseSafetensorsMetadata({
+				repo: "user/test",
+				path: "model.safetensors",
+				computeParametersCount: true,
+				fetch: fetchForFile(header, 0, config),
+			});
+		const routing = { num_experts: 2, num_experts_per_tok: 1 };
+
+		it.each([
+			["weight", { quant_method: "quark", global_quant_config: { weight: { dtype: "fp4" } } }],
+			[
+				"weight",
+				{ quant_method: "modelopt_mixed", quantized_layers: { "model.mlp.experts": { quant_algo: "NVFP4" } } },
+			],
+			["weight_packed", { quant_method: "mxfp8", moe_quant_algo: "NVFP4" }],
+		] as const)("counts two FP4 values per byte for %s with %j", async (suffix, quantization_config) => {
+			const { parameterCount, moe } = await parse(
+				{
+					[`model.mlp.experts.0.w1.${suffix}`]: tensor("U8", 4, 2),
+					[`model.mlp.experts.1.w1.${suffix}`]: tensor("U8", 4, 2),
+					"model.mlp.experts.1.w1.weight_scale": tensor("F32", 1),
+					"model.engram_layer.lookup_table": tensor("I32", 3),
+					"model.mlp.shared_experts.w1.weight": tensor("BF16", 5),
+				},
+				{ ...routing, quantization_config },
+			);
+			assert.deepStrictEqual(parameterCount, { U8: 32, I32: 3, BF16: 5 });
+			assert.strictEqual(moe?.active, 24);
+		});
+
+		it("keeps ModelOpt indices and excludes calibration state", async () => {
+			const { parameterCount } = await parse(
+				{
+					"model.mlp.experts.w13_weight": tensor("U8", 2, 4, 2),
+					"model.mlp.experts.w13_weight_amax": tensor("F32", 2),
+					"model.mlp.experts.w13_weight_outer_scale_denominator": tensor("F32", 1),
+					"model.k_proj.k_scale": tensor("F32", 1),
+					"model.engram_layer.lookup_table": tensor("I32", 7),
+				},
+				{ quantization_config: { quant_method: "modelopt", quant_algo: "NVFP4" } },
+			);
+			assert.deepStrictEqual(parameterCount, { U8: 32, I32: 7 });
+		});
+
+		it("uses an unambiguous packed group for fused Hy experts and DFly projections", async () => {
+			const quantization_config = {
+				quant_method: "compressed-tensors",
+				format: "mixed-precision",
+				config_groups: {
+					linear: { format: "float-quantized", weights: { num_bits: 8 } },
+					experts: {
+						format: "pack-quantized",
+						weights: { num_bits: 4 },
+						targets: ["re:.*experts\\.\\d+\\.down_proj$"],
+					},
+				},
+			};
+			const result = await parse(
+				{
+					"model.mlp.experts.down_proj_packed": tensor("I32", 2, 4, 1),
+					"model.mlp.experts.down_proj_scale": tensor("BF16", 2, 4, 1),
+					"model.dfly_layers.0.proj.weight_packed": tensor("I32", 4, 1),
+					"model.mlp.gate.weight": tensor("BF16", 4),
+				},
+				{ ...routing, dfly_num_hidden_layers: 1, quantization_config },
+			);
+			assert.deepStrictEqual(result.parameterCount, { I32: 96, BF16: 4 });
+			assert.deepStrictEqual(result.parameterCountByComponent, { dfly: 32 });
+			assert.strictEqual(result.moe?.active, 36);
+			const mixed = {
+				...quantization_config,
+				config_groups: {
+					...quantization_config.config_groups,
+					other: { format: "pack-quantized", weights: { num_bits: 2 } },
+				},
+			};
+			assert.strictEqual(getQuantizationMultiplier("unknown.weight_packed", "I32", mixed), 1);
+		});
+
+		it("counts FITQ v2 tiles independently of bit rate, including row-packed Engram tables", async () => {
+			const result = await parse(
+				{
+					"layers.0.ffn.experts.0.down.streams": tensor("U32", 2, 3, 28),
+					"layers.0.ffn.experts.0.down.s_row": tensor("F32", 48),
+					"layers.0.ffn.experts.1.down.streams": tensor("U32", 2, 3, 32),
+					"layers.0.ffn.experts.1.down.s_row": tensor("F32", 48),
+					"layers.0.ffn.experts.1.down.out_signs": tensor("U32", 2),
+					"layers.0.engram.embed.weight.streams": tensor("U32", 10, 48),
+					"layers.0.engram.embed.weight.scales": tensor("F16", 10),
+					"head.weight.q": tensor("U8", 4, 2),
+					"head.weight.s_row": tensor("F32", 4),
+					"head.weight.out_signs": tensor("U32", 1),
+					__fitq_pad_0: tensor("U8", 128),
+					"L0.in.ffn.signs": tensor("U32", 5),
+				},
+				{
+					text_config: { ...routing, engram_head_dim: 256, engram_num_embeddings: [10] },
+					quantization_config: { quant_method: "fitq", tile_order: "input_major", version: "2.0" },
+				},
+			);
+			assert.deepStrictEqual(result.parameterCount, { U32: 5632, U8: 8 });
+			assert.deepStrictEqual(result.parameterCountByComponent, { engram: 2560 });
+			assert.strictEqual(result.moe?.active, 1544);
+		});
+
+		it("checks EXL3 tile dimensions against both side vectors", async () => {
+			const header = {
+				"proj.trellis": tensor("I16", 2, 3, 40),
+				"proj.suh": tensor("F16", 32),
+				"proj.svh": tensor("F16", 48),
+			};
+			const config = { quantization_config: { quant_method: "exl3" } };
+			assert.deepStrictEqual((await parse(header, config)).parameterCount, { I16: 1536 });
+			assert.deepStrictEqual((await parse({ ...header, "proj.svh": tensor("F16", 4) }, config)).parameterCount, {
+				I16: 240,
+				F16: 36,
+			});
+		});
+
+		it("uses EXL3 side vectors even when they are in a different shard", () => {
+			const headers: SafetensorsFileHeader[] = [
+				{ "mtp.proj.trellis": tensor("I16", 2, 3, 40) },
+				{ "mtp.proj.suh": tensor("F16", 32), "mtp.proj.svh": tensor("F16", 48) },
+			];
+			const tensors = findComponentTensors(headers, { num_mtp_layers: 1 }, { quant_method: "exl3" });
+			assert.deepStrictEqual(computeParameterCountByComponent(tensors), { mtp: 1536 });
+		});
+
+		it("leaves separate thinker and talker routing schedules uncombined", async () => {
+			const result = await parse(
+				{
+					"thinker.model.mlp.experts.down_proj": tensor("BF16", 2, 4, 4),
+					"talker.model.mlp.experts.down_proj": tensor("BF16", 4, 4, 4),
+				},
+				{
+					thinker_config: { text_config: routing },
+					talker_config: { text_config: { num_experts: 4, num_experts_per_tok: 2 } },
+				},
+			);
+			assert.isUndefined(result.moe);
+			assert.deepStrictEqual(result.parameterCount, { BF16: 96 });
+		});
+
+		it("resolves MLX relative overrides and switch_mlp routing under llm_config", async () => {
+			const name = "language_model.model.layers.0.mlp.switch_mlp.down_proj";
+			const result = await parse(
+				{
+					[name + ".weight"]: tensor("U32", 2, 4, 10),
+					[name + ".scales"]: tensor("BF16", 2, 4, 1),
+					[name + ".biases"]: tensor("BF16", 2, 4, 1),
+				},
+				{
+					llm_config: routing,
+					quantization: {
+						bits: 4,
+						group_size: 64,
+						"model.layers.0.mlp.switch_mlp.down_proj": { bits: 5, group_size: 64 },
+					},
+				},
+			);
+			assert.deepStrictEqual(result.parameterCount, { U32: 512 });
+			assert.strictEqual(result.moe?.active, 256);
+		});
+
+		it("decodes MLX module maps and oQh trellis words", async () => {
+			const result = await parse(
+				{
+					"proj.weight": tensor("U32", 4, 6),
+					"proj.scales": tensor("BF16", 4, 1),
+					"proj.biases": tensor("BF16", 4, 1),
+					"other.tq_words": tensor("U32", 2, 7),
+					"other.tq_rscale": tensor("F32", 2),
+				},
+				{
+					omlx_deepseek_v41: { quantized_modules: { proj: { bits: 3, group_size: 64, mode: "affine" } } },
+					omlx_oqh: { tensors: { other: { code: "t3p5" } } },
+				},
+			);
+			assert.deepStrictEqual(result.parameterCount, { U32: 384 });
+		});
+
+		it("recognizes Dory scale layouts and Puli per-row metadata", async () => {
+			const dory = await parse(
+				{
+					"k.weight": tensor("U8", 2, 16),
+					"k.weight_scale": tensor("F8_E4M3", 2, 2),
+					"v.weight": tensor("F8_E4M3", 2, 32),
+					"v.weight_scale": tensor("U8", 2, 1),
+				},
+				{ model_type: "dory2", per_tensor_quantization: { allocation: "quantization_allocation.json" } },
+			);
+			assert.deepStrictEqual(dory.parameterCount, { U8: 64, F8_E4M3: 64 });
+			const puli = await parse(
+				{ "proj.q": tensor("U8", 2, 32), "proj.d": tensor("F16", 64), "proj.s": tensor("F16", 2, 1) },
+				{ model_type: "puli" },
+			);
+			assert.deepStrictEqual(puli.parameterCount, { U8: 128 });
+		});
+		it("excludes Jina FastMTP and validates Ling's undeclared extra layer", async () => {
+			const jina = await parse(
+				{
+					"model.mlp.experts.down_proj": tensor("BF16", 2, 4, 4),
+					"mtp_module.heads.0.eh_proj.weight": tensor("BF16", 4, 8),
+				},
+				{ ...routing, mtp_num_heads: 1 },
+			);
+			assert.deepStrictEqual(jina.parameterCountByComponent, { mtp: 32 });
+			assert.strictEqual(jina.moe?.active, 16);
+			const ling = { text_config: { model_type: "bailing_hybrid", num_hidden_layers: 2 } };
+			const extra = {
+				"model.layers.2.enorm.weight": tensor("BF16", 4),
+				"model.layers.2.hnorm.weight": tensor("BF16", 4),
+				"model.layers.2.eh_proj.weight": tensor("BF16", 4, 8),
+			};
+			assert.deepStrictEqual((await parse(extra, ling)).parameterCountByComponent, { mtp: 40 });
+			assert.isUndefined((await parse(extra, { num_hidden_layers: 2 })).parameterCountByComponent);
+			assert.isUndefined(
+				(await parse({ "model.layers.2.enorm.weight": tensor("BF16", 4) }, ling)).parameterCountByComponent,
+			);
+		});
+
+		it("recognizes the ZynqGPT INT8 table only when its rows add up", async () => {
+			const header = { "engram.table.weight": tensor("I8", 12, 4), "engram.table_scales": tensor("F32", 2) };
+			const config = {
+				engram_tables: [
+					["exact2", [0, 1], 4],
+					["canon", [0, 1, 2], 8],
+				],
+				engram_dim: 4,
+				engram_is_int8: true,
+			};
+			const result = await parse(header, config);
+			assert.deepStrictEqual(result.parameterCountByComponent, { engram: 48 });
+			assert.deepStrictEqual(result.parameterCount, { I8: 48 });
+			assert.isUndefined((await parse(header, { ...config, engram_dim: 8 })).parameterCountByComponent);
+		});
+
+		it("unpacks the preserved MTP branch in NemoChonk FITQ", async () => {
+			const result = await parse(
+				{
+					"mtp_layers.0.experts.0.w1.weight": tensor("U8", 2, 16),
+					"mtp_layers.0.experts.0.w1.weight_scale": tensor("U8", 2, 1),
+					"mtp_linear.weight": tensor("BF16", 4, 8),
+					"mtp_norm_e.weight": tensor("BF16", 4),
+				},
+				{
+					model_type: "mistral_large5",
+					quantization_config: { quant_method: "fitq", tile_order: "input_major", version: "2.0" },
+				},
+			);
+			assert.deepStrictEqual(result.parameterCountByComponent, { mtp: 100 });
+		});
+
+		it("checks the expert axis and keeps shared Ergo projections active", async () => {
+			const header = {
+				"layers.1.feed_forward.down_proj": tensor("U8", 2, 8, 2),
+				"layers.1.feed_forward.down_proj_scale": tensor("U8", 2, 8, 1),
+				"layers.1.feed_forward.expert_output_norm.scale": tensor("F32", 2, 8),
+				"layers.1.feed_forward.shared_down_proj": tensor("BF16", 8, 4),
+			};
+			const config = { ...routing, quantization_config: { quant_method: "mxfp4" } };
+			assert.deepStrictEqual((await parse(header, config)).moe, {
+				numExperts: 2,
+				topK: 1,
+				perExpert: 40,
+				alwaysActive: 32,
+				active: 72,
+				hasSharedExpert: true,
+			});
+			assert.isUndefined((await parse(header, { ...config, num_experts: 3 })).moe);
+			const apex = await parse(
+				{
+					"model.layers.0.mlp.w_gate_up": tensor("BF16", 2, 4, 8),
+					"model.layers.0.mlp.w_down": tensor("BF16", 2, 8, 4),
+				},
+				routing,
+			);
+			assert.strictEqual(apex.moe?.active, 64);
+		});
+
+		it("requires both projections across all MAGI expert heads", async () => {
+			const config = {
+				model_type: "magi2",
+				arch_config: { moe_config: { num_heads: 2, num_experts: 2, top_k: 1 } },
+				quantization_config: { quant_method: "nvfp4", bits: 4 },
+			};
+			const partial = {
+				"block.layers.1.mlp.moe_mlp.W_gate_up.part_0.qweight": tensor("U8", 4, 8, 2),
+				"block.layers.1.mlp.moe_mlp.W_down.part_0.qweight": tensor("U8", 2, 4, 2),
+				"block.layers.1.mlp.moe_mlp.W_down.part_0.scales_swizzled": tensor("U8", 2, 1),
+			};
+			assert.isUndefined((await parse(partial, config)).moe);
+			const complete = await parse(
+				{ ...partial, "block.layers.1.mlp.moe_mlp.W_down.part_1.qweight": tensor("U8", 2, 4, 2) },
+				config,
+			);
+			assert.strictEqual(complete.moe?.active, 96);
+		});
+	});
+
 	describe("MoE active parameter counts", () => {
 		it("uses logical counts for packed stacked experts and excludes quantization metadata", async () => {
 			const fetch = fetchForFile(

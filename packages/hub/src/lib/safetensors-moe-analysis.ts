@@ -1,6 +1,7 @@
 import type { TensorInfo, TensorName } from "./parse-safetensors-metadata";
 
 export interface MoeConfigFields {
+	model_type?: string;
 	/** Mixtral, Qwen-MoE, Llama 4, GPT-OSS... */
 	num_experts_per_tok?: number;
 	/** Alternative spelling */
@@ -27,6 +28,8 @@ export interface MoeModelConfig extends MoeConfigFields {
 	text_config?: MoeConfigFields;
 	/** DBRX */
 	ffn_config?: MoeConfigFields;
+	llm_config?: MoeConfigFields;
+	arch_config?: { moe_config?: { num_experts?: number; top_k?: number; num_heads?: number } };
 }
 
 /**
@@ -52,11 +55,11 @@ function isPositiveSafeInteger(value: unknown): value is number {
 
 function getMoeConfig(
 	config: MoeModelConfig | null,
-): Pick<MoeInfo, "topK" | "numExperts" | "hasSharedExpert"> | undefined {
+): (Pick<MoeInfo, "topK" | "numExperts" | "hasSharedExpert"> & { headCount?: number }) | undefined {
 	if (!config) {
 		return undefined;
 	}
-	const sources = [config, config.text_config, config.ffn_config].filter((source) => source !== undefined);
+	const sources = [config, config.text_config, config.ffn_config, config.llm_config].filter((source) => source != null);
 	for (const source of sources) {
 		const topK = [
 			source.num_experts_per_tok,
@@ -80,6 +83,17 @@ function getMoeConfig(
 			return { topK, numExperts, hasSharedExpert };
 		}
 	}
+	const heads = config.arch_config?.moe_config;
+	if (
+		config.model_type === "magi2" &&
+		isPositiveSafeInteger(heads?.num_experts) &&
+		isPositiveSafeInteger(heads.top_k) &&
+		heads.top_k <= heads.num_experts &&
+		isPositiveSafeInteger(heads.num_heads)
+	) {
+		// Each head routes independently. perExpert sums one slot across all heads.
+		return { numExperts: heads.num_experts, topK: heads.top_k, hasSharedExpert: false, headCount: heads.num_heads };
+	}
 	return undefined;
 }
 
@@ -90,7 +104,23 @@ function getPerExpertIndex(name: string): number | null {
 }
 
 function isRoutedExpertTensor(name: string, info: TensorInfo, numExperts: number, expertIndex: number | null): boolean {
-	if (!name.includes(".experts.") || name.includes("shared_expert")) {
+	if (name.includes("shared_expert")) {
+		return false;
+	}
+	if (info.shape[0] === numExperts) {
+		if (
+			info.shape.length === 3 &&
+			(name.includes(".switch_mlp.") ||
+				/\.mlp\.w_(?:down|gate_up)$/.test(name) ||
+				/\.feed_forward\.(?:up_proj|down_proj)$/.test(name))
+		) {
+			return true;
+		}
+		if (info.shape.length === 2 && name.endsWith(".feed_forward.expert_output_norm.scale")) {
+			return true;
+		}
+	}
+	if (!name.includes(".experts.")) {
 		return false;
 	}
 	if (expertIndex !== null) {
@@ -119,6 +149,8 @@ export function computeMoeInfo(
 	let hasSharedExpert = moeConfig.hasSharedExpert;
 	let hasStackedExperts = false;
 	const perExpertIndices = new Set<number>();
+	const { headCount } = moeConfig;
+	const headParts = new Map<string, { gate_up: number; down: number }>();
 
 	for (const [name, info, count] of tensorCounts) {
 		const expertIndex = getPerExpertIndex(name);
@@ -127,18 +159,36 @@ export function computeMoeInfo(
 			return undefined;
 		}
 		total += count;
-		if (isRoutedExpertTensor(name, info, moeConfig.numExperts, expertIndex)) {
+		const part = headCount && /^(.*\.moe_mlp)\.W_(gate_up|down)\.part_\d+\.qweight$/.exec(name);
+		if (part && info.shape.length === 3) {
+			const layer = headParts.get(part[1]) ?? { gate_up: 0, down: 0 };
+			layer[part[2] === "gate_up" ? "gate_up" : "down"] += info.shape[0];
+			headParts.set(part[1], layer);
+			routedExpert += count;
+			hasStackedExperts = true;
+		} else if (isRoutedExpertTensor(name, info, moeConfig.numExperts, expertIndex)) {
 			routedExpert += count;
 			if (expertIndex === null) {
 				hasStackedExperts = true;
 			} else {
 				perExpertIndices.add(expertIndex);
 			}
-		} else if (name.includes("shared_expert")) {
+		} else if (
+			name.includes("shared_expert") ||
+			/\.(?:feed_forward|mlp)\.shared_(?:gate_up|up|down)_proj(?:\.|$)/.test(name)
+		) {
 			hasSharedExpert = true;
 		}
 	}
 
+	if (headCount) {
+		const expected = headCount * moeConfig.numExperts;
+		for (const { gate_up, down } of headParts.values()) {
+			if (gate_up !== expected || down !== expected) {
+				return undefined;
+			}
+		}
+	}
 	if (routedExpert === 0) {
 		return undefined;
 	}

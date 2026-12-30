@@ -13,6 +13,7 @@ import { sum } from "../utils/sum";
 import { chunk } from "../utils/chunk";
 import { XetBlob } from "../utils/XetBlob";
 import { pathsInfo } from "./paths-info";
+import { packedTensorCounts } from "./safetensors-packed-tensors";
 import { computeMoeInfo } from "./safetensors-moe-analysis";
 import type { MoeConfigFields, MoeInfo, MoeModelConfig } from "./safetensors-moe-analysis";
 
@@ -350,12 +351,12 @@ export type SafetensorsShardedHeaders = Record<FileName, SafetensorsFileHeader>;
 
 /**
  * Parameters of the parts stored beside the main network, included in `parameterCount`.
- * Reported only when `config.json` declares a part and the weights match it.
+ * Detected from the model configuration and the corresponding tensor layout.
  */
 export interface SafetensorsParameterCountByComponent {
 	/** n-gram embedding tables (Qwen, LongCat) */
 	ngram?: number;
-	/** Engram embedding tables (DeepSeek, Tencent Hy) */
+	/** Engram embedding tables (DeepSeek, Tencent Hy, ZynqGPT) */
 	engram?: number;
 	/** Multi-token prediction head */
 	mtp?: number;
@@ -897,9 +898,9 @@ export async function parseSafetensorsMetadata(
 		const header = await parseSingleFile(location.path, params);
 		const paramStats = params.computeParametersCount
 			? (() => {
-					const tensorCounts = [...countParametersByTensor([header], quantConfig, expertDtype)];
+					const tensorCounts = [...countParametersByTensor([header], quantConfig, expertDtype, modelConfig)];
 					const parameterCount = sumByDtype(tensorCounts);
-					const componentTensors = findComponentTensors([header], modelConfig, quantConfig, expertDtype);
+					const componentTensors = componentsFromCounts(tensorCounts, modelConfig);
 					// One shard holds only some of the experts.
 					const isExplicitShard = Boolean(
 						params.path && parseSafetensorsShardFilename(location.path.split("/").at(-1) ?? ""),
@@ -938,14 +939,11 @@ export async function parseSafetensorsMetadata(
 
 		const paramStats = params.computeParametersCount
 			? (() => {
-					const tensorCounts = [...countParametersByTensor(Object.values(shardedMap), quantConfig, expertDtype)];
+					const tensorCounts = [
+						...countParametersByTensor(Object.values(shardedMap), quantConfig, expertDtype, modelConfig),
+					];
 					const parameterCount = sumByDtype(tensorCounts);
-					const componentTensors = findComponentTensors(
-						Object.values(shardedMap),
-						modelConfig,
-						quantConfig,
-						expertDtype,
-					);
+					const componentTensors = componentsFromCounts(tensorCounts, modelConfig);
 					return {
 						parameterCount,
 						parameterCountByComponent: computeParameterCountByComponent(componentTensors),
@@ -972,6 +970,10 @@ export async function parseSafetensorsMetadata(
 
 export interface QuantizationConfig {
 	quant_method?: string;
+	moe_quant_algo?: string;
+	global_quant_config?: { weight?: { dtype?: string } };
+	tile_order?: string;
+	version?: string;
 	/** Routed expert precision when it differs from the main quantizer (e.g. FP4 experts with FP8 attention). */
 	expert_dtype?: string;
 	/**
@@ -1013,6 +1015,10 @@ function getQuantizationMethod(quantConfig: QuantizationConfig | undefined): str
 
 /** `config.json` fields declaring the parts in `SafetensorsParameterCountByComponent`. */
 interface ComponentConfig {
+	model_type?: string;
+	mtp_num_heads?: number;
+	engram_tables?: [string, number[], number][];
+	engram_dim?: number;
 	/** Qwen n-gram table */
 	ngram_vocab_size_base?: number;
 	ple_embed_dim?: number;
@@ -1040,10 +1046,16 @@ interface ComponentConfig {
 }
 
 export interface ModelConfig extends MoeModelConfig {
+	omlx_oqh?: { tensors?: Record<string, { code?: string }> };
+	omlx_deepseek_v41?: { quantized_modules?: MlxQuantizationConfig };
+	per_tensor_quantization?: { allocation?: string };
+	engram_head_dim?: number;
+	engram_is_int8?: boolean;
 	/** Current MLX format, optionally with per-module overrides keyed by module name. */
 	quantization?: MlxQuantizationConfig;
 	quantization_config?: QuantizationConfig | MlxQuantizationConfig;
-	text_config?: Pick<ModelConfig, "expert_dtype" | "quantization" | "quantization_config"> & MoeConfigFields;
+	text_config?: Pick<ModelConfig, "expert_dtype" | "quantization" | "quantization_config" | "engram_head_dim"> &
+		MoeConfigFields;
 	/**
 	 * Some MoEs store their experts at a narrower precision than the rest of the model and declare
 	 * it here, outside `quantization_config` (e.g. DeepSeek-V4). Used as a fallback when the
@@ -1134,7 +1146,7 @@ function hasValidMlxConfiguration(quantConfig: QuantizationConfig & Record<strin
  * recognized `mode` plus a supported bit width is the identifying information.
  */
 function getModelQuantizationConfig(modelConfig: ModelConfig | null): QuantizationConfig | undefined {
-	const mlxConfig = modelConfig?.quantization;
+	const mlxConfig = modelConfig?.quantization ?? modelConfig?.omlx_deepseek_v41?.quantized_modules;
 	const mlxMethod = getQuantizationMethod(mlxConfig);
 	if (
 		mlxConfig &&
@@ -1165,7 +1177,11 @@ function getMlxQuantizationParameters(
 	quantConfig: QuantizationConfig,
 ): MlxQuantizationParameters | undefined {
 	const moduleName = getTensorModuleName(tensorName);
-	const moduleConfig = (quantConfig as QuantizationConfig & Record<string, unknown>)[moduleName];
+	// Multimodal MLX exports can keep overrides relative to the language model.
+	const modules = quantConfig as MlxQuantizationConfig;
+	const moduleConfig =
+		modules[moduleName] ??
+		(moduleName.startsWith("language_model.") ? modules[moduleName.slice("language_model.".length)] : undefined);
 	if (moduleConfig === false) {
 		return undefined;
 	}
@@ -1394,26 +1410,49 @@ export function getQuantizationMultiplier(
 			// -> "model.lm_head") instead of assuming a single global num_bits.
 			const suffixIndex = tensorName.lastIndexOf(".weight");
 			const moduleName = suffixIndex === -1 ? tensorName : tensorName.slice(0, suffixIndex);
-			const group = groups.find((g) => g.targets?.some((target) => matchesCompressedTensorsTarget(target, moduleName)));
-			// `format` is a family, not a constant: "pack-quantized" but also
-			// "mxfp4-pack-quantized", "nvfp4-pack-quantized"... so match the suffix rather
-			// than comparing for equality, which silently skipped every prefixed variant.
-			const format = (group?.format ?? quantConfig.format)?.toLowerCase();
-			if (!format?.endsWith("pack-quantized")) {
-				return 1;
+			const group = groups.find(
+				(g) =>
+					Array.isArray(g?.targets) &&
+					g.targets.some((target) => typeof target === "string" && matchesCompressedTensorsTarget(target, moduleName)),
+			);
+			// Also covers prefixed formats such as "nvfp4-pack-quantized".
+			const format = group?.format ?? quantConfig.format;
+			if (typeof format !== "string" || !format.toLowerCase().endsWith("pack-quantized")) {
+				// Fused projections can have different names from the original targets.
+				// Only infer a width when all packed groups agree and the tensor
+				// explicitly identifies itself as packed.
+				if (group || !tensorName.endsWith("_packed")) {
+					return 1;
+				}
+				const widths = new Set(
+					groups
+						.filter((g) => typeof g?.format === "string" && g.format.toLowerCase().endsWith("pack-quantized"))
+						.map((g) => g.weights?.num_bits ?? bitsFromFormatString(g.format)),
+				);
+				const [bits] = widths;
+				return widths.size === 1 && Number.isInteger(bits) ? packingFactor(dtype, bits) : 1;
 			}
 			const numBits =
 				group?.weights?.num_bits ??
-				groups.find((g) => g.weights?.num_bits)?.weights?.num_bits ??
+				groups.find((g) => g?.weights?.num_bits)?.weights?.num_bits ??
 				// the format string itself carries the width when num_bits is absent
 				bitsFromFormatString(format) ??
 				4;
 			return packingFactor(dtype, numBits);
 		}
 
+		case "quark":
+			return tensorName.endsWith(".weight") && (dtype === "U8" || dtype === "I8")
+				? packingFactor(dtype, bitsFromFormatString(quantConfig.global_quant_config?.weight?.dtype))
+				: 1;
+		case "mxfp8":
+			return isRoutedExpertTensor(tensorName) && tensorName.endsWith(".weight_packed")
+				? packingFactor(dtype, bitsFromFormatString(quantConfig.moe_quant_algo))
+				: 1;
+		case "modelopt_mixed":
 		case "modelopt": {
 			// NVIDIA ModelOpt NVFP4 packs two FP4 weights per U8
-			if (!INTEGER_CONTAINER_BITS[dtype]) {
+			if (!INTEGER_CONTAINER_BITS[dtype] || tensorName.endsWith(".lookup_table")) {
 				return 1;
 			}
 			return packingFactor(dtype, getModelOptWeightBits(tensorName, quantConfig));
@@ -1471,11 +1510,17 @@ function* countParametersByTensor(
 	headers: SafetensorsFileHeader[],
 	quantConfig?: QuantizationConfig,
 	expertDtype?: string,
+	modelConfig?: ModelConfig | null,
 ): Generator<[TensorName, TensorInfo, number]> {
+	const packed = packedTensorCounts(headers, quantConfig, modelConfig);
 	const mlxQuantizedModules = getMlxQuantizedModules(headers, quantConfig);
 	for (const header of headers) {
 		for (const [tensorName, info] of typedEntries(omit(header, "__metadata__"))) {
-			const count = countTensorParameters(tensorName, info, quantConfig, expertDtype, mlxQuantizedModules);
+			const override = packed?.get(tensorName);
+			if (override === 0) {
+				continue;
+			}
+			const count = override ?? countTensorParameters(tensorName, info, quantConfig, expertDtype, mlxQuantizedModules);
 			if (count !== undefined) {
 				yield [tensorName, info, count];
 			}
@@ -1545,6 +1590,19 @@ const LOOKUP_TABLES: Array<{
 			(config.engram_head_dim ?? NaN),
 	},
 	{
+		/// ZynqGPT stores the rows of all tables in one INT8 matrix.
+		component: "engram",
+		pattern: /(?:^|\.)engram\.table\.weight$/,
+		declaredSize: (config) =>
+			Array.isArray(config.engram_tables)
+				? sum(
+						config.engram_tables.map((entry) =>
+							Array.isArray(entry) && Number.isSafeInteger(entry[2]) ? entry[2] : NaN,
+						),
+					) * (config.engram_dim ?? NaN)
+				: NaN,
+	},
+	{
 		/// Tencent Hy
 		component: "engram",
 		pattern: /(?:^|\.)engram_layer\.multi_head_embedding\./,
@@ -1573,7 +1631,7 @@ type ComponentTensors = Map<TensorName, { component: keyof SafetensorsParameterC
 
 /**
  * @internal
- * Tensors of the parts `config.json` declares beside the main network, counted with the
+ * Tensors of the components identified beside the main network, counted with the
  * `parameterCount` rules.
  */
 export function findComponentTensors(
@@ -1583,9 +1641,17 @@ export function findComponentTensors(
 	quantConfig?: QuantizationConfig,
 	expertDtype?: string,
 ): ComponentTensors {
+	return componentsFromCounts(
+		[...countParametersByTensor(headers, quantConfig, expertDtype, modelConfig)],
+		modelConfig,
+	);
+}
+
+function componentsFromCounts(
+	tensors: [TensorName, TensorInfo, number][],
+	modelConfig: object | null,
+): ComponentTensors {
 	const configs = [...walkConfigs(modelConfig)];
-	const tensors = headers.flatMap((header) => typedEntries(omit(header, "__metadata__")));
-	const mlxQuantizedModules = getMlxQuantizedModules(headers, quantConfig);
 
 	const isDspark = configs.some((config) => config.dspark_block_size);
 	/// a count of 0 still names the head: some checkpoints keep its weights
@@ -1606,14 +1672,34 @@ export function findComponentTensors(
 			mtpLayers.set(layer[1], Number(layer[2]));
 		}
 	}
-	const mtpLayerPrefixes = configs.some(
+	// Ling stores an undeclared MTP at exactly the first extra decoder layer.
+	// Require both norms and the fusion projection in that same layer.
+	const ling = configs.find(
+		(config) =>
+			config.model_type === "bailing_hybrid" &&
+			config.num_nextn_predict_layers == null &&
+			Number.isSafeInteger(config.num_hidden_layers),
+	);
+	const lingPrefix = ling && `model.layers.${ling.num_hidden_layers}.`;
+	const lingMtp =
+		lingPrefix &&
+		mtpLayers.size === 1 &&
+		mtpLayers.has(lingPrefix) &&
+		["hnorm.weight", "eh_proj.weight"].every((suffix) => tensors.some(([name]) => name === lingPrefix + suffix));
+	const declaredMtpLayers = configs.some(
 		(config) =>
 			config.num_nextn_predict_layers === mtpLayers.size &&
 			[...mtpLayers.values()].every((index) => index >= (config.num_hidden_layers ?? NaN)),
-	)
-		? [...mtpLayers.keys()]
-		: [];
+	);
+	const mtpLayerPrefixes = lingMtp || declaredMtpLayers ? [...mtpLayers.keys()] : [];
 
+	const fastMtpHeads =
+		configs.find((config) => Number.isSafeInteger(config.mtp_num_heads) && (config.mtp_num_heads ?? 0) > 0)
+			?.mtp_num_heads ?? 0;
+	const hasMistralMtp =
+		configs.some((config) => config.model_type === "mistral_large5") &&
+		tensors.some(([name]) => name.startsWith("mtp_layers.0.")) &&
+		tensors.some(([name]) => name === "mtp_linear.weight");
 	const dflyLayers = new Set<string>();
 	for (const [tensorName] of tensors) {
 		const layer = /(?:^|\.)dfly_layers\.(\d+)\./.exec(tensorName);
@@ -1626,14 +1712,16 @@ export function findComponentTensors(
 	const tableTensors = LOOKUP_TABLES.map(() => new Map<TensorName, number>());
 	const speculatorTensors = new Map<TensorName, number>();
 	const dflyTensors = new Map<TensorName, number>();
-	for (const [tensorName, info] of tensors) {
+	for (const [tensorName, , size] of tensors) {
 		const table = LOOKUP_TABLES.findIndex(({ pattern }) => pattern.test(tensorName));
+		const fastMtp = fastMtpHeads && /^mtp_module\.heads\.(\d+)\./.exec(tensorName);
 		const isSpeculator =
 			(declaresMtp && /(?:^|\.)mtp\./.test(tensorName)) ||
+			(fastMtp && Number(fastMtp[1]) < fastMtpHeads) ||
+			(hasMistralMtp && /^mtp_(?:layers|linear|norm(?:_[eh])?)\./.test(tensorName)) ||
 			mtpLayerPrefixes.some((prefix) => tensorName.startsWith(prefix));
 		const isDfly = hasDfly && /(?:^|\.)dfly_layers\./.test(tensorName);
 		if (table !== -1 || isSpeculator || isDfly) {
-			const size = countTensorParameters(tensorName, info, quantConfig, expertDtype, mlxQuantizedModules) ?? 0;
 			(table !== -1 ? tableTensors[table] : isSpeculator ? speculatorTensors : dflyTensors).set(tensorName, size);
 		}
 	}
@@ -1720,9 +1808,27 @@ function shouldSkipTensor(
 	// ModelOpt and some fp8 checkpoints name the scales of fused (3D) expert tensors after the tensor
 	// itself, e.g. `…experts.gate_up_proj_weight_scale` / `…experts.w1_weight_scale`, so the
 	// dot-separated suffix check above can't see them.
-	if (quantMethod === "modelopt" || quantMethod === "fp8") {
+	if (
+		quantMethod === "compressed-tensors" &&
+		isRoutedExpertTensor(tensorName) &&
+		/\.(?:gate_up|down)_proj_scale$/.test(tensorName)
+	) {
+		return true;
+	}
+	if (quantMethod === "nvfp4" && dtype === "U8" && tensorName.endsWith(".scales_swizzled")) {
+		return true;
+	}
+	if (quantMethod === "modelopt" || quantMethod === "modelopt_mixed" || quantMethod === "fp8") {
 		const suffix = getTensorSuffix(tensorName);
-		return MODELOPT_FUSED_SCALE_SUFFIXES.some((s) => suffix.endsWith(s));
+		return (
+			MODELOPT_FUSED_SCALE_SUFFIXES.some((s) => suffix.endsWith(s)) ||
+			(dtype === "F32" &&
+				quantMethod !== "fp8" &&
+				(tensorName.endsWith(".k_proj.k_scale") ||
+					tensorName.endsWith(".v_proj.v_scale") ||
+					suffix.endsWith("_weight_amax") ||
+					suffix.endsWith("_weight_outer_scale_denominator")))
+		);
 	}
 
 	if (quantMethod === "bitsandbytes") {
