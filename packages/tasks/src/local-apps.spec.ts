@@ -398,6 +398,48 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(displayOnModelPage(model)).toBe(false);
 	});
 
+	it("swarmllm", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS.swarmllm;
+		const model: ModelData = {
+			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
+			tags: ["conversational"],
+			gguf: { total: 1, context_length: 4096 },
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(snippet[0].setup).toContain("https://github.com/enapt/SwarmLLM/releases/latest");
+		expect(snippet[0].content).toEqual("swarmllm get-model bartowski/Llama-3.2-3B-Instruct-GGUF:{{QUANT_TAG}}");
+		expect(snippet[1].content).toContain("swarmllm status");
+		expect(snippet[1].content).toContain("http://localhost:8800/v1");
+	});
+
+	it("swarmllm with a chosen file", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS.swarmllm;
+		const model: ModelData = {
+			id: "unsloth/Qwen3-8B-GGUF",
+			tags: ["conversational"],
+			gguf: { total: 1, context_length: 40960 },
+			inference: "",
+		};
+		const snippet = snippetFunc(model, "Qwen3-8B-UD-Q4_K_XL.gguf");
+
+		expect(snippet[0].content).toEqual("swarmllm get-model unsloth/Qwen3-8B-GGUF:UD-Q4_K_XL");
+	});
+
+	it("swarmllm not shown for an embedding model", async () => {
+		const { displayOnModelPage } = LOCAL_APPS.swarmllm;
+		const model: ModelData = {
+			id: "nomic-ai/nomic-embed-text-v1.5-GGUF",
+			tags: ["feature-extraction"],
+			pipeline_tag: "feature-extraction",
+			gguf: { total: 1, context_length: 2048 },
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(false);
+	});
+
 	it("links as a function", async () => {
 		const model: ModelData = {
 			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
