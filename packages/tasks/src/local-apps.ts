@@ -265,6 +265,38 @@ const snippetLocalAI = (model: ModelData, filepath?: string): LocalAppSnippet[] 
 	];
 };
 
+// Architectures Matricxon can chat with (embedding and forecast-only ones left out).
+const MATRICXON_CHAT_ARCHITECTURES = new Set([
+	"command-r",
+	"falcon",
+	"gemma4",
+	"granite",
+	"granitemoe",
+	"llama",
+	"mistral3",
+	"nemotron_h",
+	"phi2",
+	"qwen2",
+	"qwen3",
+	"qwen35",
+	"starcoder2",
+]);
+
+const isMatricxonModel = (model: ModelData): boolean =>
+	isLlamaCppGgufModel(model) && MATRICXON_CHAT_ARCHITECTURES.has(model.gguf?.architecture ?? "");
+
+const snippetMatricxon = (model: ModelData, filepath?: string): LocalAppSnippet[] => [
+	{
+		title: "Install and run (Linux, macOS)",
+		setup: [
+			"git clone https://github.com/bytepenny-ai/matricxon.git",
+			"cd matricxon",
+			"python3 -m venv .venv && .venv/bin/pip install -r requirements.txt",
+		].join("\n"),
+		content: `scripts/run.sh hf.co/${model.id}${getQuantTag(filepath)}`,
+	},
+];
+
 const snippetVllm = (model: ModelData): LocalAppSnippet[] => {
 	const messages = getModelInputSnippet(model) as ChatCompletionInputMessage[];
 
@@ -675,6 +707,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: isLlamaCppGgufModel,
 		snippet: snippetLocalAI,
+	},
+	matricxon: {
+		prettyLabel: "Matricxon",
+		docsUrl: "https://bytepenny.com/docs/matricxon/overview/",
+		mainTask: "text-generation",
+		displayOnModelPage: isMatricxonModel,
+		snippet: snippetMatricxon,
 	},
 	jan: {
 		prettyLabel: "Jan",
