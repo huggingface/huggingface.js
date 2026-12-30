@@ -2322,10 +2322,10 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 	},
 	"stem-fission": {
 		prettyLabel: "Stem Fission",
-		repoName: "stem-fission",
+		repoName: "Stem Fission",
 		repoUrl: "https://github.com/facebookresearch/stem-fission",
 		filter: false,
-		countDownloads: `path:"stem-fission-v1-Large-encoder-8045edcd.pt" OR path:"stem-fission-v1-Small-encoder-da2aaa09.pt" OR path:"stem-fission-dereverb-v1-Large-encoder-1b0c2502.pt"`,
+		countDownloads: `path:stem-fission-v1-Large-encoder-*.pt OR path:stem-fission-v1-Small-encoder-*.pt OR path:stem-fission-dereverb-v1-Large-encoder-*.pt`,
 	},
 	"strands-decider": {
 		prettyLabel: "Strands Decider",
