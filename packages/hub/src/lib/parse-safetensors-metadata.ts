@@ -185,13 +185,52 @@ function isRoutedExpertTensor(tensorName: string): boolean {
 	return tensorName.includes(".experts.") && !tensorName.includes("shared_experts");
 }
 
+/** Codec tensors that require a dedicated decoder rather than a scalar packing ratio. */
+const UNDECODABLE_PACKED_RE = /\.(?:streams|trellis|tq_words)$/;
+/** Suffixes that explicitly denote packed/quantized integer containers (never 1-per-byte unpacked weights). */
+const PACKED_WEIGHT_SUFFIX_RE = /(?:^|[._])(?:qweight|q|packed|blocks)$/;
+/** Unpacked weight names that still need a known quantization rule when stored in an integer dtype. */
+const WEIGHT_SUFFIX_RE = /(?:^|[._])(?:weight|gate_up_proj|down_proj|w[123]|w13)$/;
+/** Explicit 8-bit integer format/algorithm names (1 value per byte when unpacked). */
+const INT8_FORMAT_RE = /^u?int8(?:_|$)/i;
+/** Native floating-point format names (stored in float dtypes, never integer containers). */
+const NATIVE_FLOAT_FORMAT_RE = /^(?:f|fp|bf|bfloat|float)(?:8|16|32|64)(?:_|$)/i;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+function uniqueValue<T>(values: Iterable<T>): T | undefined {
+	let first: T | undefined;
+	let seen = false;
+	for (const value of values) {
+		if (!seen) {
+			first = value;
+			seen = true;
+		} else if (value !== first) {
+			return undefined;
+		}
+	}
+	return first;
+}
+
 /** Reads a bit width out of a free-form format/dtype string, e.g. `"mxfp4-pack-quantized"` -> 4. */
-function bitsFromFormatString(format: string | undefined): number | undefined {
+function bitsFromFormatString(format: string | null | undefined): number | undefined {
 	if (typeof format !== "string") {
 		return undefined;
 	}
 	const normalized = format.toLowerCase();
 	return SUB_BYTE_FORMAT_BITS.find(([pattern]) => normalized.includes(pattern))?.[1];
+}
+
+function multiplierFromFormatString(dtype: Dtype, format: unknown, isUnpackedByte: boolean): number | undefined {
+	if (typeof format !== "string") {
+		return undefined;
+	}
+	if (isUnpackedByte && INT8_FORMAT_RE.test(format)) {
+		return 1;
+	}
+	return packingFactor(dtype, bitsFromFormatString(format));
 }
 
 /**
@@ -204,11 +243,9 @@ function bitsFromFormatString(format: string | undefined): number | undefined {
  * FP8 layers must not inherit the 4-bit width of the global algorithm.
  */
 function getModelOptAlgorithm(tensorName: string, quantConfig: QuantizationConfig): string | undefined {
-	const moduleName = getTensorModuleName(tensorName);
-
 	const layers = quantConfig.quantized_layers;
-	if (layers && typeof layers === "object") {
-		let target = moduleName;
+	if (isRecord(layers)) {
+		let target = getTensorModuleName(tensorName);
 		while (true) {
 			if (Object.prototype.hasOwnProperty.call(layers, target)) {
 				return layers[target]?.quant_algo;
@@ -960,8 +997,7 @@ function parameterStats(
 	const quantConfig =
 		getModelQuantizationConfig(modelConfig) ?? getModelQuantizationConfig(modelConfig?.text_config ?? null);
 	const expertDtype = modelConfig?.expert_dtype ?? modelConfig?.text_config?.expert_dtype;
-	const tensors: [TensorName, TensorInfo, number][] = [];
-	const { parameterCount, unreliable } = countParameters(headers, quantConfig, expertDtype, tensors);
+	const { parameterCount, unreliable, tensors } = countParameters(headers, quantConfig, expertDtype, !isExplicitShard);
 	const parameterTotal = parseTotalParameters(reportedTotal, sum(Object.values(parameterCount)));
 	if (unreliable) {
 		return { parameterCount, parameterTotal, parameterCountUnreliable: true as const };
@@ -983,7 +1019,9 @@ function parameterStats(
 export interface QuantizationConfig {
 	quant_method?: string;
 	moe_quant_algo?: string;
-	global_quant_config?: { weight?: { dtype?: string } };
+	global_quant_config?: { weight?: { dtype?: string | null } | null };
+	layer_quant_config?: Record<string, { weight?: { dtype?: string | null } | null }>;
+	layer_type_quant_config?: Record<string, { weight?: { dtype?: string | null } | null }>;
 	/** Routed expert precision when it differs from the main quantizer (e.g. FP4 experts with FP8 attention). */
 	expert_dtype?: string;
 	/**
@@ -1000,7 +1038,10 @@ export interface QuantizationConfig {
 	load_in_8bit?: boolean;
 	// compressed-tensors specific
 	format?: string;
-	config_groups?: Record<string, { format?: string; targets?: string[]; weights?: { num_bits?: number } }>;
+	config_groups?: Record<
+		string,
+		{ format?: string | null; targets?: string[]; weights?: { num_bits?: number } | null }
+	>;
 	/**
 	 * compressed-tensors names its exclusion list `ignore` rather than `modules_to_not_convert`,
 	 * using the same `re:`-prefixed target syntax as `config_groups[].targets`.
@@ -1302,8 +1343,7 @@ export function isQuantizedTensor(
 	}
 	// compressed-tensors spells the same concept `ignore`, with `re:`-prefixed targets
 	if (quantConfig.ignore?.length) {
-		const suffixIndex = tensorName.lastIndexOf(".weight");
-		const moduleName = suffixIndex === -1 ? tensorName : tensorName.slice(0, suffixIndex);
+		const moduleName = getCompressedTensorsModuleName(tensorName);
 		if (quantConfig.ignore.some((target) => matchesCompressedTensorsTarget(target, moduleName))) {
 			return false;
 		}
@@ -1358,6 +1398,205 @@ export function getQuantizationMultiplier(...args: Parameters<typeof resolveQuan
 	return resolveQuantizationMultiplier(...args) ?? 1;
 }
 
+function getCompressedTensorsModuleName(tensorName: string): string {
+	const suffixIndex = tensorName.lastIndexOf(".weight");
+	return suffixIndex === -1 ? tensorName : tensorName.slice(0, suffixIndex);
+}
+
+function resolveCompressedTensorsMultiplier(
+	tensorName: string,
+	dtype: Dtype,
+	quantConfig: QuantizationConfig,
+	isUnpackedByte: boolean,
+): number | undefined {
+	const groups = isRecord(quantConfig.config_groups) ? Object.values(quantConfig.config_groups) : [];
+	const moduleName = getCompressedTensorsModuleName(tensorName);
+	const matches = groups.filter(
+		(g) =>
+			Array.isArray(g?.targets) &&
+			g.targets.some((target) => typeof target === "string" && matchesCompressedTensorsTarget(target, moduleName)),
+	);
+	const formatOf = (g: (typeof groups)[number]) => g?.format ?? quantConfig.format;
+	const isPacked = (format: unknown): format is string =>
+		typeof format === "string" && format.toLowerCase().endsWith("pack-quantized");
+	const isInt8 = (format: unknown) => {
+		const normalized = typeof format === "string" ? format.toLowerCase() : undefined;
+		return normalized === "int-quantized" || normalized === "naive-quantized";
+	};
+	const isInt8Group = (g: (typeof groups)[number]) => isInt8(formatOf(g)) && (g?.weights?.num_bits ?? 8) === 8;
+	const packedWidthOf = (g: (typeof groups)[number]) => g?.weights?.num_bits ?? bitsFromFormatString(formatOf(g));
+
+	if (matches.length > 0) {
+		if (isUnpackedByte && matches.every(isInt8Group)) {
+			return 1;
+		}
+		return matches.every((g) => isPacked(formatOf(g)))
+			? packingFactor(dtype, uniqueValue(matches.map(packedWidthOf)))
+			: undefined;
+	}
+
+	// Class targets like "Linear" cannot be matched by name, so establishing 1-per-byte INT8
+	// requires a uniform global INT8 format with no conflicting groups.
+	if (isUnpackedByte && isInt8(quantConfig.format) && groups.every(isInt8Group)) {
+		return 1;
+	}
+
+	// Fused projections can have different names from the original targets.
+	// For an unmatched packed tensor, all candidate packed widths must agree.
+	const hasPackedSuffix = tensorName.endsWith("_packed");
+	if (!hasPackedSuffix && (!isPacked(quantConfig.format) || !groups.every((g) => isPacked(formatOf(g))))) {
+		return undefined;
+	}
+	const packedGroups = groups.filter((g) => isPacked(formatOf(g)));
+	const bits =
+		packedGroups.length > 0 ? uniqueValue(packedGroups.map(packedWidthOf)) : bitsFromFormatString(quantConfig.format);
+	return packingFactor(dtype, bits);
+}
+
+interface QuarkOverrides {
+	exact: Map<string, string | null | undefined>;
+	wildcards: Array<[string, string | null | undefined]>;
+	unmatchable: Array<string | null | undefined>;
+}
+
+const quarkOverridesCache = new WeakMap<QuantizationConfig, QuarkOverrides>();
+
+function getQuarkOverrides(quantConfig: QuantizationConfig): QuarkOverrides {
+	const cached = quarkOverridesCache.get(quantConfig);
+	if (cached) {
+		return cached;
+	}
+	const overrides: QuarkOverrides = { exact: new Map(), wildcards: [], unmatchable: [] };
+	if (isRecord(quantConfig.layer_quant_config)) {
+		for (const [pattern, cfg] of Object.entries(quantConfig.layer_quant_config)) {
+			const weightDtype = cfg?.weight?.dtype;
+			if (/[?[\]]/.test(pattern)) {
+				overrides.unmatchable.push(weightDtype);
+			} else if (pattern.includes("*")) {
+				overrides.wildcards.push([pattern, weightDtype]);
+			} else {
+				overrides.exact.set(pattern, weightDtype);
+			}
+		}
+	}
+	if (isRecord(quantConfig.layer_type_quant_config)) {
+		for (const cfg of Object.values(quantConfig.layer_type_quant_config)) {
+			overrides.unmatchable.push(cfg?.weight?.dtype);
+		}
+	}
+	quarkOverridesCache.set(quantConfig, overrides);
+	return overrides;
+}
+
+function resolveQuarkMultiplier(
+	tensorName: string,
+	dtype: Dtype,
+	quantConfig: QuantizationConfig,
+	isUnpackedByte: boolean,
+): number | undefined {
+	if (!isUnpackedByte || !tensorName.endsWith(".weight")) {
+		return undefined;
+	}
+	const moduleName = getTensorModuleName(tensorName);
+	const { exact, wildcards, unmatchable } = getQuarkOverrides(quantConfig);
+
+	const matched = [
+		...(exact.has(moduleName) ? [exact.get(moduleName)] : []),
+		...wildcards.filter(([pattern]) => globMatch(pattern, moduleName)).map(([, format]) => format),
+	];
+	if (matched.length > 0) {
+		return uniqueValue(matched.map((format) => multiplierFromFormatString(dtype, format, isUnpackedByte)));
+	}
+
+	const global = multiplierFromFormatString(dtype, quantConfig.global_quant_config?.weight?.dtype, isUnpackedByte);
+	if (global === undefined) {
+		return undefined;
+	}
+	// Class-level or unsupported-glob overrides can't be matched by name; allow them only when
+	// they declare a native float dtype (never stored in integer tensors) or agree with global.
+	const conflicts = unmatchable.some(
+		(format) =>
+			format != null &&
+			!(typeof format === "string" && NATIVE_FLOAT_FORMAT_RE.test(format)) &&
+			multiplierFromFormatString(dtype, format, isUnpackedByte) !== global,
+	);
+	return conflicts ? undefined : global;
+}
+
+function resolveMethodMultiplier(
+	tensorName: string,
+	dtype: Dtype,
+	quantConfig: QuantizationConfig,
+	expertDtype: string | undefined,
+	isUnpackedByte: boolean,
+): number | undefined {
+	switch (getQuantizationMethod(quantConfig)) {
+		case MLX_QUANTIZATION_METHOD:
+			// MLX packs quantized weights into U32 containers. `scales` and `biases` are skipped by
+			// shouldSkipTensor; singular `.bias` remains a real model parameter.
+			return dtype === "U32" && getTensorSuffix(tensorName) === "weight"
+				? packingFactor(dtype, getMlxQuantizationParameters(tensorName, quantConfig)?.bits)
+				: undefined;
+
+		case "mxfp4":
+			// Scales are skipped before this, so any remaining U8 is two packed values.
+			return dtype === "U8" ? 2 : undefined;
+
+		case "gptq":
+		case "awq":
+			if (getTensorSuffix(tensorName) === GPTQ_QWEIGHT_SUFFIX) {
+				const bits = quantConfig.bits && quantConfig.bits > 0 ? quantConfig.bits : 4;
+				return Math.max(1, Math.floor(32 / bits));
+			}
+			if (dtype === "U8" && (quantConfig.bits === 4 || quantConfig.bits === 2)) {
+				return 8 / quantConfig.bits;
+			}
+			return isUnpackedByte && quantConfig.bits === 8 ? 1 : undefined;
+
+		case "compressed-tensors":
+			return resolveCompressedTensorsMultiplier(tensorName, dtype, quantConfig, isUnpackedByte);
+
+		case "mxfp8":
+			return isRoutedExpertTensor(tensorName) && tensorName.endsWith(".weight_packed")
+				? packingFactor(dtype, bitsFromFormatString(quantConfig.moe_quant_algo))
+				: undefined;
+
+		case "quark":
+			return resolveQuarkMultiplier(tensorName, dtype, quantConfig, isUnpackedByte);
+
+		case "modelopt_mixed":
+		case "modelopt":
+			return tensorName.endsWith(".lookup_table")
+				? undefined
+				: multiplierFromFormatString(dtype, getModelOptAlgorithm(tensorName, quantConfig), isUnpackedByte);
+
+		case "fp8":
+			// Dense fp8 weights live in F8_* dtypes, but some MoEs store routed experts packed in
+			// I8/U8 (via `expert_dtype` or `store_dtype`). Never apply this to non-expert buffers.
+			return isRoutedExpertTensor(tensorName)
+				? packingFactor(dtype, bitsFromFormatString(quantConfig.expert_dtype ?? expertDtype ?? quantConfig.store_dtype))
+				: undefined;
+
+		case "bitsandbytes":
+			if (quantConfig.load_in_4bit && dtype === "U8") {
+				return 2;
+			}
+			return isUnpackedByte && quantConfig.load_in_8bit ? 1 : undefined;
+
+		case "nvfp4":
+			return dtype === "U8" && quantConfig.bits === 4 ? 2 : undefined;
+
+		default: {
+			// A bit rate alone does not specify the packing of an unknown codec.
+			if (isUnpackedByte && (quantConfig.load_in_8bit || quantConfig.bits === 8)) {
+				return 1;
+			}
+			const packed = quantConfig.format === "packed" && tensorName.endsWith("_packed");
+			return dtype === "U8" && (quantConfig.load_in_4bit || (packed && quantConfig.bits === 4)) ? 2 : undefined;
+		}
+	}
+}
+
 /** One means unpacked, a ratio expands packed weights, and undefined means unknown packing. */
 function resolveQuantizationMultiplier(
 	tensorName: string,
@@ -1369,151 +1608,18 @@ function resolveQuantizationMultiplier(
 	if (!INTEGER_CONTAINER_BITS[dtype]) {
 		return 1;
 	}
-	if (/\.(?:streams|trellis|tq_words)$/.test(tensorName)) {
+	if (UNDECODABLE_PACKED_RE.test(tensorName)) {
 		return undefined;
 	}
+	const isPackedSuffix = PACKED_WEIGHT_SUFFIX_RE.test(tensorName);
 	// Routing indices and other integer buffers need no weight decoder.
-	const fallback = /(?:^|[._])(?:weight|qweight|q|packed|blocks|gate_up_proj|down_proj|w[123]|w13)$/.test(tensorName)
-		? undefined
-		: 1;
+	const fallback = isPackedSuffix || WEIGHT_SUFFIX_RE.test(tensorName) ? undefined : 1;
 	if (!quantConfig || !isQuantizedTensor(tensorName, quantConfig, mlxQuantizedModules)) {
 		return fallback;
 	}
 
-	const byteWeight = INTEGER_CONTAINER_BITS[dtype] === 8 && !tensorName.endsWith("_packed");
-	const quantMethod = getQuantizationMethod(quantConfig);
-	switch (quantMethod) {
-		case MLX_QUANTIZATION_METHOD: {
-			// MLX packs quantized weights into U32 containers. `scales` and `biases` are handled
-			// separately by shouldSkipTensor; singular `.bias` remains a real model parameter.
-			if (dtype !== "U32" || getTensorSuffix(tensorName) !== "weight") {
-				return fallback;
-			}
-			return packingFactor(dtype, getMlxQuantizationParameters(tensorName, quantConfig)?.bits);
-		}
-
-		case "mxfp4":
-			/// scales are skipped before this, so any remaining U8 is two packed values
-			return dtype === "U8" ? 2 : fallback;
-
-		case "gptq":
-		case "awq":
-			if (getTensorSuffix(tensorName) === GPTQ_QWEIGHT_SUFFIX) {
-				const bits = quantConfig.bits && quantConfig.bits > 0 ? quantConfig.bits : 4;
-				return Math.max(1, Math.floor(32 / bits));
-			}
-			if (quantConfig.bits === 4 && dtype === "U8") {
-				return 2;
-			}
-			if (quantConfig.bits === 2 && dtype === "U8") {
-				return 4;
-			}
-			return byteWeight && quantConfig.bits === 8 ? 1 : fallback;
-
-		case "compressed-tensors": {
-			const groups = Object.values(quantConfig.config_groups ?? {});
-			// Mixed-precision models pack different modules at different bit widths
-			// (one config group per width), so resolve the group whose targets
-			// match this tensor's module name (e.g. "model.lm_head.weight_packed"
-			// -> "model.lm_head") instead of assuming a single global num_bits.
-			const suffixIndex = tensorName.lastIndexOf(".weight");
-			const moduleName = suffixIndex === -1 ? tensorName : tensorName.slice(0, suffixIndex);
-			const matches = groups.filter(
-				(g) =>
-					Array.isArray(g?.targets) &&
-					g.targets.some((target) => typeof target === "string" && matchesCompressedTensorsTarget(target, moduleName)),
-			);
-			const [group] = matches;
-			// Also covers prefixed formats such as "nvfp4-pack-quantized".
-			const packed = (format?: string) => typeof format === "string" && format.toLowerCase().endsWith("pack-quantized");
-			const format = group?.format ?? quantConfig.format;
-			// A class target like Linear needs a uniform global format. In a mixed
-			// checkpoint only a matching group can establish one value per byte.
-			if (byteWeight && (format === "int-quantized" || format === "naive-quantized")) {
-				const candidates = group ? matches : groups;
-				const int8 = candidates.every(
-					(g) => (g?.format ?? quantConfig.format) === format && (g?.weights?.num_bits ?? 8) === 8,
-				);
-				return int8 ? 1 : fallback;
-			}
-			if (!packed(format) && (group || !tensorName.endsWith("_packed"))) {
-				return fallback;
-			}
-			if (group) {
-				return packingFactor(dtype, group.weights?.num_bits ?? bitsFromFormatString(format)) ?? fallback;
-			}
-			// Fused projections can have different names from the original targets.
-			// For an unmatched packed tensor, all candidate widths must agree.
-			const widths = new Set(
-				groups
-					.filter((g) => packed(g?.format ?? format))
-					.map((g) => g?.weights?.num_bits ?? bitsFromFormatString(g?.format ?? format)),
-			);
-			const [bits] = widths;
-			if (widths.size === 0) {
-				return packingFactor(dtype, bitsFromFormatString(format)) ?? fallback;
-			}
-			return widths.size === 1 ? (packingFactor(dtype, bits) ?? fallback) : fallback;
-		}
-
-		case "mxfp8":
-			return isRoutedExpertTensor(tensorName) && tensorName.endsWith(".weight_packed")
-				? packingFactor(dtype, bitsFromFormatString(quantConfig.moe_quant_algo))
-				: fallback;
-		case "quark":
-		case "modelopt_mixed":
-		case "modelopt": {
-			if (
-				tensorName.endsWith(".lookup_table") ||
-				(quantMethod === "quark" && (!byteWeight || !tensorName.endsWith(".weight")))
-			) {
-				return fallback;
-			}
-			const format =
-				quantMethod === "quark"
-					? quantConfig.global_quant_config?.weight?.dtype
-					: getModelOptAlgorithm(tensorName, quantConfig);
-			if (byteWeight && typeof format === "string" && /^int8(?:_|$)/i.test(format)) {
-				return 1;
-			}
-			return packingFactor(dtype, bitsFromFormatString(format)) ?? fallback;
-		}
-
-		case "fp8": {
-			// fp8 weights live in F8_* dtypes at one value per byte, so nothing to do for them.
-			// But some fp8 MoEs keep their *experts* narrower still, storing them packed in I8/U8.
-			// `expert_dtype` is in quantization_config for DeepSeek-V4.1, or in the model config
-			// for DeepSeek-V4-Pro. Both declare "fp4", i.e. two weights per byte. MiMo-V2.6 declares
-			// the same packing as `store_dtype: "mxfp4"` in quantization_config instead.
-			// Those experts dominate the parameter count, so missing this halves the total.
-			//
-			// These keys describe the experts and nothing else, so they must not be applied to
-			// every integer tensor in the model: a routing table or other integer bookkeeping would
-			// otherwise be inflated by the packing factor — 8x for an I32 one.
-			if (!isRoutedExpertTensor(tensorName)) {
-				return fallback;
-			}
-			const format = quantConfig.expert_dtype ?? expertDtype ?? quantConfig.store_dtype;
-			return packingFactor(dtype, bitsFromFormatString(format)) ?? fallback;
-		}
-
-		case "bitsandbytes":
-			if (quantConfig.load_in_4bit && dtype === "U8") {
-				return 2;
-			}
-			return byteWeight && quantConfig.load_in_8bit ? 1 : fallback;
-
-		case "nvfp4":
-			return dtype === "U8" && quantConfig.bits === 4 ? 2 : fallback;
-		default: {
-			// A bit rate alone does not specify the packing of an unknown codec.
-			const packed = quantConfig.format === "packed" && tensorName.endsWith("_packed");
-			if (byteWeight && (quantConfig.load_in_8bit || quantConfig.bits === 8)) {
-				return 1;
-			}
-			return dtype === "U8" && (quantConfig.load_in_4bit || (packed && quantConfig.bits === 4)) ? 2 : fallback;
-		}
-	}
+	const isUnpackedByte = INTEGER_CONTAINER_BITS[dtype] === 8 && !isPackedSuffix;
+	return resolveMethodMultiplier(tensorName, dtype, quantConfig, expertDtype, isUnpackedByte) ?? fallback;
 }
 
 /**
@@ -1533,9 +1639,10 @@ function countParameters(
 	headers: SafetensorsFileHeader[],
 	quantConfig?: QuantizationConfig,
 	expertDtype?: string,
-	tensors?: [TensorName, TensorInfo, number][],
+	collectTensors = false,
 ) {
 	const parameterCount: Partial<Record<Dtype, number>> = {};
+	const tensors: [TensorName, TensorInfo, number][] = [];
 	let unreliable = false;
 	const mlxQuantizedModules = getMlxQuantizedModules(headers, quantConfig);
 	for (const header of headers) {
@@ -1544,11 +1651,13 @@ function countParameters(
 			if (result) {
 				unreliable ||= result.unresolved;
 				parameterCount[info.dtype] = (parameterCount[info.dtype] ?? 0) + result.count;
-				tensors?.push([name, info, result.count]);
+				if (collectTensors) {
+					tensors.push([name, info, result.count]);
+				}
 			}
 		}
 	}
-	return { parameterCount, unreliable };
+	return { parameterCount, unreliable, tensors };
 }
 
 /** Parameters a tensor holds, packed weights expanded; `undefined` if none. */

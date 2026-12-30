@@ -799,6 +799,7 @@ describe("parseSafetensorsMetadata", () => {
 		});
 
 		const int8 = { format: "int-quantized", weights: { num_bits: 8 } };
+		const pack4 = { format: "pack-quantized", weights: { num_bits: 4 } };
 		const mixed = {
 			quant_method: "compressed-tensors",
 			format: "mixed-precision",
@@ -814,9 +815,15 @@ describe("parseSafetensorsMetadata", () => {
 				format: int8.format,
 				config_groups: { linear: { ...int8, targets: ["Linear"] } },
 			},
+			{
+				quant_method: "compressed-tensors",
+				format: int8.format,
+				config_groups: { linear: { format: null, weights: { num_bits: 8 }, targets: ["Linear"] } },
+			},
 			{ quant_method: "compressed-tensors", format: "naive-quantized" },
 			mixed,
 			{ quant_method: "quark", global_quant_config: { weight: { dtype: "int8" } } },
+			{ quant_method: "quark", global_quant_config: { weight: { dtype: "uint8" } } },
 			{ quant_method: "modelopt", quant_algo: "INT8_SQ" },
 			{ quant_method: "modelopt_mixed", quantized_layers: { "model.dense": { quant_algo: "INT8" } } },
 			{ quant_method: "bitsandbytes", load_in_8bit: true },
@@ -840,10 +847,145 @@ describe("parseSafetensorsMetadata", () => {
 			["unknown.weight", "I8", { ...mixed, config_groups: { dense: mixed.config_groups.dense } }],
 			["other.weight", "I8", mixed],
 			["dense.weight_packed", "I8", mixed],
+			["dense.weight_blocks", "I8", mixed],
+			["dense.blocks", "U8", { quant_method: "modelopt", quant_algo: "INT8_SQ" }],
+			["dense.packed", "I8", { quant_method: "bitsandbytes", load_in_8bit: true }],
+			["dense.qweight", "U8", { quant_method: "unknown", bits: 8 }],
+			["dense.q", "I8", { quant_method: "compressed-tensors", format: "int-quantized" }],
 			["dense.weight", "I32", mixed],
+			[
+				"dense.weight",
+				"I8",
+				{
+					quant_method: "compressed-tensors",
+					format: "int-quantized",
+					config_groups: { linear: { weights: { num_bits: 4 }, targets: ["Linear"] } },
+				},
+			],
+			[
+				"dense.weight",
+				"I8",
+				{
+					quant_method: "compressed-tensors",
+					format: "mixed-precision",
+					config_groups: {
+						all: { ...pack4, targets: ["re:.*"] },
+						dense: { ...int8, targets: ["model.dense"] },
+					},
+				},
+			],
+			[
+				"dense.weight",
+				"I8",
+				{
+					quant_method: "compressed-tensors",
+					format: "mixed-precision",
+					config_groups: {
+						dense: { ...int8, targets: ["model.dense"] },
+						all: { ...pack4, targets: ["re:.*"] },
+					},
+				},
+			],
+			[
+				"dense.weight_packed",
+				"I32",
+				{
+					quant_method: "compressed-tensors",
+					format: "mixed-precision",
+					config_groups: {
+						all: { ...pack4, targets: ["re:.*"] },
+						dense: { format: "pack-quantized", weights: { num_bits: 2 }, targets: ["model.dense"] },
+					},
+				},
+			],
+			[
+				"unknown.weight",
+				"I8",
+				{
+					quant_method: "compressed-tensors",
+					format: "pack-quantized",
+					config_groups: {
+						a: { ...pack4, targets: ["Linear"] },
+						b: { ...int8, targets: ["model.other"] },
+					},
+				},
+			],
 		] as const)("keeps ambiguous %s (%s) flagged for %j", async (name, dtype, quantization_config) => {
 			const result = await parse({ [`model.${name}`]: tensor(dtype, 4, 4) }, { quantization_config });
 			assert.strictEqual(result.parameterCountUnreliable, true);
+		});
+
+		it("resolves mixed Quark layer overrides and flags conflicting ones", async () => {
+			const mixedQuark = {
+				quant_method: "quark",
+				global_quant_config: { weight: { dtype: "int8" } },
+				layer_quant_config: {
+					"*experts*": { weight: { dtype: "fp4" } },
+					"*self_attn*": { weight: { dtype: "fp8_e4m3" } },
+				},
+				layer_type_quant_config: { Embedding: { weight: { dtype: "fp8_e4m3" } } },
+			};
+			const resolved = await parse(
+				{
+					"model.dense.weight": tensor("I8", 4, 4),
+					"model.self_attn.q_proj.weight": tensor("F8_E4M3", 4, 4),
+					"model.mlp.experts.0.w1.weight": tensor("U8", 4, 2),
+					"model.mlp.experts.1.w1.weight": tensor("U8", 4, 2),
+				},
+				{ ...routing, hidden_size: 4, moe_intermediate_size: 4, quantization_config: mixedQuark },
+			);
+			assert.deepStrictEqual(resolved.parameterCount, { I8: 16, F8_E4M3: 16, U8: 32 });
+			assert.strictEqual(resolved.parameterCountUnreliable, undefined);
+			assert.strictEqual(resolved.moe?.active, 48);
+
+			const reversed = await parse(
+				{
+					"model.dense.weight": tensor("I8", 4, 4),
+					"model.mlp.experts.0.w1.weight": tensor("U8", 4, 2),
+				},
+				{
+					quantization_config: {
+						quant_method: "quark",
+						global_quant_config: { weight: { dtype: "fp4" } },
+						layer_quant_config: { "model.dense": { weight: { dtype: "int8" } } },
+					},
+				},
+			);
+			assert.deepStrictEqual(reversed.parameterCount, { I8: 16, U8: 16 });
+			assert.strictEqual(reversed.parameterCountUnreliable, undefined);
+
+			const fp8OverrideOnInt = await parse(
+				{ "model.self_attn.q_proj.weight": tensor("I8", 4, 4) },
+				{ quantization_config: mixedQuark },
+			);
+			assert.strictEqual(fp8OverrideOnInt.parameterCountUnreliable, true);
+
+			const conflictingGlobs = await parse(
+				{ "model.mlp.down_proj.weight": tensor("U8", 4, 2) },
+				{
+					quantization_config: {
+						quant_method: "quark",
+						global_quant_config: { weight: { dtype: "fp4" } },
+						layer_quant_config: {
+							"*mlp*": { weight: { dtype: "fp4" } },
+							"*down_proj": { weight: { dtype: "int8" } },
+						},
+					},
+				},
+			);
+			assert.strictEqual(conflictingGlobs.parameterCountUnreliable, true);
+
+			const conflictingLayerType = await parse(
+				{ "model.dense.weight": tensor("I8", 4, 4) },
+				{
+					quantization_config: {
+						quant_method: "quark",
+						global_quant_config: { weight: { dtype: "int8" } },
+						layer_type_quant_config: { Linear: { weight: { dtype: "fp4" } } },
+					},
+				},
+			);
+			assert.strictEqual(conflictingLayerType.parameterCountUnreliable, true);
 		});
 
 		it.each(["streams", "trellis", "tq_words", "weight_packed", "qweight", "weight"])(
