@@ -2350,6 +2350,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.supertonic,
 		filter: false,
 	},
+	surghorizon: {
+		prettyLabel: "SurgHorizon",
+		repoName: "SurgHorizon",
+		repoUrl: "https://github.com/CUHK-AIM-Group/SurgHorizon",
+		filter: false,
+		countDownloads: `path:"weights/surghorizon-v1.safetensors"`,
+	},
 	svdtrunc: {
 		prettyLabel: "SVDtrunc",
 		repoName: "SVDtrunc",
