@@ -984,6 +984,8 @@ export interface QuantizationConfig {
 	quant_method?: string;
 	moe_quant_algo?: string;
 	global_quant_config?: { weight?: { dtype?: string } };
+	layer_quant_config?: Record<string, { weight?: { dtype?: string } }>;
+	layer_type_quant_config?: Record<string, { weight?: { dtype?: string } }>;
 	/** Routed expert precision when it differs from the main quantizer (e.g. FP4 experts with FP8 attention). */
 	expert_dtype?: string;
 	/**
@@ -1423,6 +1425,10 @@ function resolveQuantizationMultiplier(
 					Array.isArray(g?.targets) &&
 					g.targets.some((target) => typeof target === "string" && matchesCompressedTensorsTarget(target, moduleName)),
 			);
+			// Overlapping groups leave the width ambiguous.
+			if (matches.length > 1) {
+				return fallback;
+			}
 			const [group] = matches;
 			// Also covers prefixed formats such as "nvfp4-pack-quantized".
 			const packed = (format?: string) => typeof format === "string" && format.toLowerCase().endsWith("pack-quantized");
@@ -1441,6 +1447,10 @@ function resolveQuantizationMultiplier(
 			}
 			if (group) {
 				return packingFactor(dtype, group.weights?.num_bits ?? bitsFromFormatString(format)) ?? fallback;
+			}
+			// An unmatched weight could belong to any group, so they must all be packed.
+			if (!tensorName.endsWith("_packed") && !groups.every((g) => packed(g?.format ?? format))) {
+				return fallback;
 			}
 			// Fused projections can have different names from the original targets.
 			// For an unmatched packed tensor, all candidate widths must agree.
@@ -1465,7 +1475,8 @@ function resolveQuantizationMultiplier(
 		case "modelopt": {
 			if (
 				tensorName.endsWith(".lookup_table") ||
-				(quantMethod === "quark" && (!byteWeight || !tensorName.endsWith(".weight")))
+				(quantMethod === "quark" &&
+					(!byteWeight || !tensorName.endsWith(".weight") || hasConflictingQuarkOverride(quantConfig)))
 			) {
 				return fallback;
 			}
@@ -1473,7 +1484,7 @@ function resolveQuantizationMultiplier(
 				quantMethod === "quark"
 					? quantConfig.global_quant_config?.weight?.dtype
 					: getModelOptAlgorithm(tensorName, quantConfig);
-			if (byteWeight && typeof format === "string" && /^int8(?:_|$)/i.test(format)) {
+			if (byteWeight && typeof format === "string" && /^u?int8(?:_|$)/i.test(format)) {
 				return 1;
 			}
 			return packingFactor(dtype, bitsFromFormatString(format)) ?? fallback;
@@ -1746,6 +1757,20 @@ export function computeParameterCountByComponent(
 function getTensorSuffix(tensorName: string): string {
 	const lastDotIndex = tensorName.lastIndexOf(".");
 	return lastDotIndex === -1 ? tensorName : tensorName.slice(lastDotIndex + 1);
+}
+
+// Per-layer overrides aren't resolved. Float overrides (fp8 attention) aren't stored in integer
+// containers, but any other dtype that differs from the global one makes the packing ambiguous.
+function hasConflictingQuarkOverride(quantConfig: QuantizationConfig): boolean {
+	const globalDtype = quantConfig.global_quant_config?.weight?.dtype?.toLowerCase();
+	return [quantConfig.layer_quant_config, quantConfig.layer_type_quant_config].some((overrides) =>
+		Object.values(overrides ?? {}).some((override) => {
+			const dtype = override?.weight?.dtype?.toLowerCase();
+			return (
+				dtype !== undefined && dtype !== globalDtype && !/^(?:f|fp|bf|bfloat|float)(?:8|16|32|64)(?:_|$)/.test(dtype)
+			);
+		}),
+	);
 }
 
 function matchesAuxiliaryRule(tensorName: string, dtype: Dtype, rule: AuxiliaryTensorRule): boolean {
