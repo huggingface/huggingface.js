@@ -2325,7 +2325,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "Stem Fission",
 		repoUrl: "https://github.com/facebookresearch/stem-fission",
 		filter: false,
-		countDownloads: `path:stem-fission-v1-Large-encoder-*.pt OR path:stem-fission-v1-Small-encoder-*.pt OR path:stem-fission-dereverb-v1-Large-encoder-*.pt`,
+		countDownloads: `path:stem-fission-*-encoder-*.pt`,
 	},
 	"strands-decider": {
 		prettyLabel: "Strands Decider",
