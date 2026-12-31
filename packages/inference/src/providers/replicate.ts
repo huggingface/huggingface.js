@@ -14,10 +14,15 @@
  *
  * Thanks!
  */
-import { InferenceClientProviderOutputError } from "../errors.js";
+import {
+	InferenceClientInputError,
+	InferenceClientProviderApiError,
+	InferenceClientProviderOutputError,
+} from "../errors.js";
 import { isUrl } from "../lib/isUrl.js";
 import type { BodyParams, HeaderParams, OutputType, RequestArgs, UrlParams } from "../types.js";
 import { dataUrlFromBlob } from "../utils/dataUrlFromBlob.js";
+import { delay } from "../utils/delay.js";
 import { omit } from "../utils/omit.js";
 import {
 	TaskProviderHelper,
@@ -30,8 +35,50 @@ import type { ImageToImageArgs } from "../tasks/cv/imageToImage.js";
 import type { AutomaticSpeechRecognitionArgs } from "../tasks/audio/automaticSpeechRecognition.js";
 import type { AutomaticSpeechRecognitionOutput } from "@huggingface/tasks";
 import { base64FromBytes } from "../utils/base64FromBytes.js";
+
 export interface ReplicateOutput {
-	output?: string | string[];
+	output?: string | string[] | Record<string, unknown>;
+}
+
+const REPLICATE_STATUSES = ["starting", "processing", "succeeded", "failed", "canceled", "aborted", "queued"] as const;
+
+type ReplicatePredictionStatus = (typeof REPLICATE_STATUSES)[number];
+
+interface ReplicateAsyncResponse extends ReplicateOutput {
+	id?: string;
+	status?: ReplicatePredictionStatus;
+	error?: unknown;
+	urls?: {
+		get?: string;
+	};
+}
+
+const POLLING_INTERVAL_MS = 500;
+
+function headersInitToRecord(headers?: HeadersInit): Record<string, string> {
+	if (!headers) {
+		return {};
+	}
+	if (headers instanceof Headers) {
+		return Object.fromEntries(headers.entries());
+	}
+	if (Array.isArray(headers)) {
+		return Object.fromEntries(headers);
+	}
+	return { ...headers };
+}
+
+function getErrorMessage(error: unknown): string | undefined {
+	if (!error) {
+		return undefined;
+	}
+	if (typeof error === "string") {
+		return error;
+	}
+	if (typeof error === "object" && "message" in error && typeof error.message === "string") {
+		return error.message;
+	}
+	return undefined;
 }
 
 abstract class ReplicateTask extends TaskProviderHelper {
@@ -56,7 +103,7 @@ abstract class ReplicateTask extends TaskProviderHelper {
 		};
 	}
 	override prepareHeaders(params: HeaderParams, binary: boolean): Record<string, string> {
-		const headers: Record<string, string> = { Authorization: `Bearer ${params.accessToken}`, Prefer: "wait" };
+		const headers: Record<string, string> = { Authorization: `Bearer ${params.accessToken}` };
 		if (!binary) {
 			headers["Content-Type"] = "application/json";
 		}
@@ -69,6 +116,132 @@ abstract class ReplicateTask extends TaskProviderHelper {
 			return `${baseUrl}/v1/predictions`;
 		}
 		return `${baseUrl}/v1/models/${params.model}/predictions`;
+	}
+
+	protected async ensureFinalResponse(
+		response: ReplicateOutput | Blob | ReplicateAsyncResponse,
+		requestUrl?: string,
+		headers?: HeadersInit,
+		signal?: AbortSignal,
+	): Promise<ReplicateOutput | Blob> {
+		if (response instanceof Blob) {
+			return response;
+		}
+
+		if (!response || typeof response !== "object") {
+			return response as ReplicateOutput;
+		}
+
+		const asyncResponse = response as ReplicateAsyncResponse;
+		switch (asyncResponse.status) {
+			case "succeeded":
+				return asyncResponse;
+			case "failed":
+			case "canceled":
+			case "aborted": {
+				const message = getErrorMessage(asyncResponse.error);
+				throw new InferenceClientProviderOutputError(
+					`Replicate prediction ${asyncResponse.status}${message ? `: ${message}` : ""}`,
+				);
+			}
+			case undefined:
+				if ("output" in asyncResponse && asyncResponse.output !== undefined && asyncResponse.output !== null) {
+					return asyncResponse;
+				}
+				throw new InferenceClientProviderOutputError(
+					"Received malformed response from Replicate API: missing status and output",
+				);
+			case "starting":
+			case "processing":
+			case "queued":
+				break;
+			default:
+				throw new InferenceClientProviderOutputError(
+					`Unknown Replicate prediction status: ${String(asyncResponse.status)}`,
+				);
+		}
+
+		if (!requestUrl || !headers) {
+			throw new InferenceClientInputError("Request URL and headers are required to poll Replicate predictions");
+		}
+
+		const pollUrl = this.getPollUrl(asyncResponse, requestUrl);
+		if (!pollUrl) {
+			throw new InferenceClientProviderOutputError(
+				"Received incomplete response from Replicate API: missing polling URL",
+			);
+		}
+
+		const pollHeaders: Record<string, string> = {};
+		for (const [key, value] of Object.entries(headersInitToRecord(headers))) {
+			if (key.toLowerCase() !== "content-type") {
+				pollHeaders[key] = value;
+			}
+		}
+
+		while (true) {
+			await delay(POLLING_INTERVAL_MS, signal);
+			const pollResponse = await fetch(pollUrl, {
+				method: "GET",
+				headers: pollHeaders,
+				signal,
+			});
+
+			if (!pollResponse.ok) {
+				throw new InferenceClientProviderApiError(
+					"Failed to fetch prediction status from Replicate API",
+					{ url: pollUrl, method: "GET" },
+					{
+						requestId: pollResponse.headers.get("x-request-id") ?? "",
+						status: pollResponse.status,
+						body: await pollResponse.text(),
+					},
+				);
+			}
+
+			const prediction = (await pollResponse.json()) as ReplicateAsyncResponse;
+			switch (prediction.status) {
+				case "succeeded":
+					return prediction;
+				case "failed":
+				case "canceled":
+				case "aborted": {
+					const message = getErrorMessage(prediction.error);
+					throw new InferenceClientProviderOutputError(
+						`Replicate prediction ${prediction.status}${message ? `: ${message}` : ""}`,
+					);
+				}
+				case "starting":
+				case "processing":
+				case "queued":
+					continue;
+				default:
+					throw new InferenceClientProviderOutputError(
+						`Unknown Replicate prediction status: ${String(prediction.status)}`,
+					);
+			}
+		}
+	}
+
+	private getPollUrl(response: ReplicateAsyncResponse, requestUrl: string): string | undefined {
+		try {
+			const parsedRequestUrl = new URL(requestUrl);
+			let pollPath: string | undefined;
+			if (response.urls && typeof response.urls === "object" && typeof response.urls.get === "string") {
+				pollPath = new URL(response.urls.get).pathname;
+			} else if (typeof response.id === "string" && response.id.length > 0) {
+				pollPath = `/v1/predictions/${response.id}`;
+			}
+			if (!pollPath) {
+				return undefined;
+			}
+			const baseUrl = `${parsedRequestUrl.protocol}//${parsedRequestUrl.host}${
+				parsedRequestUrl.host === "router.huggingface.co" ? "/replicate" : ""
+			}`;
+			return `${baseUrl}${pollPath}`;
+		} catch {
+			return undefined;
+		}
 	}
 }
 
@@ -91,41 +264,47 @@ export class ReplicateTextToImageTask extends ReplicateTask implements TextToIma
 	override async getResponse(
 		res: ReplicateOutput | Blob,
 		url?: string,
-		headers?: Record<string, string>,
+		headers?: HeadersInit,
 		outputType?: OutputType,
 		signal?: AbortSignal,
 	): Promise<string | Blob | Record<string, unknown>> {
-		void url;
-		void headers;
+		const finalResponse = await this.ensureFinalResponse(res, url, headers, signal);
 
 		// Handle string output
-		if (typeof res === "object" && "output" in res && typeof res.output === "string" && isUrl(res.output)) {
+		if (
+			typeof finalResponse === "object" &&
+			!(finalResponse instanceof Blob) &&
+			"output" in finalResponse &&
+			typeof finalResponse.output === "string" &&
+			isUrl(finalResponse.output)
+		) {
 			if (outputType === "json") {
-				return { ...res };
+				return { ...finalResponse };
 			}
 			if (outputType === "url") {
-				return res.output;
+				return finalResponse.output;
 			}
-			const urlResponse = await fetch(res.output, { signal });
+			const urlResponse = await fetch(finalResponse.output, { signal });
 			const blob = await urlResponse.blob();
 			return outputType === "dataUrl" ? dataUrlFromBlob(blob) : blob;
 		}
 
 		// Handle array output
 		if (
-			typeof res === "object" &&
-			"output" in res &&
-			Array.isArray(res.output) &&
-			res.output.length > 0 &&
-			typeof res.output[0] === "string"
+			typeof finalResponse === "object" &&
+			!(finalResponse instanceof Blob) &&
+			"output" in finalResponse &&
+			Array.isArray(finalResponse.output) &&
+			finalResponse.output.length > 0 &&
+			typeof finalResponse.output[0] === "string"
 		) {
 			if (outputType === "json") {
-				return { ...res };
+				return { ...finalResponse };
 			}
 			if (outputType === "url") {
-				return res.output[0];
+				return finalResponse.output[0];
 			}
-			const urlResponse = await fetch(res.output[0], { signal });
+			const urlResponse = await fetch(finalResponse.output[0], { signal });
 			const blob = await urlResponse.blob();
 			return outputType === "dataUrl" ? dataUrlFromBlob(blob) : blob;
 		}
@@ -149,22 +328,23 @@ export class ReplicateTextToSpeechTask extends ReplicateTask {
 	}
 
 	override async getResponse(
-		response: ReplicateOutput,
-		_url?: string,
-		_headers?: HeadersInit,
+		response: ReplicateOutput | Blob,
+		url?: string,
+		headers?: HeadersInit,
 		_outputType?: undefined,
 		signal?: AbortSignal,
 	): Promise<Blob> {
-		if (response instanceof Blob) {
-			return response;
+		const finalResponse = await this.ensureFinalResponse(response, url, headers, signal);
+		if (finalResponse instanceof Blob) {
+			return finalResponse;
 		}
-		if (response && typeof response === "object") {
-			if ("output" in response) {
-				if (typeof response.output === "string") {
-					const urlResponse = await fetch(response.output, { signal });
+		if (finalResponse && typeof finalResponse === "object") {
+			if ("output" in finalResponse) {
+				if (typeof finalResponse.output === "string") {
+					const urlResponse = await fetch(finalResponse.output, { signal });
 					return await urlResponse.blob();
-				} else if (Array.isArray(response.output)) {
-					const urlResponse = await fetch(response.output[0], { signal });
+				} else if (Array.isArray(finalResponse.output) && typeof finalResponse.output[0] === "string") {
+					const urlResponse = await fetch(finalResponse.output[0], { signal });
 					return await urlResponse.blob();
 				}
 			}
@@ -176,19 +356,35 @@ export class ReplicateTextToSpeechTask extends ReplicateTask {
 export class ReplicateTextToVideoTask extends ReplicateTask implements TextToVideoTaskHelper {
 	override async getResponse(
 		response: ReplicateOutput,
-		_url?: string,
-		_headers?: HeadersInit,
+		url?: string,
+		headers?: HeadersInit,
 		_outputType?: undefined,
 		signal?: AbortSignal,
 	): Promise<Blob> {
+		const finalResponse = await this.ensureFinalResponse(response, url, headers, signal);
 		if (
-			typeof response === "object" &&
-			!!response &&
-			"output" in response &&
-			typeof response.output === "string" &&
-			isUrl(response.output)
+			typeof finalResponse === "object" &&
+			!(finalResponse instanceof Blob) &&
+			!!finalResponse &&
+			"output" in finalResponse &&
+			Array.isArray(finalResponse.output) &&
+			finalResponse.output.length > 0 &&
+			typeof finalResponse.output[0] === "string" &&
+			isUrl(finalResponse.output[0])
 		) {
-			const urlResponse = await fetch(response.output, { signal });
+			const urlResponse = await fetch(finalResponse.output[0], { signal });
+			return await urlResponse.blob();
+		}
+
+		if (
+			typeof finalResponse === "object" &&
+			!(finalResponse instanceof Blob) &&
+			!!finalResponse &&
+			"output" in finalResponse &&
+			typeof finalResponse.output === "string" &&
+			isUrl(finalResponse.output)
+		) {
+			const urlResponse = await fetch(finalResponse.output, { signal });
 			return await urlResponse.blob();
 		}
 
@@ -231,19 +427,20 @@ export class ReplicateAutomaticSpeechRecognitionTask
 
 	override async getResponse(
 		response: ReplicateOutput,
-		_url?: string,
-		_headers?: HeadersInit,
+		url?: string,
+		headers?: HeadersInit,
 		_outputType?: undefined,
 		signal?: AbortSignal,
 	): Promise<AutomaticSpeechRecognitionOutput> {
-		if (typeof response?.output === "string") {
-			return { text: response.output };
+		const finalResponse = (await this.ensureFinalResponse(response, url, headers, signal)) as ReplicateOutput;
+		if (typeof finalResponse?.output === "string") {
+			return { text: finalResponse.output };
 		}
-		if (Array.isArray(response?.output) && typeof response.output[0] === "string") {
-			return { text: response.output[0] };
+		if (Array.isArray(finalResponse?.output) && typeof finalResponse.output[0] === "string") {
+			return { text: finalResponse.output[0] };
 		}
 
-		const out = response?.output as
+		const out = finalResponse?.output as
 			| undefined
 			| {
 					transcription?: string;
@@ -305,31 +502,34 @@ export class ReplicateImageToImageTask extends ReplicateTask implements ImageToI
 
 	override async getResponse(
 		response: ReplicateOutput,
-		_url?: string,
-		_headers?: HeadersInit,
+		url?: string,
+		headers?: HeadersInit,
 		_outputType?: undefined,
 		signal?: AbortSignal,
 	): Promise<Blob> {
+		const finalResponse = await this.ensureFinalResponse(response, url, headers, signal);
 		if (
-			typeof response === "object" &&
-			!!response &&
-			"output" in response &&
-			Array.isArray(response.output) &&
-			response.output.length > 0 &&
-			typeof response.output[0] === "string"
+			typeof finalResponse === "object" &&
+			!(finalResponse instanceof Blob) &&
+			!!finalResponse &&
+			"output" in finalResponse &&
+			Array.isArray(finalResponse.output) &&
+			finalResponse.output.length > 0 &&
+			typeof finalResponse.output[0] === "string"
 		) {
-			const urlResponse = await fetch(response.output[0], { signal });
+			const urlResponse = await fetch(finalResponse.output[0], { signal });
 			return await urlResponse.blob();
 		}
 
 		if (
-			typeof response === "object" &&
-			!!response &&
-			"output" in response &&
-			typeof response.output === "string" &&
-			isUrl(response.output)
+			typeof finalResponse === "object" &&
+			!(finalResponse instanceof Blob) &&
+			!!finalResponse &&
+			"output" in finalResponse &&
+			typeof finalResponse.output === "string" &&
+			isUrl(finalResponse.output)
 		) {
-			const urlResponse = await fetch(response.output, { signal });
+			const urlResponse = await fetch(finalResponse.output, { signal });
 			return await urlResponse.blob();
 		}
 

@@ -16,9 +16,19 @@ interface OutputUrlTextToSpeechGeneration {
 export async function textToSpeech(args: TextToSpeechArgs, options?: Options): Promise<Blob> {
 	const provider = await resolveProvider(args.provider, args.model, args.endpointUrl, options);
 	const providerHelper = getProviderHelper(provider, "text-to-speech");
-	const { data: res } = await innerRequest<Blob | OutputUrlTextToSpeechGeneration>(args, providerHelper, {
-		...options,
-		task: "text-to-speech",
-	});
-	return providerHelper.getResponse(res, undefined, undefined, undefined, options?.signal);
+	const { data: res, requestContext } = await innerRequest<Blob | OutputUrlTextToSpeechGeneration>(
+		args,
+		providerHelper,
+		{
+			...options,
+			task: "text-to-speech",
+		},
+	);
+	return providerHelper.getResponse(
+		res,
+		requestContext.url,
+		requestContext.info.headers as Record<string, string>,
+		undefined,
+		options?.signal,
+	);
 }
