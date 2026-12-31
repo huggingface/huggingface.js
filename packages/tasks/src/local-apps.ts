@@ -546,6 +546,21 @@ const snippetOpenClaw = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	];
 };
 
+const snippetOMega = (model: ModelData): LocalAppSnippet[] => [
+	{
+		title: "Run locally (zero-port)",
+		content: `npx omega-harness run hf:${model.id}`,
+	},
+	{
+		title: "Launch Web UI",
+		content: `npx omega-harness run hf:${model.id} --ui`,
+	},
+	{
+		title: "Run via Hugging Face Inference Router",
+		content: `HF_TOKEN=hf_... npx omega-harness run hf:${model.id} --cloud`,
+	},
+];
+
 const snippetDockerModelRunner = (model: ModelData, filepath?: string): string => {
 	// Only add quant tag for GGUF models, not safetensors
 	const quantTag = isLlamaCppGgufModel(model) ? getQuantTag(filepath) : "";
@@ -818,6 +833,15 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: isToolCallingLocalAgentModel,
 		snippet: snippetOpenClaw,
+	},
+	omega: {
+		prettyLabel: "OMega",
+		docsUrl: "https://github.com/code10/OMega#use-with-hugging-face",
+		mainTask: "text-generation",
+		displayOnModelPage: (model) =>
+			isTransformersModel(model) &&
+			(model.pipeline_tag === "text-generation" || model.pipeline_tag === "image-text-to-text"),
+		snippet: snippetOMega,
 	},
 } satisfies Record<string, LocalApp>;
 
