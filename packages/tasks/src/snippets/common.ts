@@ -1,5 +1,15 @@
 import type { ChatCompletionInputMessage, GenerationParameters } from "../tasks/index.js";
 
+export function shellQuoteArg(arg: string): string {
+	if (arg.length === 0) {
+		return "''";
+	}
+	if (!/[\s"'\\$`!*?#~<>|;&(){}[\]\n\r\t]/.test(arg)) {
+		return arg;
+	}
+	return `'${arg.replace(/'/g, "'\\''")}'`;
+}
+
 export function stringifyMessages(
 	messages: ChatCompletionInputMessage[],
 	opts?: {
