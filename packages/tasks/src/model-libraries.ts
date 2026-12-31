@@ -1234,6 +1234,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"rl_agent_config.json"`,
 	},
+	"lemon-pi": {
+		prettyLabel: "lemon-pi",
+		repoName: "lemon-pi",
+		repoUrl: "https://github.com/noumena-labs/lemon-pi",
+		filter: false,
+		countDownloads: `path_extension:"uma"`,
+	},
 	ltx: {
 		prettyLabel: "LTX-2",
 		repoName: "LTX-2",
