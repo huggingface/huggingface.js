@@ -293,6 +293,14 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		power: 132,
 		releaseYear: 2021,
 	},
+	"RX 6500 XT": {
+		tflops: 11.53,
+		memory: [4, 8],
+		gfxVersion: "gfx1034",
+		msrp: 230,
+		power: 113,
+		releaseYear: 2022,
+	},
 	"RX 6400": {
 		tflops: 7.13,
 		memory: [4],
@@ -332,6 +340,14 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		msrp: 200,
 		power: 130,
 		releaseYear: 2019,
+	},
+	"RX Vega 64": {
+		tflops: 25.33,
+		memory: [8],
+		gfxVersion: "gfx900",
+		msrp: 499,
+		power: 295,
+		releaseYear: 2017,
 	},
 	"Radeon Pro V620": {
 		tflops: 40.55,

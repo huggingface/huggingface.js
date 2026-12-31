@@ -4,6 +4,7 @@ import type { ApiCreateRepoPayload } from "../types/api/api-create-repo";
 import type { CredentialsParams, RepoDesignation, SpaceHardwareFlavor, SpaceSdk } from "../types/public";
 import { base64FromBytes } from "../utils/base64FromBytes";
 import { checkCredentials } from "../utils/checkCredentials";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { fetchWithServerWarnings } from "../utils/serverWarnings";
 
@@ -12,8 +13,11 @@ export async function createRepo(
 		repo: RepoDesignation;
 		/**
 		 * If unset, will follow the organization's default setting. (typically public, except for some Enterprise organizations)
+		 *
+		 * `protected` and `protected-listed` are only supported for Spaces: the code is private but the app is public.
+		 * A `protected` Space is unlisted, a `protected-listed` one is listed on the Hub like a public Space.
 		 */
-		visibility?: "public" | "private" | "protected";
+		visibility?: "public" | "private" | "protected" | "protected-listed";
 		/**
 		 * @deprecated Use {@link visibility} instead.
 		 */
@@ -52,56 +56,55 @@ export async function createRepo(
 		);
 	}
 
-	const res =
-		repoId.type === "bucket"
-			? await fetchWithServerWarnings(params.fetch)(
-					`${params.hubUrl ?? HUB_URL}/api/buckets/${namespace}/${repoName}`,
-					{
-						method: "POST",
-						body: JSON.stringify({
-							visibility,
-							resourceGroupId: params.resourceGroupId,
-						}),
-						headers: {
-							Authorization: `Bearer ${accessToken}`,
-							"Content-Type": "application/json",
-						},
-					},
-				)
-			: await fetchWithServerWarnings(params.fetch)(`${params.hubUrl ?? HUB_URL}/api/repos/create`, {
+	const res = isBucketRepoType(repoId.type)
+		? await fetchWithServerWarnings(params.fetch)(
+				`${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${namespace}/${repoName}`,
+				{
 					method: "POST",
 					body: JSON.stringify({
-						name: repoName,
 						visibility,
-						organization: namespace,
 						resourceGroupId: params.resourceGroupId,
-						license: params.license,
-						...(repoId.type === "space"
-							? {
-									type: "space",
-									sdk: params.sdk ?? "static",
-									hardware: params.hardware,
-								}
-							: {
-									type: repoId.type,
-								}),
-						files: params.files
-							? await Promise.all(
-									params.files.map(async (file) => ({
-										encoding: "base64",
-										path: file.path,
-										content: base64FromBytes(
-											new Uint8Array(file.content instanceof Blob ? await file.content.arrayBuffer() : file.content),
-										),
-									})),
-								)
-							: undefined,
-					} satisfies ApiCreateRepoPayload),
+					}),
 					headers: {
 						Authorization: `Bearer ${accessToken}`,
 						"Content-Type": "application/json",
 					},
-				});
+				},
+			)
+		: await fetchWithServerWarnings(params.fetch)(`${params.hubUrl ?? HUB_URL}/api/repos/create`, {
+				method: "POST",
+				body: JSON.stringify({
+					name: repoName,
+					visibility,
+					organization: namespace,
+					resourceGroupId: params.resourceGroupId,
+					license: params.license,
+					...(repoId.type === "space"
+						? {
+								type: "space",
+								sdk: params.sdk ?? "static",
+								hardware: params.hardware,
+							}
+						: {
+								type: repoId.type,
+							}),
+					files: params.files
+						? await Promise.all(
+								params.files.map(async (file) => ({
+									encoding: "base64",
+									path: file.path,
+									content: base64FromBytes(
+										new Uint8Array(file.content instanceof Blob ? await file.content.arrayBuffer() : file.content),
+									),
+								})),
+							)
+						: undefined,
+				} satisfies ApiCreateRepoPayload),
+				headers: {
+					Authorization: `Bearer ${accessToken}`,
+					"Content-Type": "application/json",
+				},
+			});
 
 	if (!res.ok) {
 		throw await createApiError(res);

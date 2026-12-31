@@ -1,5 +1,6 @@
 import type { CredentialsParams, RepoDesignation } from "../types/public";
 import { checkCredentials } from "../utils/checkCredentials";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { HUB_URL } from "../consts";
 import { createApiError } from "../error";
@@ -98,7 +99,7 @@ export async function pathsInfo(
 
 	const hubUrl = params.hubUrl ?? HUB_URL;
 
-	const revision = repoId.type === "bucket" ? undefined : (params.revision ?? "main");
+	const revision = isBucketRepoType(repoId.type) ? undefined : (params.revision ?? "main");
 	const url = `${hubUrl}/api/${repoId.type}s/${repoId.name}/paths-info${
 		revision ? `/${encodeURIComponent(revision)}` : ""
 	}`;

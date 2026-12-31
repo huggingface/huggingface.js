@@ -732,3 +732,69 @@ export class AutoRouterFeatureExtractionTask extends BaseFeatureExtractionTask {
 		return { ...super.preparePayload(params), model: autoRouterModel(params, this.pinnedProvider) };
 	}
 }
+
+export class AutoRouterZeroShotClassificationTask
+	extends TaskProviderHelper
+	implements ZeroShotClassificationTaskHelper
+{
+	// Some System One providers restrict question keys, so use indices for arbitrary labels.
+	private labels: string[] = [];
+
+	constructor(private readonly pinnedProvider?: string) {
+		super("auto" as InferenceProvider, HF_ROUTER_URL);
+	}
+
+	override makeBaseUrl(params: UrlParams): string {
+		return autoRouterBaseUrl(params, this.baseUrl);
+	}
+
+	makeRoute(): string {
+		return "v1/systemone";
+	}
+
+	preparePayload(params: BodyParams<ZeroShotClassificationInput & BaseArgs>): Record<string, unknown> {
+		const { candidate_labels: labels, hypothesis_template, multi_label, multi_class } = params.args.parameters;
+		this.labels = labels;
+		const multiLabel = multi_label ?? multi_class;
+		const template = hypothesis_template ?? (multiLabel ? "Is this text about {}?" : "{}");
+		const descriptions = labels.map((label) => template.replace("{}", () => label));
+		const questions = multiLabel
+			? Object.fromEntries(descriptions.map((instructions, i) => [i, { type: "noul", instructions }]))
+			: {
+					label: {
+						type: "choice",
+						instructions: "Which label best describes this text?",
+						criteria: Object.fromEntries(labels.map((label, i) => [label, descriptions[i]])),
+					},
+				};
+		return { model: autoRouterModel(params, this.pinnedProvider), state: params.args.inputs, questions };
+	}
+
+	async getResponse(response: {
+		answers: Record<
+			string,
+			| { type: "choice"; choice: string; probabilities?: Record<string, number>; confidence?: number }
+			| { type: "noul"; noul: number }
+			| { type: "refusal" }
+		>;
+	}): Promise<ZeroShotClassificationOutput> {
+		const scores: ZeroShotClassificationOutput = [];
+		for (const [key, answer] of Object.entries(response?.answers ?? {})) {
+			if (answer.type === "choice" && answer.probabilities) {
+				for (const [label, score] of Object.entries(answer.probabilities)) {
+					scores.push({ label, score });
+				}
+			} else if (answer.type === "choice" && typeof answer.confidence === "number") {
+				scores.push({ label: answer.choice, score: answer.confidence });
+			} else if (answer.type === "noul") {
+				scores.push({ label: this.labels[Number(key)], score: answer.noul });
+			} else {
+				throw new InferenceClientProviderOutputError(`No score for System One question '${key}' (${answer.type}).`);
+			}
+		}
+		if (!scores.length || scores.some(({ label, score }) => typeof label !== "string" || typeof score !== "number")) {
+			throw new InferenceClientProviderOutputError("Expected System One classification scores.");
+		}
+		return scores.sort((a, b) => b.score - a.score);
+	}
+}

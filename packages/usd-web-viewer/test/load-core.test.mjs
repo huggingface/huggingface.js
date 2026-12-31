@@ -155,6 +155,34 @@ test("a usdz layer with a compressed file, a zip bomb among them, is refused bef
 	assert.equal(meta.geometryCount, 1);
 }, 5000);
 
+test("a requested variant is selected over the file's own, and one the file lacks is ignored", async () => {
+	const root = `#usda 1.0
+(defaultPrim = "Hand")
+def "Hand" (variants = { string PhysX = "Disabled" }
+  prepend variantSets = "PhysX") {
+  variantSet "PhysX" = { "Disabled" {} "Enabled" (payload = @./physx.usda@) {} }
+}`;
+	const physx = `#usda 1.0\n(defaultPrim = "Hand")\ndef "Hand" { def PhysicsRevoluteJoint "Finger" {} ${QUAD} }`;
+	const s = server({
+		"https://h/root.usda": root,
+		"https://h/physx.usda": physx,
+		"https://h/hand.usdz": storedZip([
+			{ name: "root.usda", data: Buffer.from(root) },
+			{ name: "physx.usda", data: Buffer.from(physx) },
+		]),
+	});
+	const load = async (rootUrl, variants) => {
+		const { scene, meta } = await composeStage({ UsdLoader, fetchBytes: s.fetchBytes, rootUrl, variants });
+		scene.free();
+		return [meta.physics.joints.map((j) => j.path), meta.variantSelections.map((v) => `${v.set}=${v.selection}`)];
+	};
+	for (const url of ["https://h/root.usda", "https://h/hand.usdz"]) {
+		assert.deepEqual(await load(url), [[], ["PhysX=Disabled"]]);
+		assert.deepEqual(await load(url, { PhysX: "Enabled", MuJoCo: "Enabled" }), [["/Hand/Finger"], ["PhysX=Enabled"]]);
+		assert.deepEqual(await load(url, { PhysX: "Missing" }), [[], ["PhysX=Disabled"]]);
+	}
+});
+
 test("layer progress counts each layer once, however many compose rounds fetch it again", async () => {
 	// Each layer is named only inside a variant the one before selects: every round asks for the next.
 	const files = {
@@ -636,25 +664,26 @@ test("preloads do not count toward maxLayers, so a listing longer than maxLayers
 });
 
 test("pinHubRevision pins a Hub root to the commit its branch points at", async () => {
-	const SHA = "a".repeat(40);
-	const requested = [];
-	const request = async (url) => {
-		requested.push(url);
-		return url.includes("/revision/main") ? Response.json({ sha: SHA }) : new Response(null, { status: 404 });
-	};
 	const root = "https://huggingface.co/datasets/nvidia/simready-assets/resolve/main/chair/simready_usd/sm_chair.usd";
-	assert.equal(await pinHubRevision(root, request), root.replace("/main/", `/${SHA}/`));
-	assert.deepEqual(requested, [
-		"https://huggingface.co/api/datasets/nvidia/simready-assets/revision/main?expand%5B%5D=sha",
-	]);
-	// Already a commit, or not on the Hub: no request, URL unchanged.
-	const pinned = root.replace("/main/", `/${SHA}/`);
-	assert.equal(await pinHubRevision(pinned, request), pinned);
-	assert.equal(await pinHubRevision("https://example.com/a.usd", request), "https://example.com/a.usd");
-	assert.equal(requested.length, 1);
-	// A failed lookup leaves the URL as it was.
-	const branch = root.replace("/main/", "/dev/");
-	assert.equal(await pinHubRevision(branch, request), branch);
+	for (const SHA of ["a".repeat(40), "b".repeat(64)]) {
+		const requested = [];
+		const request = async (url) => {
+			requested.push(url);
+			return url.includes("/revision/main") ? Response.json({ sha: SHA }) : new Response(null, { status: 404 });
+		};
+		assert.equal(await pinHubRevision(root, request), root.replace("/main/", `/${SHA}/`));
+		assert.deepEqual(requested, [
+			"https://huggingface.co/api/datasets/nvidia/simready-assets/revision/main?expand%5B%5D=sha",
+		]);
+		// Already a commit, or not on the Hub: no request, URL unchanged.
+		const pinned = root.replace("/main/", `/${SHA}/`);
+		assert.equal(await pinHubRevision(pinned, request), pinned);
+		assert.equal(await pinHubRevision("https://example.com/a.usd", request), "https://example.com/a.usd");
+		assert.equal(requested.length, 1);
+		// A failed lookup leaves the URL as it was.
+		const branch = root.replace("/main/", "/dev/");
+		assert.equal(await pinHubRevision(branch, request), branch);
+	}
 });
 
 test("hubPackageLayers lists the SimReady package of a Hub root, and nothing for other URLs", async () => {

@@ -1,5 +1,5 @@
 import type { SetRequired } from "../../vendor/type-fest/set-required";
-import type { RepoType, SpaceHardwareFlavor, SpaceSdk } from "../public";
+import type { GitRepoType, SpaceHardwareFlavor, SpaceSdk } from "../public";
 import type { ApiCommitFile } from "./api-commit";
 
 export type ApiCreateRepoPayload = {
@@ -9,12 +9,12 @@ export type ApiCreateRepoPayload = {
 	resourceGroupId?: string;
 	template?: string;
 	organization?: string;
-	visibility?: "public" | "private" | "protected";
+	visibility?: "public" | "private" | "protected" | "protected-listed";
 	lfsmultipartthresh?: number;
 	files?: SetRequired<ApiCommitFile, "content">[];
 } & (
 	| {
-			type: Exclude<RepoType, "space">;
+			type: Exclude<GitRepoType, "space">;
 	  }
 	| {
 			type: "space";

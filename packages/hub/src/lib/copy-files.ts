@@ -2,6 +2,7 @@ import type { BucketDesignation, CredentialsParams, RepoDesignation, RepoId } fr
 import { checkCredentials } from "../utils/checkCredentials";
 import { formatBytes } from "../utils/formatBytes";
 import { promisesQueue } from "../utils/promisesQueue";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { eventToGenerator } from "../utils/eventToGenerator";
 import type { CommitOperation, CommitParams } from "./commit";
@@ -304,7 +305,7 @@ export async function* copyFolderIter(
 	const sourceRepoId = toRepoId(params.source.repo);
 	const sourcePath = (params.source.path ?? "").replace(/\/+$/, "");
 	const destinationPrefix = (params.destination.path ?? "").replace(/\/+$/, "");
-	const sourceRevision = sourceRepoId.type === "bucket" ? undefined : (params.source.revision ?? "main");
+	const sourceRevision = isBucketRepoType(sourceRepoId.type) ? undefined : (params.source.revision ?? "main");
 
 	const operations: CommitOperation[] = [];
 	const pendingDownloads: PendingDownload[] = [];
@@ -408,7 +409,7 @@ async function* resolveCopyOperationsIter(
 	for (let i = 0; i < files.length; i++) {
 		const file = files[i];
 		const repoId = toRepoId(file.source.repo);
-		const revision = repoId.type === "bucket" ? undefined : (file.source.revision ?? "main");
+		const revision = isBucketRepoType(repoId.type) ? undefined : (file.source.revision ?? "main");
 		const key = `${repoId.type}\0${repoId.name}\0${revision ?? ""}`;
 
 		let group = groups.get(key);

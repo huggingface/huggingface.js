@@ -53,6 +53,8 @@ export interface ComposeOptions {
 	maxLayers?: number | undefined;
 	/** Mesh instances drawn, PointInstancer placements included; the rest are left out with an `instance-limit` warning. Default 100000. */
 	maxInstances?: number | undefined;
+	/** Variants selected on the default prim, by variant set. */
+	variants?: Readonly<Record<string, string>> | undefined;
 	/**
 	 * Layers likely to be needed: fetched ahead at lower priority, right away if `eager` or else once the root names a
 	 * dependency, charged to `maxLayerBytes` like any layer, and used only if composition asks for them.
@@ -77,6 +79,7 @@ export async function composeStage({
 	maxLayerBytes = DEFAULTS.maxLayerBytes,
 	maxLayers = DEFAULTS.maxLayers,
 	maxInstances = DEFAULTS.maxInstances,
+	variants = {},
 	preload,
 	onProgress = () => {},
 }: ComposeOptions): Promise<{
@@ -89,6 +92,9 @@ export async function composeStage({
 	const root = rootUrl.split(/[?#]/)[0];
 	const urlOf = (path: string) => (path === root ? rootUrl : path);
 	const loader = new UsdLoader();
+	for (const [set, variant] of Object.entries(variants)) {
+		loader.selectVariant(set, variant);
+	}
 	const stats: ComposeStats = {
 		layers: 0,
 		layerBytes: 0,

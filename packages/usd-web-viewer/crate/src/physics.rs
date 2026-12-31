@@ -15,6 +15,7 @@ use openusd_schemas::physics::{self as schema, ParseOptions, desc};
 use openusd_schemas::shade::BindingCache;
 use serde::Serialize;
 
+use crate::coupling::{Coupling, coupling};
 use crate::extract::{Warning, bound_material, token_attr};
 use crate::ser::finite;
 
@@ -148,8 +149,10 @@ pub struct Joint {
     /// in degrees for a revolute joint, meters for a prismatic one, 0 for the others.
     #[serde(serialize_with = "finite")]
     pub rest: f64,
-    /// A PhysX mimic joint: `position + gearing * reference + offset = 0`.
+    /// A PhysX or Newton mimic joint: `position + gearing * reference + offset = 0`.
     pub mimic: Option<Mimic>,
+    /// A one-way drive from another joint; `None` for a joint with a mimic.
+    pub coupling: Option<Coupling>,
     /// `PhysicsDriveAPI` instances: the motors or springs on the joint.
     pub drives: Vec<Drive>,
 }
@@ -238,6 +241,15 @@ pub struct Mimic {
     pub offset: f32,
 }
 
+/// One authored unit of a joint's position in public units: meters for a prismatic joint, else degrees.
+pub(crate) fn position_unit(joint_type: &str, meters_per_unit: f64) -> f64 {
+    if joint_type == "PhysicsPrismaticJoint" {
+        meters_per_unit
+    } else {
+        1.0
+    }
+}
+
 /// A UsdSemantics labels instance: `semantics:labels:<taxonomy>` on a prim.
 #[derive(Serialize)]
 pub struct Label {
@@ -264,6 +276,7 @@ pub struct Reader<'a> {
     bindings: BindingCache,
     /// `Physics…Joint` prims, read in [`Reader::finish`] once every body is known.
     joints: Vec<sdf::Path>,
+    couplings: HashMap<sdf::Path, Coupling>,
     physics: Physics,
     labels: Vec<Label>,
 }
@@ -282,6 +295,7 @@ impl<'a> Reader<'a> {
             body_of: HashMap::new(),
             bindings: BindingCache::default(),
             joints: Vec::new(),
+            couplings: HashMap::new(),
             physics: Physics::default(),
             labels: Vec::new(),
         })
@@ -410,6 +424,12 @@ impl<'a> Reader<'a> {
             && ty.ends_with("Joint")
         {
             self.joints.push(path.clone());
+        } else if ty == Some("OmniGraphNode")
+            && token_attr(prim, "node:type").as_deref()
+                == Some("omni.graph.nodes.WritePrimAttribute")
+            && let Some((target, link)) = coupling(prim, self.meters_per_unit)
+        {
+            self.couplings.insert(target, link);
         }
         Ok(())
     }
@@ -436,7 +456,12 @@ impl<'a> Reader<'a> {
                     None => Ok(None),
                 });
             match read {
-                Ok(Some(joint)) => self.physics.joints.push(joint),
+                Ok(Some(mut joint)) => {
+                    if joint.enabled && joint.mimic.is_none() {
+                        joint.coupling = self.couplings.remove(&path);
+                    }
+                    self.physics.joints.push(joint);
+                }
                 Ok(None) => {}
                 Err(message) => warnings.push(Warning {
                     code: "joint-unreadable",
@@ -634,8 +659,8 @@ impl<'a> Reader<'a> {
             }
             _ => 0.0,
         };
-        let mimic = prim
-            .api_schemas()?
+        let schemas = prim.api_schemas()?;
+        let mimic = schemas
             .iter()
             .find_map(|s| {
                 s.as_str()
@@ -649,17 +674,47 @@ impl<'a> Reader<'a> {
                     .ok()?
                     .into_iter()
                     .next()?;
-                Some(Mimic {
+                Some((
+                    reference,
+                    float(&prim, &format!("physxMimicJoint:{dof}:gearing")).unwrap_or(1.0),
+                    float(&prim, &format!("physxMimicJoint:{dof}:offset")).unwrap_or(0.0),
+                ))
+            })
+            .or_else(|| {
+                // Newton writes the same link as `position = coef0 + coef1 * reference`.
+                let enabled = prim.attribute("newton:mimicEnabled").get::<bool>();
+                if !schemas.iter().any(|s| s.as_str() == "NewtonMimicAPI")
+                    || enabled.ok().flatten() == Some(false)
+                {
+                    return None;
+                }
+                let reference = prim
+                    .relationship("newton:mimicJoint")
+                    .targets()
+                    .ok()?
+                    .into_iter()
+                    .next()?;
+                Some((
+                    reference,
+                    -float(&prim, "newton:mimicCoef1").unwrap_or(1.0),
+                    -float(&prim, "newton:mimicCoef0").unwrap_or(0.0),
+                ))
+            })
+            .map(|(reference, gearing, offset)| {
+                // By the joints' types, whatever the schema instance is named.
+                let reference_type = self
+                    .stage
+                    .prim(&reference)
+                    .ok()
+                    .and_then(|p| p.type_name().ok()?);
+                let unit = position_unit(&ty, m);
+                let reference_unit =
+                    position_unit(reference_type.as_ref().map_or("", |t| t.as_str()), m);
+                Mimic {
                     reference: reference.as_str().to_owned(),
-                    gearing: float(&prim, &format!("physxMimicJoint:{dof}:gearing")).unwrap_or(1.0),
-                    // In the joint's own units: meters for a prismatic joint, whatever the instance is named.
-                    offset: float(&prim, &format!("physxMimicJoint:{dof}:offset"))
-                        .map(|v| match ty.as_str() {
-                            "PhysicsPrismaticJoint" => (v as f64 * m) as f32,
-                            _ => v,
-                        })
-                        .unwrap_or(0.0),
-                })
+                    gearing: (gearing as f64 * unit / reference_unit) as f32,
+                    offset: (offset as f64 * unit) as f32,
+                }
             });
         let path = |p: &Option<sdf::Path>| p.as_ref().map(|p| p.as_str().to_owned());
         Ok(Joint {
@@ -681,6 +736,7 @@ impl<'a> Reader<'a> {
             frame1,
             rest,
             mimic,
+            coupling: None,
             drives,
         })
     }
@@ -728,7 +784,7 @@ fn world(xforms: &mut XformCache, prim: &usd::Prim) -> [f64; 16] {
         .0
 }
 
-fn float(prim: &usd::Prim, name: &str) -> Option<f32> {
+pub(crate) fn float(prim: &usd::Prim, name: &str) -> Option<f32> {
     let v = match prim.attribute(name).get::<Value>().ok()?? {
         Value::Float(v) => v,
         Value::Double(v) => v as f32,

@@ -27,6 +27,10 @@ export function toRepoId(repo: RepoDesignation): RepoId {
 		throw new TypeError("Kernels should start with 'kernels/', plural, not 'kernel/'");
 	}
 
+	if (repo.startsWith("container/")) {
+		throw new TypeError("Containers should start with 'containers/', plural, not 'container/'");
+	}
+
 	const slashes = repo.split("/").length - 1;
 
 	if (repo.startsWith("spaces/")) {
@@ -70,6 +74,17 @@ export function toRepoId(repo: RepoDesignation): RepoId {
 		return {
 			type: "kernel",
 			name: repo.slice("kernels/".length),
+		};
+	}
+
+	if (repo.startsWith("containers/")) {
+		if (slashes !== 2) {
+			throw new TypeError("Container Id must include namespace and name of the container");
+		}
+
+		return {
+			type: "container",
+			name: repo.slice("containers/".length),
 		};
 	}
 

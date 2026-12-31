@@ -1,7 +1,7 @@
 import { parseGGUFQuantLabel } from "./gguf.js";
 import type { ModelData } from "./model-data.js";
 import type { PipelineType } from "./pipelines.js";
-import { stringifyMessages } from "./snippets/common.js";
+import { shellQuoteArg, stringifyMessages } from "./snippets/common.js";
 import { getModelInputSnippet } from "./snippets/inputs.js";
 import type { ChatCompletionInputMessage } from "./tasks/index.js";
 
@@ -238,13 +238,16 @@ const snippetNodeLlamaCppCli = (model: ModelData, filepath?: string): LocalAppSn
 const snippetOllama = (model: ModelData, filepath?: string): string => {
 	// The Hub also accepts full filenames as Ollama tags. Unlike a quantization
 	// label, this identifies the selected file even with nonstandard filenames.
-	const tag = filepath && !filepath.includes("/") ? `:${filepath}` : getQuantTag(filepath);
+	const tag = filepath && !filepath.includes("/") ? `:${shellQuoteArg(filepath)}` : getQuantTag(filepath);
 	return `ollama run hf.co/${model.id}${tag}`;
 };
 
 const snippetLocalAI = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
 	const command = (binary: string) =>
-		["# Load and run the model:", `${binary} huggingface://${model.id}/${filepath ?? "{{GGUF_FILE}}"}`].join("\n");
+		[
+			"# Load and run the model:",
+			`${binary} huggingface://${model.id}/${filepath ? shellQuoteArg(filepath) : "{{GGUF_FILE}}"}`,
+		].join("\n");
 	return [
 		{
 			title: "Install from binary",
@@ -667,7 +670,7 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: (model) => isLlamaCppGgufModel(model) || isMlxModel(model),
 		deeplink: (model, filepath) =>
-			new URL(`lmstudio://open_from_hf?model=${model.id}${filepath ? `&file=${filepath}` : ""}`),
+			new URL(`lmstudio://open_from_hf?model=${model.id}${filepath ? `&file=${encodeURIComponent(filepath)}` : ""}`),
 	},
 	llamatik: {
 		prettyLabel: "Llamatik",
