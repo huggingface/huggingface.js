@@ -2729,6 +2729,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pt"`,
 	},
+	xolotl: {
+		prettyLabel: "Xolotl",
+		repoName: "Xolotl",
+		repoUrl: "https://github.com/Indras-Mirror/Xolotl",
+		docsUrl: "https://github.com/Indras-Mirror/Xolotl/blob/main/docs/XOLOTL_INSTALL.md",
+		filter: false,
+		countDownloads: `path_extension:"xolotl" OR path_extension:"gguf"`,
+	},
 	yhatmodels: {
 		prettyLabel: "YHatModels",
 		repoName: "yhatmodels",
