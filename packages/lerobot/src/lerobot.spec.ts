@@ -324,6 +324,34 @@ describe("repo paths", () => {
 	});
 });
 
+it("retries a failed metadata request and caches the successful result", async () => {
+	let requests = 0;
+	const dataset = new LeRobotDataset(REPO_ID, {
+		fetch: async () => {
+			requests++;
+			if (requests === 1) {
+				return new Response(null, { status: 503 });
+			}
+			return Response.json({
+				codebase_version: "v3.0",
+				total_episodes: 50,
+				fps: 30,
+				data_path: "data/chunk-{chunk_index:03d}/file-{file_index:03d}.parquet",
+			});
+		},
+	});
+
+	const failed = dataset.info();
+	expect(dataset.info()).toBe(failed);
+	await expect(failed).rejects.toMatchObject({ status: 503 });
+
+	const recovered = dataset.info();
+	expect(dataset.info()).toBe(recovered);
+	await expect(recovered).resolves.toMatchObject({ codebaseVersion: "v3.0", totalEpisodes: 50 });
+	expect(dataset.info()).toBe(recovered);
+	expect(requests).toBe(2);
+});
+
 describe("LeRobotDataset (v2.1)", () => {
 	const dataset = new LeRobotDataset(REPO_ID, { revision: REV_V21 });
 
