@@ -3921,8 +3921,11 @@ export const neurobrix = (model: ModelData): string[] => {
 	const baseModel = Array.isArray(model.cardData?.base_model)
 		? model.cardData.base_model[0]
 		: model.cardData?.base_model;
-	const id = (typeof cardData?.neurobrix_id === "string" ? cardData.neurobrix_id : undefined) ?? baseModel ?? model.id;
-	const quotedId = shellQuoteArg(String(id));
+	// a leading "-" would be read as a CLI option, even quoted
+	const id =
+		[cardData?.neurobrix_id, baseModel].find((v): v is string => typeof v === "string" && !v.startsWith("-")) ??
+		model.id;
+	const quotedId = shellQuoteArg(id);
 	// One argument set per pipeline, as the CLI expects them (`neurobrix run --help`).
 	const args: Record<string, string> = {
 		"automatic-speech-recognition": `--audio recording.wav`,

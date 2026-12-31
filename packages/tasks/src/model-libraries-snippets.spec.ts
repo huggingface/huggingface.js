@@ -458,7 +458,8 @@ print(output)`);
 			expect(crafted).toContain(`neurobrix import 'x; echo '\\''1'\\'' #' --accept-license`);
 			expect(crafted).toContain(`neurobrix run --model 'x; echo '\\''1'\\'' #' --prompt`);
 			const nested = neurobrix({ ...base, cardData: { base_model: [["x; echo 1"]] } } as unknown as ModelData)[0];
-			expect(nested).toContain("neurobrix import 'x; echo 1' --accept-license");
+			expect(nested).toContain(`neurobrix import ${base.id} --accept-license`);
+			expect(snippet("--help")).toContain(`neurobrix import ${base.id} --accept-license`);
 		});
 
 		it("card values that are not strings stay inside the Python string literal", () => {
