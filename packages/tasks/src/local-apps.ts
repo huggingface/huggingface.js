@@ -596,9 +596,20 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 };
 
 const snippetBinarius = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
+	// Use only plain Hub repository IDs in command arguments.
+	if (!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*(?:\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)?$/.test(model.id)) {
+		return [];
+	}
 	const dir = model.id.split("/").pop() ?? model.id;
+	const serve = '"$HOME/.local/opt/binarius/v1/bin/binarius-inferer"';
+	const options = "--host 127.0.0.1 --port 8080 --model-id local";
 	// The snippet is pasted into a shell: only plain file paths go in, anything else falls back
-	const path = filepath && /^[\w./-]+$/.test(filepath) ? filepath : undefined;
+	const path =
+		filepath &&
+		/^[\w.-]+(?:\/[\w.-]+)*$/.test(filepath) &&
+		!filepath.split("/").some((part) => part === "." || part === "..")
+			? filepath
+			: undefined;
 	let content: string[];
 	if (model.library_name === "binarius") {
 		const file = path?.endsWith(".binarius") ? path : `${dir}.binarius`;
@@ -606,7 +617,7 @@ const snippetBinarius = (model: ModelData, filepath?: string): LocalAppSnippet[]
 			// binarius packages are gated: the terms are accepted on the model page
 			["# Accept the model's terms on its page, then log in:", "hf auth login"].join("\n"),
 			["# Download the model:", `hf download ${model.id} --local-dir ${dir}`].join("\n"),
-			["# Start a local OpenAI-compatible server:", `./build/apps/binarius-serve ${dir}/${file}`].join("\n"),
+			["# Start a local OpenAI-compatible server:", `${serve} native "${dir}/${file}" ${options}`].join("\n"),
 		];
 	} else {
 		// The Hub fills {{GGUF_FILE}} with one file name. A quoted heredoc keeps that name as data, and the shell
@@ -615,27 +626,33 @@ const snippetBinarius = (model: ModelData, filepath?: string): LocalAppSnippet[]
 		content = [
 			[
 				"# The GGUF file (any shard of a split GGUF):",
-				"GGUF=$(cat <<'GGUF_NAME'",
-				path ?? "{{GGUF_FILE}}",
+				"IFS= read -r GGUF <<'GGUF_NAME'",
+				path?.endsWith(".gguf") ? path : "{{GGUF_FILE}}",
 				"GGUF_NAME",
-				")",
-				`SHARDS=$(printf '%s\\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\\.gguf$/-*-of-\\1.gguf/')`,
-				`FIRST=$(printf '%s\\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\\.gguf$/-00001-of-\\1.gguf/')`,
+				'SHARDS="$GGUF"',
+				'FIRST="$GGUF"',
+				'case "$GGUF" in',
+				"  *-[0-9][0-9][0-9][0-9][0-9]-of-[0-9][0-9][0-9][0-9][0-9].gguf)",
+				'    STEM="${GGUF%-?????-of-?????.gguf}"',
+				'    TOTAL="${GGUF##*-of-}"',
+				'    SHARDS="$STEM-*-of-$TOTAL"',
+				'    FIRST="$STEM-00001-of-$TOTAL"',
+				"    ;;",
+				"esac",
 				"# Download the model:",
-				`hf download ${model.id} --include "$SHARDS" --local-dir ${dir}`,
+				`hf download ${model.id} --include "$SHARDS" --local-dir ${dir} &&`,
 				"# Start a local OpenAI-compatible server:",
-				`./build/apps/binarius-serve "${dir}/$FIRST"`,
+				`${serve} translate "${dir}/$FIRST" ${options}`,
 			].join("\n"),
 		];
 	}
 	return [
 		{
-			title: "Build from source (Linux, CUDA 13, RTX 5090 or RTX PRO 6000)",
+			title: "Binarius Inferer v1 (Linux x86-64, NVIDIA CUDA)",
 			setup: [
-				"git clone https://github.com/binarius-ai/binarius.git",
-				"cd binarius",
-				"cmake --preset release",
-				"cmake --build build -j",
+				"# Check requirements at https://binarius.ai/docs/",
+				"# Run only if you accept https://binarius.ai/downloads/v1/BINARY-LICENSE.md",
+				"curl -fsSL https://binarius.ai/install.sh | sh",
 				"# The Hugging Face CLI (hf) downloads the model:",
 				"pip install -U huggingface_hub",
 			].join("\n"),
@@ -721,7 +738,7 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: (model) => isLlamaCppGgufModel(model) || isMlxModel(model),
 		deeplink: (model, filepath) =>
-			new URL(`lmstudio://open_from_hf?model=${model.id}${filepath ? `&file=${filepath}` : ""}`),
+			new URL(`lmstudio://open_from_hf?model=${model.id}${filepath ? `&file=${encodeURIComponent(filepath)}` : ""}`),
 	},
 	localai: {
 		prettyLabel: "LocalAI",
@@ -874,8 +891,8 @@ export const LOCAL_APPS = {
 		snippet: snippetOpenClaw,
 	},
 	binarius: {
-		prettyLabel: "binarius",
-		docsUrl: "https://binarius.ai",
+		prettyLabel: "Binarius",
+		docsUrl: "https://binarius.ai/docs/",
 		mainTask: "text-generation",
 		displayOnModelPage: isBinariusModel,
 		snippet: snippetBinarius,

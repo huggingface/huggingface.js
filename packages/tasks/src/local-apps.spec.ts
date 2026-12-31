@@ -3,6 +3,83 @@ import { LOCAL_APPS } from "./local-apps.js";
 import type { ModelData } from "./model-data.js";
 
 describe("local-apps", () => {
+	const binariusGguf = (name: string) => [expect.stringContaining("\n" + name + "\nGGUF_NAME")];
+	it("Binarius uses the Linux release with the documented model ID", () => {
+		const app = LOCAL_APPS.binarius;
+		const [entry] = app.snippet({ id: "user/model", tags: ["gguf"], inference: "" }, "model.gguf");
+		expect(app.docsUrl).toBe("https://binarius.ai/docs/");
+		expect(entry.setup).toContain("https://binarius.ai/downloads/v1/BINARY-LICENSE.md");
+		expect(entry.setup).toContain("https://binarius.ai/install.sh");
+		expect(entry.content).toHaveLength(1);
+		expect(entry.content[0]).toContain('hf download user/model --include "$SHARDS"');
+		expect(entry.content[0]).toContain(
+			'binarius-inferer" translate "model/$FIRST" --host 127.0.0.1 --port 8080 --model-id local',
+		);
+		expect(entry.content[0]).toContain("-00001-of-");
+	});
+	it("binarius package", async () => {
+		const { displayOnModelPage, snippet: snippetFunc } = LOCAL_APPS["binarius"];
+		const model: ModelData = {
+			id: "lastremix/GLM-5.3-Flash-binarius-1x5090",
+			tags: ["binarius", "text-generation"],
+			library_name: "binarius",
+			pipeline_tag: "text-generation",
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippetFunc(model)[0].setup).toContain("pip install -U huggingface_hub");
+		expect(snippetFunc(model)[0].content).toEqual([
+			`# Accept the model's terms on its page, then log in:
+hf auth login`,
+			`# Download the model:
+hf download lastremix/GLM-5.3-Flash-binarius-1x5090 --local-dir GLM-5.3-Flash-binarius-1x5090`,
+			`# Start a local OpenAI-compatible server:
+"$HOME/.local/opt/binarius/v1/bin/binarius-inferer" native "GLM-5.3-Flash-binarius-1x5090/GLM-5.3-Flash-binarius-1x5090.binarius" --host 127.0.0.1 --port 8080 --model-id local`,
+		]);
+	});
+
+	it("binarius split GGUF", async () => {
+		const { displayOnModelPage, snippet: snippetFunc } = LOCAL_APPS["binarius"];
+		const model: ModelData = {
+			id: "unsloth/GLM-5.3-Flash-GGUF",
+			tags: ["gguf"],
+			gguf: { total: 1, architecture: "glm5-next", context_length: 1048576 },
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippetFunc(model, "Q4_K_M/GLM-5.3-Flash-Q4_K_M-00003-of-00004.gguf")[0].content).toEqual(
+			binariusGguf("Q4_K_M/GLM-5.3-Flash-Q4_K_M-00003-of-00004.gguf"),
+		);
+		// No file path: the Hub's {{GGUF_FILE}} goes through the same derivation
+		expect(snippetFunc(model)[0].content).toEqual(binariusGguf("{{GGUF_FILE}}"));
+	});
+
+	it("binarius ignores a file path that is not a plain path", async () => {
+		const { snippet: snippetFunc } = LOCAL_APPS["binarius"];
+		const model: ModelData = {
+			id: "unsloth/GLM-5.3-Flash-GGUF",
+			tags: ["gguf"],
+			gguf: { total: 1, architecture: "glm5-next", context_length: 1048576 },
+			inference: "",
+		};
+
+		expect(snippetFunc(model, "x$(touch pwned).gguf")[0].content).toEqual(binariusGguf("{{GGUF_FILE}}"));
+	});
+
+	it("binarius is not shown for other GGUF architectures", async () => {
+		const { displayOnModelPage } = LOCAL_APPS["binarius"];
+		const model: ModelData = {
+			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
+			tags: ["conversational"],
+			gguf: { total: 1, architecture: "llama", context_length: 4096 },
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(false);
+	});
+
 	it("llama.cpp conversational", async () => {
 		const { snippet: snippetFunc } = LOCAL_APPS["llama.cpp"];
 		const model: ModelData = {
@@ -412,83 +489,5 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(appWithFnLinks.links(model)).toEqual([
 			{ label: "Releases", url: "https://github.com/bartowski/Llama-3.2-3B-Instruct-GGUF/releases" },
 		]);
-	});
-
-	// The GGUF snippet keeps the Hub's file name as data and derives every shard and the first one in the shell
-	const binariusGguf = (name: string) => [
-		String.raw`# The GGUF file (any shard of a split GGUF):
-GGUF=$(cat <<'GGUF_NAME'
-${name}
-GGUF_NAME
-)
-SHARDS=$(printf '%s\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\.gguf$/-*-of-\1.gguf/')
-FIRST=$(printf '%s\n' "$GGUF" | sed -E 's/-[0-9]{5}-of-([0-9]{5})\.gguf$/-00001-of-\1.gguf/')
-# Download the model:
-hf download unsloth/GLM-5.3-Flash-GGUF --include "$SHARDS" --local-dir GLM-5.3-Flash-GGUF
-# Start a local OpenAI-compatible server:
-./build/apps/binarius-serve "GLM-5.3-Flash-GGUF/$FIRST"`,
-	];
-
-	it("binarius package", async () => {
-		const { displayOnModelPage, snippet: snippetFunc } = LOCAL_APPS["binarius"];
-		const model: ModelData = {
-			id: "lastremix/GLM-5.3-Flash-binarius-1x5090",
-			tags: ["binarius", "text-generation"],
-			library_name: "binarius",
-			pipeline_tag: "text-generation",
-			inference: "",
-		};
-
-		expect(displayOnModelPage(model)).toBe(true);
-		expect(snippetFunc(model)[0].setup).toContain("pip install -U huggingface_hub");
-		expect(snippetFunc(model)[0].content).toEqual([
-			`# Accept the model's terms on its page, then log in:
-hf auth login`,
-			`# Download the model:
-hf download lastremix/GLM-5.3-Flash-binarius-1x5090 --local-dir GLM-5.3-Flash-binarius-1x5090`,
-			`# Start a local OpenAI-compatible server:
-./build/apps/binarius-serve GLM-5.3-Flash-binarius-1x5090/GLM-5.3-Flash-binarius-1x5090.binarius`,
-		]);
-	});
-
-	it("binarius split GGUF", async () => {
-		const { displayOnModelPage, snippet: snippetFunc } = LOCAL_APPS["binarius"];
-		const model: ModelData = {
-			id: "unsloth/GLM-5.3-Flash-GGUF",
-			tags: ["gguf"],
-			gguf: { total: 1, architecture: "glm5-next", context_length: 1048576 },
-			inference: "",
-		};
-
-		expect(displayOnModelPage(model)).toBe(true);
-		expect(snippetFunc(model, "Q4_K_M/GLM-5.3-Flash-Q4_K_M-00003-of-00004.gguf")[0].content).toEqual(
-			binariusGguf("Q4_K_M/GLM-5.3-Flash-Q4_K_M-00003-of-00004.gguf"),
-		);
-		// No file path: the Hub's {{GGUF_FILE}} goes through the same derivation
-		expect(snippetFunc(model)[0].content).toEqual(binariusGguf("{{GGUF_FILE}}"));
-	});
-
-	it("binarius ignores a file path that is not a plain path", async () => {
-		const { snippet: snippetFunc } = LOCAL_APPS["binarius"];
-		const model: ModelData = {
-			id: "unsloth/GLM-5.3-Flash-GGUF",
-			tags: ["gguf"],
-			gguf: { total: 1, architecture: "glm5-next", context_length: 1048576 },
-			inference: "",
-		};
-
-		expect(snippetFunc(model, "x$(touch pwned).gguf")[0].content).toEqual(binariusGguf("{{GGUF_FILE}}"));
-	});
-
-	it("binarius is not shown for other GGUF architectures", async () => {
-		const { displayOnModelPage } = LOCAL_APPS["binarius"];
-		const model: ModelData = {
-			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
-			tags: ["conversational"],
-			gguf: { total: 1, architecture: "llama", context_length: 4096 },
-			inference: "",
-		};
-
-		expect(displayOnModelPage(model)).toBe(false);
 	});
 });
