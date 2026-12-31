@@ -1991,6 +1991,41 @@ from matanyone import InferenceCore
 processor = InferenceCore("${model.id}")`,
 ];
 
+export const medmlx = (model: ModelData): string[] => {
+	// MedMLX resolves runtime IDs to specific Hub checkpoints, including the weight precision.
+	switch (model.id) {
+		case "MedMLX/mlx-reason-ct-bf16":
+			return [
+				`# Python 3.13 or 3.14 on a Mac with Apple silicon
+# pip install "medmlx[generate]>=0.17.0"
+import medmlx
+
+result = medmlx.run(
+    "mlx-reason-ct",
+    image_path="chest_ct.nii.gz",
+    output_dir="report",
+)
+print(result.outputs["report"])`,
+			];
+		case "MedMLX/totalsegmentator-mlx":
+			return [
+				`# Python 3.13 or 3.14 on a Mac with Apple silicon
+# pip install "medmlx[segment]>=0.17.0"
+import medmlx
+
+result = medmlx.run(
+    "totalsegmentator",
+    image_path="ct.nii.gz",
+    output_dir="segmentation",
+    mode="fast",
+)
+print(result.outputs["mask"])`,
+			];
+		default:
+			return [];
+	}
+};
+
 export const memra = (model: ModelData): string[] => [
 	`# memra serves NVIDIA Blackwell workstation and consumer cards (sm_120a), with a
 # compile-gated Hopper lane. Prebuilt binaries need Linux x86_64 and driver 580+,
