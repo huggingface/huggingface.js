@@ -436,6 +436,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"safetensors"`,
 	},
+	continuonet: {
+		prettyLabel: "ContinuoNet",
+		repoName: "ContinuoNet",
+		repoUrl: "https://github.com/cbassuarez/continuonet",
+		filter: false,
+		countDownloads: `path:"player.zip"`,
+	},
 	cooperscene: {
 		prettyLabel: "CooperScene",
 		repoName: "CooperScene",
@@ -949,6 +956,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pt"`,
 	},
+	"hdlab-lightning": {
+		prettyLabel: "HDLab Lightning",
+		repoName: "HDLab Lightning",
+		repoUrl: "https://github.com/pora1245/hdlab-Lightning",
+		filter: false,
+		countDownloads: `path_filename:"config" AND path_extension:"json"`,
+	},
 	"minimax-h3": {
 		prettyLabel: "MiniMax H3",
 		repoName: "MiniMax-H3",
@@ -1220,6 +1234,12 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"rl_agent_config.json"`,
 	},
+	"lemon-pi": {
+		prettyLabel: "lemon-pi",
+		repoName: "lemon-pi",
+		repoUrl: "https://github.com/noumena-labs/lemon-pi",
+		filter: false,
+	},
 	ltx: {
 		prettyLabel: "LTX-2",
 		repoName: "LTX-2",
@@ -1341,6 +1361,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "MAGI-1",
 		repoUrl: "https://github.com/SandAI-org/MAGI-1",
 		countDownloads: `path:"ckpt/vae/config.json"`,
+	},
+	"magi-2": {
+		prettyLabel: "MAGI-2",
+		repoName: "MAGI-2",
+		repoUrl: "https://github.com/SandAI-org/MAGI-2",
+		filter: false,
+		countDownloads: `path:"model.safetensors.index.json"`,
 	},
 	"magenta-realtime": {
 		prettyLabel: "Magenta RT",
@@ -1732,6 +1759,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/edwko/OuteTTS",
 		snippets: snippets.outetts,
 		filter: false,
+	},
+	"p-run": {
+		prettyLabel: "P-Run",
+		repoName: "P-Run",
+		repoUrl: "https://github.com/314rock/P-Run",
+		filter: false,
+		countDownloads: `path_extension:"prk"`,
 	},
 	paddlenlp: {
 		prettyLabel: "paddlenlp",
@@ -2292,6 +2326,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: true,
 		countDownloads: `path:"models/default.zip"`,
 	},
+	"stem-fission": {
+		prettyLabel: "Stem Fission",
+		repoName: "Stem Fission",
+		repoUrl: "https://github.com/facebookresearch/stem-fission",
+		filter: false,
+		countDownloads: `path:stem-fission-*-encoder-*.pt`,
+	},
 	"strands-decider": {
 		prettyLabel: "Strands Decider",
 		repoName: "Strands Decider",
@@ -2314,6 +2355,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/supertone-inc/supertonic",
 		snippets: snippets.supertonic,
 		filter: false,
+	},
+	surghorizon: {
+		prettyLabel: "SurgHorizon",
+		repoName: "SurgHorizon",
+		repoUrl: "https://github.com/CUHK-AIM-Group/SurgHorizon",
+		filter: false,
+		countDownloads: `path:"weights/surghorizon-v1.safetensors"`,
 	},
 	svdtrunc: {
 		prettyLabel: "SVDtrunc",
@@ -2413,6 +2461,20 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: true,
 		countDownloads: `path:"pytorch_model.bin" OR path:"model.safetensors"`,
 	},
+	tinyaccent: {
+		prettyLabel: "tinyAccent",
+		repoName: "TinyAccentor",
+		repoUrl: "https://github.com/314rock/TinyAccentor",
+		filter: false,
+		countDownloads: `path_extension:"tacc"`,
+	},
+	tinyasr: {
+		prettyLabel: "TinyASR",
+		repoName: "TinyASR",
+		repoUrl: "https://github.com/dkaraush/tinyasr",
+		filter: false,
+		countDownloads: `path_extension:"tzf" OR path:*.tzf.gz`,
+	},
 	tirex: {
 		prettyLabel: "TiRex",
 		repoName: "TiRex",
@@ -2441,6 +2503,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		snippets: snippets.torch_pointcloud,
 		filter: false,
 		countDownloads: `path:"model.safetensors"`,
+	},
+	tqllm: {
+		prettyLabel: "tqLLM",
+		repoName: "tqLLM",
+		repoUrl: "https://github.com/turbo-tan/tqllm",
+		docsUrl: "https://tqllm.com",
+		filter: false,
 	},
 	transformers: {
 		prettyLabel: "Transformers",

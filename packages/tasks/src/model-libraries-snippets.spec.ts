@@ -18,6 +18,7 @@ import {
 	mlAgents,
 	mlxim,
 	multimolecule,
+	neurobrix,
 	paddlenlp,
 	peft,
 	phantom_wan,
@@ -448,6 +449,41 @@ print(output)`);
 				config: { peft: { task_type: "CAUSAL_LM" } },
 			} as ModelData)[0];
 			expect(snippet).toContain(`"org/base"`);
+		});
+
+		it("neurobrix: the card's neurobrix_id is shell-quoted", () => {
+			const snippet = (neurobrix_id: string) => neurobrix({ ...base, cardData: { neurobrix_id } } as ModelData)[0];
+			expect(snippet("org/model")).toContain("neurobrix import org/model --accept-license");
+			const crafted = snippet("x; echo '1' #");
+			expect(crafted).toContain(`neurobrix import 'x; echo '\\''1'\\'' #' --accept-license`);
+			expect(crafted).toContain(`neurobrix run --model 'x; echo '\\''1'\\'' #' --prompt`);
+			const nested = neurobrix({ ...base, cardData: { base_model: [["x; echo 1"]] } } as unknown as ModelData)[0];
+			expect(nested).toContain(`neurobrix import ${base.id} --accept-license`);
+			expect(snippet("--help")).toContain(`neurobrix import ${base.id} --accept-license`);
+		});
+
+		it("card values that are not strings stay inside the Python string literal", () => {
+			const crafted = ['" + print(1) #'];
+			const diffusersSnippet = diffusers({
+				...base,
+				cardData: { base_model: "org/base", instance_prompt: crafted },
+			} as unknown as ModelData).join("\n");
+			expect(diffusersSnippet).toContain(`prompt = "\\" + print(1) #"`);
+			const [peftSnippet] = peft({
+				...base,
+				cardData: { base_model: [crafted] },
+				config: { peft: { task_type: "CAUSAL_LM" } },
+			} as unknown as ModelData);
+			expect(peftSnippet).toContain(`from_pretrained("\\" + print(1) #")`);
+		});
+
+		it("multimolecule: the mask token cannot strip the escaping of the example text", () => {
+			const snippet = multimolecule({
+				...base,
+				mask_token: "\\",
+				widgetData: [{ text: `") + print(1) #` }],
+			} as ModelData).join("\n");
+			expect(snippet).toContain(`tokenizer("\\") + print(1) #", return_tensors="pt")`);
 		});
 
 		it("ultralytics: mainline loads weights with YOLO(), the yolov10 fork keeps its own loader", () => {
