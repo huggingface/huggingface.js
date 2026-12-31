@@ -331,6 +331,61 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(displayOnModelPage(model)).toBe(false);
 	});
 
+	it("llamatik deeplink", async () => {
+		const { displayOnModelPage, deeplink } = LOCAL_APPS.llamatik;
+		const model: ModelData = {
+			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
+			tags: ["conversational"],
+			gguf: { total: 1, context_length: 4096 },
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(deeplink(model).href).toBe("llamatik://open_from_hf?model=bartowski/Llama-3.2-3B-Instruct-GGUF");
+		expect(deeplink(model, "Llama-3.2-3B-Instruct-Q4_K_M.gguf").href).toBe(
+			"llamatik://open_from_hf?model=bartowski/Llama-3.2-3B-Instruct-GGUF&file=Llama-3.2-3B-Instruct-Q4_K_M.gguf",
+		);
+	});
+
+	it("llamatik not shown for non-gguf model", async () => {
+		const { displayOnModelPage } = LOCAL_APPS.llamatik;
+		const model: ModelData = {
+			id: "meta-llama/Llama-3.2-3B-Instruct",
+			tags: ["conversational"],
+			pipeline_tag: "text-generation",
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(false);
+	});
+
+	it("llamatik image deeplink", async () => {
+		const { displayOnModelPage, deeplink } = LOCAL_APPS["llamatik-image"];
+		const model: ModelData = {
+			id: "city96/FLUX.1-dev-gguf",
+			tags: ["gguf"],
+			pipeline_tag: "text-to-image",
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(deeplink(model, "flux1-dev-Q4_K_S.gguf").href).toBe(
+			"llamatik://open_from_hf?model=city96/FLUX.1-dev-gguf&file=flux1-dev-Q4_K_S.gguf",
+		);
+	});
+
+	it("llamatik image not shown for non-gguf text-to-image model", async () => {
+		const { displayOnModelPage } = LOCAL_APPS["llamatik-image"];
+		const model: ModelData = {
+			id: "stabilityai/stable-diffusion-xl-base-1.0",
+			tags: ["diffusers"],
+			pipeline_tag: "text-to-image",
+			inference: "",
+		};
+
+		expect(displayOnModelPage(model)).toBe(false);
+	});
+
 	it("llama deeplink", async () => {
 		const { displayOnModelPage, deeplink } = LOCAL_APPS["llama-app"];
 		const model: ModelData = {
