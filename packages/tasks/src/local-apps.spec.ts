@@ -359,6 +359,19 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(displayOnModelPage(model)).toBe(false);
 	});
 
+	it("llamatik text entry not shown for text-to-image gguf with context_length", async () => {
+		const model: ModelData = {
+			id: "city96/FLUX.1-dev-gguf",
+			tags: ["gguf"],
+			pipeline_tag: "text-to-image",
+			gguf: { total: 1, context_length: 4096 },
+			inference: "",
+		};
+
+		expect(LOCAL_APPS.llamatik.displayOnModelPage(model)).toBe(false);
+		expect(LOCAL_APPS["llamatik-image"].displayOnModelPage(model)).toBe(true);
+	});
+
 	it("llamatik image deeplink", async () => {
 		const { displayOnModelPage, deeplink } = LOCAL_APPS["llamatik-image"];
 		const model: ModelData = {

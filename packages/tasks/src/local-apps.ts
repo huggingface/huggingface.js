@@ -673,7 +673,7 @@ export const LOCAL_APPS = {
 		prettyLabel: "Llamatik",
 		docsUrl: "https://llamatik.com",
 		mainTask: "text-generation",
-		displayOnModelPage: isLlamaCppGgufModel,
+		displayOnModelPage: (model) => isLlamaCppGgufModel(model) && model.pipeline_tag !== "text-to-image",
 		deeplink: (model, filepath) =>
 			new URL(`llamatik://open_from_hf?model=${model.id}${filepath ? `&file=${filepath}` : ""}`),
 	},
