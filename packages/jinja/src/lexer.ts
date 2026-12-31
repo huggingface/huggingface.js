@@ -154,6 +154,9 @@ export interface PreprocessOptions {
 }
 
 function preprocess(template: string, options: PreprocessOptions = {}): string {
+	// Normalize Windows line endings before applying whitespace control.
+	template = template.replaceAll("\r\n", "\n");
+
 	// According to https://jinja.palletsprojects.com/en/3.0.x/templates/#whitespace-control
 
 	// In the default configuration:

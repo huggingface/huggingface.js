@@ -6516,6 +6516,31 @@ function expectTemplateToRender(source, expected) {
 }
 
 describe("Feature regressions", () => {
+	describe("Chat template line endings", () => {
+		const lines = [
+			"{% for message in messages %}",
+			"{{ message.role }}: {{ message.content }}",
+			"{% endfor %}",
+			"assistant:",
+			"",
+		];
+
+		it.each([
+			{ name: "LF", newline: "\n" },
+			{ name: "CRLF", newline: "\r\n" },
+		])("trims block and trailing newlines in $name templates", ({ newline }) => {
+			const template = new Template(lines.join(newline));
+			const messages = [{ role: "user", content: "Hello" }];
+			expect(template.render({ messages })).toBe("user: Hello\nassistant:");
+		});
+
+		it("preserves CRLF in message content", () => {
+			const template = new Template("{{ message.content }}");
+			const message = { content: "First line\r\nSecond line" };
+			expect(template.render({ message })).toBe(message.content);
+		});
+	});
+
 	describe("Iterable test", () => {
 		it.each([
 			{ value: {}, expected: "true" },
