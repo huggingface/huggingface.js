@@ -1,7 +1,7 @@
 import { parseGGUFQuantLabel } from "./gguf.js";
 import type { ModelData } from "./model-data.js";
 import type { PipelineType } from "./pipelines.js";
-import { stringifyMessages } from "./snippets/common.js";
+import { shellQuoteArg, stringifyMessages } from "./snippets/common.js";
 import { getModelInputSnippet } from "./snippets/inputs.js";
 import type { ChatCompletionInputMessage } from "./tasks/index.js";
 
@@ -234,16 +234,6 @@ const snippetNodeLlamaCppCli = (model: ModelData, filepath?: string): LocalAppSn
 		},
 	];
 };
-
-function shellQuoteArg(arg: string): string {
-	if (arg.length === 0) {
-		return "''";
-	}
-	if (!/[\s"'\\$`!*?#~<>|;&(){}[\]\n\r\t]/.test(arg)) {
-		return arg;
-	}
-	return `'${arg.replace(/'/g, "'\\''")}'`;
-}
 
 const snippetOllama = (model: ModelData, filepath?: string): string => {
 	// The Hub also accepts full filenames as Ollama tags. Unlike a quantization

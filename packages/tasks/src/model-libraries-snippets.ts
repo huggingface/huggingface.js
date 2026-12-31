@@ -7,7 +7,7 @@ import type {
 import { LIBRARY_TASK_MAPPING, REMOVED_IN_V5_TRANSFORMERS_PIPELINES } from "./library-to-tasks.js";
 import { getModelInputSnippet } from "./snippets/inputs.js";
 import type { ChatCompletionInputMessage } from "./tasks/index.js";
-import { stringifyMessages } from "./snippets/common.js";
+import { shellQuoteArg, stringifyMessages } from "./snippets/common.js";
 
 const TAG_CUSTOM_CODE = "custom_code";
 
@@ -16,7 +16,8 @@ function nameWithoutNamespace(modelId: string): string {
 	return splitted.length === 1 ? splitted[0] : splitted[1];
 }
 
-const escapeStringForJson = (str: string): string => JSON.stringify(str).slice(1, -1); // slice is needed to remove surrounding quotes added by JSON.stringify
+// slice removes the surrounding quotes added by JSON.stringify; String() because card metadata can hold arrays, whose brackets would be sliced instead
+const escapeStringForJson = (str: string): string => JSON.stringify(String(str)).slice(1, -1);
 
 const isValidIdentifier = (str: string): boolean => /^[A-Za-z_]\w*$/.test(str);
 
@@ -2029,9 +2030,10 @@ export const microduck = (model: ModelData): string[] => {
 
 export const multimolecule = (model: ModelData): string[] => {
 	const widgetExample = model.widgetData?.[0] as WidgetExampleTextInput | undefined;
-	const exampleText = escapeStringForJson(widgetExample?.text ?? "");
-	const maskToken = model.mask_token ?? "<mask>";
-	const sequence = exampleText?.replace(maskToken, "A");
+	const rawText = String(widgetExample?.text ?? "");
+	const exampleText = escapeStringForJson(rawText);
+	// replace before escaping: a mask token of "\\" would strip the escaping
+	const sequence = escapeStringForJson(rawText.replace(model.mask_token ?? "<mask>", "A"));
 
 	const snippets = [`pip install multimolecule`];
 
@@ -3920,6 +3922,7 @@ export const neurobrix = (model: ModelData): string[] => {
 		? model.cardData.base_model[0]
 		: model.cardData?.base_model;
 	const id = (typeof cardData?.neurobrix_id === "string" ? cardData.neurobrix_id : undefined) ?? baseModel ?? model.id;
+	const quotedId = shellQuoteArg(id);
 	// One argument set per pipeline, as the CLI expects them (`neurobrix run --help`).
 	const args: Record<string, string> = {
 		"automatic-speech-recognition": `--audio recording.wav`,
@@ -3935,8 +3938,8 @@ export const neurobrix = (model: ModelData): string[] => {
 	const run = args[model.pipeline_tag ?? ""] ?? `--prompt "Hello"`;
 	return [
 		`# pip install neurobrix
-neurobrix import ${id} --accept-license
-neurobrix run --model ${id} ${run}`,
+neurobrix import ${quotedId} --accept-license
+neurobrix run --model ${quotedId} ${run}`,
 	];
 };
 

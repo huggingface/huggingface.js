@@ -459,7 +459,8 @@ export function getInferenceSnippets(
 function formatBody(obj: object, format: "curl" | "json" | "python" | "ts"): string {
 	switch (format) {
 		case "curl":
-			return indentString(formatBody(obj, "json"));
+			// The templates wrap the body in single quotes
+			return indentString(formatBody(obj, "json")).replace(/'/g, "'\\''");
 
 		case "json":
 			/// Hacky: remove outer brackets to make is extendable in templates
