@@ -13,8 +13,11 @@ export async function createRepo(
 		repo: RepoDesignation;
 		/**
 		 * If unset, will follow the organization's default setting. (typically public, except for some Enterprise organizations)
+		 *
+		 * `protected` and `protected-listed` are only supported for Spaces: the code is private but the app is public.
+		 * A `protected` Space is unlisted, a `protected-listed` one is listed on the Hub like a public Space.
 		 */
-		visibility?: "public" | "private" | "protected";
+		visibility?: "public" | "private" | "protected" | "protected-listed";
 		/**
 		 * @deprecated Use {@link visibility} instead.
 		 */

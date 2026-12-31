@@ -251,7 +251,7 @@ interface ApiCollectionItemSpace extends ApiCollectionItemBase {
 	authorData?: ApiAuthor;
 	shortDescription?: string;
 	semanticRelevancyScore?: number;
-	visibility?: "public" | "private" | "protected";
+	visibility?: "public" | "private" | "protected" | "protected-listed";
 }
 
 interface ApiCollectionItemPaper extends ApiCollectionItemBase {
