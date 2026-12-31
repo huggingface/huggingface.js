@@ -2462,6 +2462,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"tacc"`,
 	},
+	tinyasr: {
+		prettyLabel: "TinyASR",
+		repoName: "TinyASR",
+		repoUrl: "https://github.com/dkaraush/tinyasr",
+		filter: false,
+		countDownloads: `path_extension:"tzf" OR path:*.tzf.gz`,
+	},
 	tirex: {
 		prettyLabel: "TiRex",
 		repoName: "TiRex",
