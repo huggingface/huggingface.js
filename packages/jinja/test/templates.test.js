@@ -7156,6 +7156,44 @@ describe("Feature regressions", () => {
 		});
 	});
 
+	describe("String strip methods with a chars argument", () => {
+		it.each([
+			[`{{ "xxhixx".strip("x") }}`, "hi"],
+			[`{{ "xxhixx".lstrip("x") }}`, "hixx"],
+			[`{{ "xxhixx".rstrip("x") }}`, "xxhi"],
+			[`{{ "www.example.com".strip("cmowz.") }}`, "example"],
+			[`{{ "\n\n  answer  \n".lstrip("\n") }}`, "  answer  \n"],
+			[`{{ "\n  answer  \n\n".rstrip("\n") }}`, "\n  answer  "],
+			[`{{ "\n  answer  \n".strip("\n") }}`, "  answer  "],
+			[`{{ "😀a😀".strip("😀") }}`, "a"],
+			[`{{ "abc".strip("") }}`, "abc"],
+			[`{{ "xxxx".strip("x") }}`, ""],
+		])("removes only the given characters: %s", (source, expected) => {
+			expect(new Template(source).render()).toBe(expected);
+		});
+
+		it.each([
+			[`{{ "  hi  ".strip(none) }}`, "hi"],
+			[`{{ "  hi  ".lstrip(none) }}`, "hi  "],
+			[`{{ "  hi  ".rstrip(none) }}`, "  hi"],
+		])("strips whitespace when chars is none: %s", (source, expected) => {
+			expect(new Template(source).render()).toBe(expected);
+		});
+
+		it("keeps spaces after a reasoning block when only newlines are stripped", () => {
+			const template = new Template(
+				`{%- set content = message.content.split("</think>")[-1].lstrip("\n") -%}{{ "<|assistant|>" + content }}`,
+			);
+			expect(template.render({ message: { content: "<think>\nplan\n</think>\n\n  indented answer" } })).toBe(
+				"<|assistant|>  indented answer",
+			);
+		});
+
+		it.each(["strip", "lstrip", "rstrip"])("rejects a non-string chars argument for %s", (method) => {
+			expect(() => new Template(`{{ "abc".${method}(1) }}`).render()).toThrow(`${method} arg must be None or str`);
+		});
+	});
+
 	describe("Numeric filters", () => {
 		it("converts numbers with int and float like Python", () => {
 			const template = new Template(
