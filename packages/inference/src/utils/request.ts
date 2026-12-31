@@ -240,16 +240,19 @@ export async function* innerStreamingRequest<T>(
 		),
 	);
 
+	let streamEnded = false;
 	try {
 		while (true) {
 			const { done, value } = await reader.read();
 			if (done) {
+				streamEnded = true;
 				return;
 			}
 			onChunk(value);
 			for (const event of events) {
 				if (event.data.length > 0) {
 					if (event.data === "[DONE]") {
+						streamEnded = true;
 						return;
 					}
 					const data = JSON.parse(event.data);
@@ -280,6 +283,11 @@ export async function* innerStreamingRequest<T>(
 			events = [];
 		}
 	} finally {
+		if (!streamEnded) {
+			// The consumer stopped iterating early (e.g. `break`) or an error was thrown:
+			// cancel the body so the connection is closed and the provider stops generating.
+			await reader.cancel().catch(() => {});
+		}
 		reader.releaseLock();
 	}
 }
