@@ -45,6 +45,7 @@ export enum GGMLFileQuantizationType {
 	Q1_0 = 40,
 	Q2_0 = 41,
 	F8_E4M3 = 42,
+	PTQ1_0 = 143,
 
 	// custom quants used by unsloth
 	// they are not officially a scheme enum value in GGUF, but only here for naming
@@ -141,6 +142,7 @@ export const GGUF_QUANT_ORDER: GGMLFileQuantizationType[] = [
 	GGMLFileQuantizationType.Q2_0,
 
 	// 1-bit quantizations
+	GGMLFileQuantizationType.PTQ1_0,
 	GGMLFileQuantizationType.IQ1_S,
 	GGMLFileQuantizationType.IQ1_M,
 	GGMLFileQuantizationType.TQ1_0,
@@ -228,4 +230,5 @@ export enum GGMLQuantizationType {
 	Q1_0 = 41,
 	Q2_0 = 42,
 	F8_E4M3 = 43,
+	PTQ1_0 = 143,
 }
