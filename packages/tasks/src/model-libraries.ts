@@ -1439,6 +1439,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"task" OR path_extension:"tflite" OR path_extension:"litertlm"`,
 	},
+	medmlx: {
+		prettyLabel: "MedMLX",
+		repoName: "MedMLX",
+		repoUrl: "https://github.com/MedMLX/medmlx",
+		docsUrl: "https://medmlx.org/python/",
+		snippets: snippets.medmlx,
+		filter: false,
+	},
 	memra: {
 		prettyLabel: "memra",
 		repoName: "memra",
