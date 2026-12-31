@@ -280,6 +280,63 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 		expect(snippet[2].content).toContain('openclaw agent --local --agent main --message "Hello from Hugging Face"');
 	});
 
+	it("celebrains local ai studio", async () => {
+		const { displayOnModelPage, snippet: snippetFunc } = LOCAL_APPS["celebrains-local-ai-studio"];
+		const model: ModelData = {
+			id: "bartowski/Llama-3.2-3B-Instruct-GGUF",
+			pipeline_tag: "text-generation",
+			tags: ["conversational"],
+			gguf: { total: 1, context_length: 4096 },
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippet[0].title).toContain("macOS, Linux");
+		expect(snippet[0].setup).toBe("# Install llama.cpp:\nbrew install llama.cpp");
+		expect(snippet[1].title).toContain("Windows");
+		expect(snippet[1].setup).toBe("# Install llama.cpp:\nwinget install llama.cpp");
+		for (const step of snippet.slice(0, 2)) {
+			expect(step.content).toContain("llama serve -hf bartowski/Llama-3.2-3B-Instruct-GGUF:{{QUANT_TAG}}");
+		}
+		expect(snippet[2].content).toContain("http://127.0.0.1:9931/v1");
+	});
+
+	it("celebrains local ai studio - mlx", async () => {
+		const { displayOnModelPage, snippet: snippetFunc } = LOCAL_APPS["celebrains-local-ai-studio"];
+		const model: ModelData = {
+			id: "mlx-community/Llama-3.2-3B-Instruct-mlx",
+			pipeline_tag: "text-generation",
+			tags: ["conversational", "mlx"],
+			inference: "",
+		};
+		const snippet = snippetFunc(model);
+
+		expect(displayOnModelPage(model)).toBe(true);
+		expect(snippet[0].setup).toContain("uv tool install mlx-lm");
+		expect(snippet[1].content).toContain("http://127.0.0.1:8080/v1");
+	});
+
+	it("celebrains local ai studio only shown for models that generate text", async () => {
+		const { displayOnModelPage } = LOCAL_APPS["celebrains-local-ai-studio"];
+		const gguf = { total: 1, context_length: 4096 };
+
+		expect(displayOnModelPage({ id: "a/vlm", pipeline_tag: "image-text-to-text", tags: [], gguf, inference: "" })).toBe(
+			true,
+		);
+		expect(
+			displayOnModelPage({ id: "a/embed", pipeline_tag: "feature-extraction", tags: [], gguf, inference: "" }),
+		).toBe(false);
+		expect(
+			displayOnModelPage({
+				id: "a/whisper",
+				pipeline_tag: "automatic-speech-recognition",
+				tags: ["mlx"],
+				inference: "",
+			}),
+		).toBe(false);
+	});
+
 	it("docker model runner", async () => {
 		const { snippet: snippetFunc } = LOCAL_APPS["docker-model-runner"];
 		const model: ModelData = {
