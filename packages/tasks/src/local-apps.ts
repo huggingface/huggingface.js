@@ -301,7 +301,7 @@ curl -X POST "http://localhost:8000/v1/completions" \\
 	-H "Content-Type: application/json" \\
 	--data '{
 		"model": "${model.id}",
-		"prompt": "Once upon a time,",
+		"prompt": "Once upon a time",
 		"max_tokens": 512,
 		"temperature": 0.5
 	}'`;
@@ -355,7 +355,7 @@ curl -X POST "http://localhost:30000/v1/completions" \\
 	-H "Content-Type: application/json" \\
 	--data '{
 		"model": "${model.id}",
-		"prompt": "Once upon a time,",
+		"prompt": "Once upon a time",
 		"max_tokens": 512,
 		"temperature": 0.5
 	}'`;
@@ -378,13 +378,13 @@ const snippetTgi = (model: ModelData): LocalAppSnippet[] => {
 	const runCommand = [
 		"# Call the server using curl:",
 		`curl -X POST "http://localhost:8000/v1/chat/completions" \\`,
-		`	-H "Content-Type: application/json" \\`,
-		`	--data '{`,
-		`		"model": "${model.id}",`,
-		`		"messages": [`,
-		`			{"role": "user", "content": "What is the capital of France?"}`,
-		`		]`,
-		`	}'`,
+		`\t-H "Content-Type: application/json" \\`,
+		`\t--data '{`,
+		`\t\t"model": "${model.id}",`,
+		`\t\t"messages": [`,
+		`\t\t\t{"role": "user", "content": "What is the capital of France?"}`,
+		`\t\t]`,
+		`\t}'`,
 	];
 	return [
 		{
@@ -392,11 +392,11 @@ const snippetTgi = (model: ModelData): LocalAppSnippet[] => {
 			setup: [
 				"# Deploy with docker on Linux:",
 				`docker run --gpus all \\`,
-				`	-v ~/.cache/huggingface:/root/.cache/huggingface \\`,
-				` 	-e HF_TOKEN="<secret>" \\`,
-				`	-p 8000:80 \\`,
-				`	ghcr.io/huggingface/text-generation-inference:latest \\`,
-				`	--model-id ${model.id}`,
+				`\t-v ~/.cache/huggingface:/root/.cache/huggingface \\`,
+				` \t-e HF_TOKEN="<secret>" \\`,
+				`\t-p 8000:80 \\`,
+				`\tghcr.io/huggingface/text-generation-inference:latest \\`,
+				`\t--model-id ${model.id}`,
 			].join("\n"),
 			content: [runCommand.join("\n")],
 		},
@@ -530,9 +530,9 @@ const snippetOpenClaw = (model: ModelData, filepath?: string): LocalAppSnippet[]
 				"# Register the local server and set it as the default model:",
 				"openclaw onboard --non-interactive --mode local \\",
 				"  --auth-choice custom-api-key \\",
-				`  --custom-base-url http://127.0.0.1:${getLocalServerPort(model)}/v1 \\`,
-				`  --custom-model-id "${modelId}" \\`,
-				`  --custom-provider-id ${providerId} \\`,
+				`  --custom-base-url http://127.0.0.1:${getLocalServerPort(model)}/v1 \\",
+				`  --custom-model-id "${modelId}" \\",
+				`  --custom-provider-id ${providerId} \\",
 				"  --custom-compatibility openai \\",
 				"  --custom-text-input \\",
 				"  --accept-risk \\",
@@ -545,6 +545,27 @@ const snippetOpenClaw = (model: ModelData, filepath?: string): LocalAppSnippet[]
 		},
 	];
 };
+
+const snippetOmlx = (model: ModelData): LocalAppSnippet[] => [
+	{
+		title: "Install oMLX",
+		setup: [
+			"# macOS app:",
+			"# Download and install: https://github.com/jundot/omlx/releases",
+			"",
+			"# Or use Homebrew:",
+			"brew tap jundot/omlx https://github.com/jundot/omlx",
+			"brew install jundot/omlx/omlx",
+		].join("\n"),
+		content: [
+			"# Download the model:",
+			`hf download ${model.id} --local-dir ~/.omlx/models/${model.id}`,
+			"",
+			"# Start oMLX:",
+			"omlx start",
+		].join("\n"),
+	},
+];
 
 const snippetDockerModelRunner = (model: ModelData, filepath?: string): string => {
 	// Only add quant tag for GGUF models, not safetensors
@@ -722,6 +743,14 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: isLlamaCppGgufModel,
 		deeplink: (model) => new URL(`msty://models/search/hf/${model.id}`),
+	},
+	omlx: {
+		prettyLabel: "oMLX",
+		docsUrl: "https://omlx.ai",
+		mainTask: "text-generation",
+		macOSOnly: true,
+		displayOnModelPage: isMlxModel,
+		snippet: snippetOmlx,
 	},
 	recursechat: {
 		prettyLabel: "RecurseChat",
