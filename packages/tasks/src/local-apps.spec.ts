@@ -413,4 +413,34 @@ curl -X POST "http://localhost:8000/v1/chat/completions" \\
 			{ label: "Releases", url: "https://github.com/bartowski/Llama-3.2-3B-Instruct-GGUF/releases" },
 		]);
 	});
+
+	it("shell-quotes filepath in ollama and localai snippets", () => {
+		const model: ModelData = {
+			id: "user/model-GGUF",
+			tags: ["gguf"],
+			gguf: { total: 1, context_length: 4096 },
+			inference: "",
+		};
+
+		expect(LOCAL_APPS.ollama.snippet(model, "model-Q4_K_M.gguf")).toBe(
+			"ollama run hf.co/user/model-GGUF:model-Q4_K_M.gguf",
+		);
+		expect(LOCAL_APPS.ollama.snippet(model, "tiny;$(id)#.gguf")).toBe(
+			"ollama run hf.co/user/model-GGUF:'tiny;$(id)#.gguf'",
+		);
+		expect(LOCAL_APPS.ollama.snippet(model, "tiny'$(id).gguf")).toBe(
+			"ollama run hf.co/user/model-GGUF:'tiny'\\''$(id).gguf'",
+		);
+
+		const localAiDefault = LOCAL_APPS.localai.snippet(model);
+		expect(localAiDefault[0].content).toContain("local-ai run huggingface://user/model-GGUF/{{GGUF_FILE}}");
+
+		const localAiQuoted = LOCAL_APPS.localai.snippet(model, "tiny;$(id)#.gguf");
+		expect(localAiQuoted[0].content).toContain("local-ai run huggingface://user/model-GGUF/'tiny;$(id)#.gguf'");
+		expect(localAiQuoted[1].content).toContain("huggingface://user/model-GGUF/'tiny;$(id)#.gguf'");
+
+		expect(LOCAL_APPS.lmstudio.deeplink(model, "a&b#c.gguf").href).toBe(
+			"lmstudio://open_from_hf?model=user/model-GGUF&file=a%26b%23c.gguf",
+		);
+	});
 });
