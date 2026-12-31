@@ -14,5 +14,5 @@ Let us know if you want us to expose more functions.
 import { createRandomArray } from '@huggingface/splitmix64-wasm';
 
 // Create an ArrayBuffer of data, with u64s converted to le u8s
-const data = new createRandomArray(256_000, 1); // Example: 256kB of data
+const data = createRandomArray(256_000, 1n); // Example: 256kB of data
 ```
