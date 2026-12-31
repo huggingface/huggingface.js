@@ -1239,7 +1239,6 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoName: "lemon-pi",
 		repoUrl: "https://github.com/noumena-labs/lemon-pi",
 		filter: false,
-		countDownloads: `path_extension:"uma"`,
 	},
 	ltx: {
 		prettyLabel: "LTX-2",
