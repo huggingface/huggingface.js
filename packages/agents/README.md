@@ -19,9 +19,9 @@ yarn add @huggingface/agents
 
 ```ts
 // esm.sh
-import { HfAgent } from "https://esm.sh/@huggingface/agent"
+import { HfAgent } from "https://esm.sh/@huggingface/agents"
 // or npm:
-import { HfAgent } from "npm:@huggingface/agent"
+import { HfAgent } from "npm:@huggingface/agents"
 ```
 
 Check out the [full documentation](https://huggingface.co/docs/huggingface.js/agents/README).
