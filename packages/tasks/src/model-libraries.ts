@@ -1136,6 +1136,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"gguf" OR (path_filename:"config" AND path_extension:"json")`,
 	},
+	kaminos: {
+		prettyLabel: "Kaminos",
+		repoName: "Kaminos",
+		repoUrl: "https://github.com/lyonsno/kaminos",
+		filter: false,
+		// The demos can fetch manifests just to show download sizes, before loading any weights.
+		countDownloads: `path:"vae/vae-decoder.bin.gz" OR path:"vae/vae-decoder.bin" OR path:"unimate-fp16/unimate-denoiser-fp16.bin" OR path:"unimate/unimate-denoiser-fp32.bin" OR path:"shared-00.bin"`,
+	},
 	keras: {
 		prettyLabel: "Keras",
 		repoName: "Keras",
