@@ -169,6 +169,13 @@ export const AGENT_HARNESSES = {
 		description: "Open-source AI coding agent built for the terminal.",
 		envVars: { OPENCODE_CLIENT: "*" },
 	},
+	pengby: {
+		prettyLabel: "Pengby",
+		repoUrl: "https://github.com/pengby-ai/pengby",
+		docsUrl: "https://pengby.com/docs",
+		description: "Open-source AI agent for code, research, and everyday work.",
+		envVars: { PENGBY: "1" },
+	},
 	pi: {
 		prettyLabel: "Pi",
 		repoUrl: "https://github.com/earendil-works/pi",
