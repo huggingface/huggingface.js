@@ -139,6 +139,11 @@ function isUnslothModel(model: ModelData) {
 	return model.tags.includes("unsloth") || isLlamaCppGgufModel(model);
 }
 
+function isBinariusModel(model: ModelData): boolean {
+	// binarius packages, and the GGUF architecture its engine reads (GLM-5.3-Flash)
+	return model.library_name === "binarius" || (isLlamaCppGgufModel(model) && model.gguf?.architecture === "glm5-next");
+}
+
 function isEmbeddingModel(model: ModelData): boolean {
 	return (
 		!model.tags.includes("decision-model") &&
@@ -593,6 +598,72 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	];
 };
 
+const snippetBinarius = (model: ModelData, filepath?: string): LocalAppSnippet[] => {
+	// Use only plain Hub repository IDs in command arguments.
+	if (!/^[a-zA-Z0-9_][a-zA-Z0-9_.-]*(?:\/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)?$/.test(model.id)) {
+		return [];
+	}
+	const dir = model.id.split("/").pop() ?? model.id;
+	const serve = '"$HOME/.local/opt/binarius/v1/bin/binarius-inferer"';
+	const options = "--host 127.0.0.1 --port 8080 --model-id local";
+	// The snippet is pasted into a shell: only plain file paths go in, anything else falls back
+	const path =
+		filepath &&
+		/^[\w.-]+(?:\/[\w.-]+)*$/.test(filepath) &&
+		!filepath.split("/").some((part) => part === "." || part === "..")
+			? filepath
+			: undefined;
+	let content: string[];
+	if (model.library_name === "binarius") {
+		const file = path?.endsWith(".binarius") ? path : `${dir}.binarius`;
+		content = [
+			// binarius packages are gated: the terms are accepted on the model page
+			["# Accept the model's terms on its page, then log in:", "hf auth login"].join("\n"),
+			["# Download the model:", `hf download ${model.id} --local-dir ${dir}`].join("\n"),
+			["# Start a local OpenAI-compatible server:", `${serve} native "${dir}/${file}" ${options}`].join("\n"),
+		];
+	} else {
+		// The Hub fills {{GGUF_FILE}} with one file name. A quoted heredoc keeps that name as data, and the shell
+		// derives every shard (to download) and the first one (to serve), since a split GGUF loads from its first shard.
+		// One block: the download and serve commands read the variables it sets, so they are copied together.
+		content = [
+			[
+				"# The GGUF file (any shard of a split GGUF):",
+				"IFS= read -r GGUF <<'GGUF_NAME'",
+				path?.endsWith(".gguf") ? path : "{{GGUF_FILE}}",
+				"GGUF_NAME",
+				'SHARDS="$GGUF"',
+				'FIRST="$GGUF"',
+				'case "$GGUF" in',
+				"  *-[0-9][0-9][0-9][0-9][0-9]-of-[0-9][0-9][0-9][0-9][0-9].gguf)",
+				'    STEM="${GGUF%-?????-of-?????.gguf}"',
+				'    TOTAL="${GGUF##*-of-}"',
+				'    SHARDS="$STEM-*-of-$TOTAL"',
+				'    FIRST="$STEM-00001-of-$TOTAL"',
+				"    ;;",
+				"esac",
+				"# Download the model:",
+				`hf download ${model.id} --include "$SHARDS" --local-dir ${dir} &&`,
+				"# Start a local OpenAI-compatible server:",
+				`${serve} translate "${dir}/$FIRST" ${options}`,
+			].join("\n"),
+		];
+	}
+	return [
+		{
+			title: "Binarius Inferer v1 (Linux x86-64, NVIDIA CUDA)",
+			setup: [
+				"# Check requirements at https://binarius.ai/docs/",
+				"# Run only if you accept https://binarius.ai/downloads/v1/BINARY-LICENSE.md",
+				"curl -fsSL https://binarius.ai/install.sh | sh",
+				"# The Hugging Face CLI (hf) downloads the model:",
+				"pip install -U huggingface_hub",
+			].join("\n"),
+			content,
+		},
+	];
+};
+
 /**
  * Add your new local app here.
  *
@@ -821,6 +892,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: isToolCallingLocalAgentModel,
 		snippet: snippetOpenClaw,
+	},
+	binarius: {
+		prettyLabel: "Binarius",
+		docsUrl: "https://binarius.ai/docs/",
+		mainTask: "text-generation",
+		displayOnModelPage: isBinariusModel,
+		snippet: snippetBinarius,
 	},
 } satisfies Record<string, LocalApp>;
 
