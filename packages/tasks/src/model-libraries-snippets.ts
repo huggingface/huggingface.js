@@ -2527,6 +2527,41 @@ export const tensorflowtts = (model: ModelData): string[] => {
 	return tensorflowttsUnknown(model);
 };
 
+export const thx02 = (model: ModelData): string[] => [
+	`# pip install "thx02[local]"
+from thx02 import THX02, choice, noul
+
+model = THX02.load("${model.id}")  # without an NVIDIA GPU: device="cpu"
+out = model.decide(
+    "I was charged twice for order 1042, please refund me.",
+    {
+        "refund": noul("Does the customer ask for a refund?"),
+        "team": choice("Which team?", billing="Charges and refunds", shipping="Deliveries"),
+    },
+)
+print(out["answers"])`,
+];
+
+// The thx03 package ships in the model repo, so the snippet runs from the downloaded folder
+export const thx03 = (model: ModelData): string[] => [
+	`hf download ${model.id} --local-dir ${nameWithoutNamespace(model.id)}
+cd ${nameWithoutNamespace(model.id)}
+pip install -r requirements.txt  # without an NVIDIA GPU: requirements-cpu.txt`,
+	`from thx03 import THX, choice, noul
+
+model = THX.load(".")
+out = model.decide(
+    "I was charged twice for order 1042, please refund me.",
+    {
+        "refund": noul("Does the customer ask for a refund?"),
+        "team": choice("Which team?", billing="Charges and refunds", shipping="Deliveries"),
+    },
+    proof=["refund"],
+)
+print(out["answers"])
+print(out["proof"]["refund"]["status"], out["proof"]["refund"]["evidence"])`,
+];
+
 export const timm = (model: ModelData): string[] => [
 	`import timm
 
