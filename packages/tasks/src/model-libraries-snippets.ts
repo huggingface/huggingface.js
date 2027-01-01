@@ -434,6 +434,28 @@ ls *.cmf                   # some repos ship more than one quantization`;
 	];
 };
 
+export const cuckoo_sph = (model: ModelData): string[] => {
+	if (model.pipeline_tag === "automatic-speech-recognition") {
+		return [
+			`# pip install git+https://github.com/Nondual-Observer/cuckoo-runtime.git
+
+from cuckoo_engine import CuckooModel
+
+model = CuckooModel.from_pretrained("${model.id}")
+result = model.transcribe("audio_16k.wav")
+print(result.text)`,
+		];
+	}
+	return [
+		`# pip install "cuckoo-engine[llm] @ git+https://github.com/Nondual-Observer/cuckoo-runtime.git"
+
+from cuckoo_engine import CuckooModel
+
+model = CuckooModel.from_pretrained("${model.id}")
+print(model.generate("Explain spherical quantization concisely."))`,
+	];
+};
+
 export const cxr_foundation = (): string[] => [
 	`# pip install git+https://github.com/Google-Health/cxr-foundation.git#subdirectory=python
 

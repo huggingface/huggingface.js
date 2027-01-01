@@ -490,6 +490,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/NVIDIA/Cosmos",
 		countDownloads: `path:"config.json" OR path_extension:"pt"`,
 	},
+	"cuckoo-sph": {
+		prettyLabel: "Cuckoo Engine",
+		repoName: "cuckoo-engine",
+		repoUrl: "https://github.com/Nondual-Observer/cuckoo-runtime",
+		docsUrl: "https://github.com/Nondual-Observer/cuckoo-runtime#readme",
+		snippets: snippets.cuckoo_sph,
+		filter: false,
+		countDownloads: `path:"config.json"`,
+	},
 	"cxr-foundation": {
 		prettyLabel: "CXR Foundation",
 		repoName: "cxr-foundation",
