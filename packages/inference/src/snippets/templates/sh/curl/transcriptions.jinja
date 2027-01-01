@@ -1,0 +1,8 @@
+curl {{ fullUrl }} \
+    -X POST \
+    -H 'Authorization: {{ authorizationHeader }}' \
+{% if billTo %}
+    -H 'X-HF-Bill-To: {{ billTo }}' \
+{% endif %}
+    -F file=@{{ inputs.asObj.inputs }} \
+    -F model={{ providerInputs.asObj.model }}

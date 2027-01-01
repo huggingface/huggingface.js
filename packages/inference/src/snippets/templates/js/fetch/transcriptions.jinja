@@ -1,0 +1,25 @@
+import fs from "node:fs";
+
+async function query(filename) {
+	const form = new FormData();
+	form.append("file", new Blob([fs.readFileSync(filename)]), filename);
+	form.append("model", "{{ providerInputs.asObj.model }}");
+	const response = await fetch(
+		"{{ fullUrl }}",
+		{
+			headers: {
+				Authorization: "{{ authorizationHeader }}",
+{% if billTo %}
+				"X-HF-Bill-To": "{{ billTo }}",
+{% endif %}			},
+			method: "POST",
+			body: form,
+		}
+	);
+	const result = await response.json();
+	return result;
+}
+
+query({{ inputs.asObj.inputs }}).then((response) => {
+	console.log(response.text);
+});
