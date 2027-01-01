@@ -492,12 +492,10 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 	},
 	"cuckoo-sph": {
 		prettyLabel: "Cuckoo Engine",
-		repoName: "cuckoo-runtime",
+		repoName: "Cuckoo Engine",
 		repoUrl: "https://github.com/Nondual-Observer/cuckoo-runtime",
-		docsUrl: "https://github.com/Nondual-Observer/cuckoo-runtime#readme",
 		snippets: snippets.cuckoo_sph,
 		filter: false,
-		countDownloads: `path:"config.json"`,
 	},
 	"cxr-foundation": {
 		prettyLabel: "CXR Foundation",
