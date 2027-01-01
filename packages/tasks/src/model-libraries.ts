@@ -2736,6 +2736,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"pt"`,
 	},
+	"wilor-mlx": {
+		prettyLabel: "WiLoR-MLX",
+		repoName: "wilor-mlx",
+		repoUrl: "https://github.com/lyonsno/wilor-mlx",
+		snippets: snippets.wilor_mlx,
+		filter: false,
+		countDownloads: `path:"wilor-mlx.safetensors" OR path:"wilor-mlx-int4.safetensors"`,
+	},
 	xolotl: {
 		prettyLabel: "Xolotl",
 		repoName: "Xolotl",

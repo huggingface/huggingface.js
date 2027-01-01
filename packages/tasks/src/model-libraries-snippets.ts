@@ -4124,6 +4124,15 @@ whisperkit-cli transcribe --audio-path /path/to/audio.mp3
 whisperkit-cli transcribe --model "large-v3" --model-prefix "distil" --audio-path /path/to/audio.mp3 --verbose`,
 ];
 
+export const wilor_mlx = (model: ModelData): string[] => [
+	`# Apple silicon: pip install wilor-mlx torch
+from huggingface_hub import hf_hub_download
+from wilor_mlx import WiLoR
+
+weights = hf_hub_download("${escapeStringForJson(model.id)}", "wilor-mlx.safetensors")
+model = WiLoR.from_pretrained(weights_path=weights)`,
+];
+
 export const threedtopia_xl = (model: ModelData): string[] => [
 	`from threedtopia_xl.models import threedtopia_xl
 

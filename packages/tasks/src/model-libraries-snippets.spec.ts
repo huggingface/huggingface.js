@@ -34,6 +34,7 @@ import {
 	transformersJS,
 	ultralytics,
 	vui,
+	wilor_mlx,
 } from "./model-libraries-snippets.js";
 
 describe("model-libraries-snippets", () => {
@@ -578,6 +579,12 @@ print(output)`);
 					expect(snippet).not.toMatch(/[(=,]\s*org\/some-model/);
 				}
 			}
+		});
+
+		it("wilor-mlx: passes the selected repo's weights instead of loading the package default", () => {
+			const [snippet] = wilor_mlx({ ...base, id: "another-org/wilor-mlx" } as ModelData);
+			expect(snippet).toContain('hf_hub_download("another-org/wilor-mlx", "wilor-mlx.safetensors")');
+			expect(snippet).toContain("WiLoR.from_pretrained(weights_path=weights)");
 		});
 
 		it("mlx-image: create_model receives the registry name, not the repo id", () => {
