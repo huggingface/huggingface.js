@@ -8,13 +8,13 @@ import {
 } from "@huggingface/tasks";
 import type { PipelineType, WidgetType } from "@huggingface/tasks";
 import type { ChatCompletionInputMessage, GenerationParameters } from "@huggingface/tasks";
-import { getProviderHelper } from "../lib/getProviderHelper.js";
+import { AUTO_ROUTER_TASKS, getProviderHelper } from "../lib/getProviderHelper.js";
 import { makeRequestOptionsFromResolvedModel } from "../lib/makeRequestOptions.js";
 import type { InferenceProviderMappingEntry, InferenceProviderOrPolicy, InferenceTask, RequestArgs } from "../types.js";
 import { templates } from "./templates.exported.js";
 import { getLogger } from "../lib/logger.js";
 import { HF_ROUTER_AUTO_ENDPOINT } from "../config.js";
-import { AutoRouterConversationalTask } from "../providers/providerHelper.js";
+import { AutoRouterAutomaticSpeechRecognitionTask, AutoRouterConversationalTask } from "../providers/providerHelper.js";
 
 export type InferenceSnippetOptions = {
 	streaming?: boolean;
@@ -204,6 +204,8 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 				provider,
 				endpointUrl: opts?.endpointUrl ?? (provider === "auto" ? HF_ROUTER_AUTO_ENDPOINT : undefined),
 				...inputs,
+				/// Speech recognition through the router is sent as multipart form data, which requires the audio as a Blob
+				...(providerHelper instanceof AutoRouterAutomaticSpeechRecognitionTask ? { data: new Blob() } : {}),
 			} as RequestArgs,
 			inferenceProviderMapping,
 			{
@@ -287,11 +289,19 @@ const snippetGenerator = (templateName: string, inputPreparationFn?: InputPrepar
 		};
 
 		/// Iterate over clients => check if a snippet exists => generate
+		/// Non-conversational tasks served through the router (speech, embeddings) expect OpenAI-style payloads
+		/// that the raw HTTP templates don't produce, so only the HF SDKs are shown for them, like for "auto".
+		/// Zero-shot classification has no HF SDK templates and keeps its raw snippets, as before.
+		const isRouterServedTask =
+			task !== "zero-shot-classification" &&
+			Object.values(AUTO_ROUTER_TASKS).some((helper) => providerHelper instanceof helper);
 		const systemOne =
 			inferenceProviderMapping?.task === "zero-shot-classification" &&
 			inferenceProviderMapping.provider !== "hf-inference";
 		const clients =
-			provider === "auto" && task !== "conversational" && !systemOne ? CLIENTS_NON_CONVERSATIONAL_AUTO_POLICY : CLIENTS;
+			((provider === "auto" && task !== "conversational") || isRouterServedTask) && !systemOne
+				? CLIENTS_NON_CONVERSATIONAL_AUTO_POLICY
+				: CLIENTS;
 		return inferenceSnippetLanguages
 			.map((language) => {
 				const langClients = clients[language] ?? [];

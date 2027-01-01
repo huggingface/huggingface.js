@@ -19,7 +19,6 @@ import { existsSync as pathExists } from "node:fs";
 import * as fs from "node:fs/promises";
 import * as path from "node:path/posix";
 
-import type { InferenceProviderOrPolicy } from "@huggingface/inference";
 import { snippets } from "@huggingface/inference";
 import type { InferenceSnippet, ModelDataMinimal, SnippetInferenceProvider, WidgetType } from "@huggingface/tasks";
 import { inferenceSnippetLanguages } from "@huggingface/tasks";
@@ -32,7 +31,7 @@ const TEST_CASES: {
 	testName: string;
 	task: WidgetType;
 	model: ModelDataMinimal;
-	providers: InferenceProviderOrPolicy[];
+	providers: SnippetInferenceProvider[];
 	lora?: boolean;
 	opts?: snippets.InferenceSnippetOptions;
 }[] = [
@@ -46,6 +45,17 @@ const TEST_CASES: {
 			inference: "",
 		},
 		providers: ["hf-inference"],
+	},
+	{
+		testName: "automatic-speech-recognition-router",
+		task: "automatic-speech-recognition",
+		model: {
+			id: "openai/whisper-large-v3-turbo",
+			pipeline_tag: "automatic-speech-recognition",
+			tags: [],
+			inference: "",
+		},
+		providers: ["auto", "groq"],
 	},
 	{
 		testName: "conversational-llm-non-stream",
@@ -332,6 +342,17 @@ const TEST_CASES: {
 		providers: ["hf-inference"],
 	},
 	{
+		testName: "feature-extraction-router",
+		task: "feature-extraction",
+		model: {
+			id: "intfloat/multilingual-e5-large-instruct",
+			pipeline_tag: "feature-extraction",
+			tags: [],
+			inference: "",
+		},
+		providers: ["nebius"],
+	},
+	{
 		testName: "question-answering",
 		task: "question-answering",
 		model: {
@@ -376,7 +397,7 @@ function getFixtureFolder(testName: string): string {
 function generateInferenceSnippet(
 	model: ModelDataMinimal,
 	language: Language,
-	provider: InferenceProviderOrPolicy,
+	provider: SnippetInferenceProvider,
 	task: WidgetType,
 	lora: boolean = false,
 	opts?: Record<string, unknown>,
