@@ -2738,7 +2738,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 	},
 	"wilor-mlx": {
 		prettyLabel: "WiLoR-MLX",
-		repoName: "wilor-mlx",
+		repoName: "WiLoR-MLX",
 		repoUrl: "https://github.com/lyonsno/wilor-mlx",
 		snippets: snippets.wilor_mlx,
 		filter: false,
