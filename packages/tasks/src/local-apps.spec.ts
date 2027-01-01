@@ -3,6 +3,79 @@ import { LOCAL_APPS } from "./local-apps.js";
 import type { ModelData } from "./model-data.js";
 
 describe("local-apps", () => {
+	describe("LoomInfer", () => {
+		const { displayOnModelPage, snippet } = LOCAL_APPS.loominfer;
+		const modelData = (id: string): ModelData => ({
+			id,
+			tags: ["safetensors", "transformers", "conversational"],
+			pipeline_tag: "text-generation",
+			inference: "",
+		});
+		it.each([
+			["RadixArk/Qwen4-35B-A3B-NVFP4", 44],
+			["Qwen/Qwen4-35B-A3B-FP8", 57],
+			["atakans/Hy4-flash-NVFP4", 145],
+			["deepseek-ai/DeepSeek-V4.1-Flash-1214", 510],
+		])("supports the exact v0.1.0 checkpoint %s", (id, diskGB) => {
+			const model = modelData(id);
+			const modelName = id.split("/")[1];
+			expect(displayOnModelPage(model)).toBe(true);
+			const snippets = snippet(model);
+			const linux = snippets.find((s) => s.title.includes("Linux"));
+			expect(linux?.setup).toContain("RTX 5090 (32 GB VRAM)");
+			expect(linux?.setup).toContain("128 GB system RAM, CUDA 12.8+");
+			expect(linux?.setup).toContain(`about ${diskGB} GB`);
+			expect(linux?.setup).toContain(
+				'curl -fsSL https://raw.githubusercontent.com/xiaomin-D/LoomInfer/v0.1.0/scripts/install.sh | bash -s -- --version v0.1.0 --prefix "$HOME/.local/loominfer-v0.1.0" --cuda',
+			);
+			expect(linux?.content).toContain(`hf download ${id} --local-dir "$HOME/models/${modelName}"`);
+			expect(linux?.content).toContain(
+				`"$HOME/.local/loominfer-v0.1.0/bin/loom-server" "$HOME/models/${modelName}" --host 127.0.0.1 --port 8080`,
+			);
+			const chat = snippets[snippets.length - 1];
+			expect(chat.title).toContain("another terminal");
+			expect(chat.content).toContain("dummy_weights:false");
+			expect(chat.content).toContain("http://127.0.0.1:8080/v1/chat/completions");
+			expect(chat.content).toContain(`"model":"${modelName}"`);
+			expect(chat.content).toContain('"role":"user"');
+			expect(chat.content).not.toContain("image_url");
+
+			const macOS = snippets.find((s) => s.title.includes("Apple Silicon"));
+			if (id === "RadixArk/Qwen4-35B-A3B-NVFP4") {
+				expect(macOS?.title).toContain("macOS 26+");
+				expect(macOS?.setup).toContain("48 GB unified memory");
+				expect(macOS?.setup).not.toContain("--cuda");
+				expect(macOS?.content).toBe(linux?.content);
+			} else {
+				expect(macOS).toBeUndefined();
+			}
+			if (diskGB >= 145) {
+				expect(linux?.setup).toContain("NVMe storage and an AVX-512-BF16 CPU");
+			}
+		});
+
+		it.each([
+			"Qwen/Qwen4-35B-A3B",
+			"other/Qwen4-35B-A3B-NVFP4",
+			"RadixArk/Qwen4-35B-A3B-Dflash2",
+			"RadixArk/Qwen4-35B-A3B-NVFP4-GGUF",
+			"deepseek-ai/DeepSeek-V4.1-Flash",
+			"Tencent-Hunyuan/Hy4.1-flash-INT4",
+			"meta-models/Muse-Glimmer-1.5-30B-NVFP4",
+			"RadixArk/Qwen4-35B-A3B-NVFP4;$(id)",
+		])("does not offer unsupported or unsafe IDs: %s", (id) => {
+			const model = modelData(id);
+			expect(displayOnModelPage(model)).toBe(false);
+			expect(snippet(model)).toEqual([]);
+		});
+
+		it("does not advertise a private checkpoint", () => {
+			const model = { ...modelData("RadixArk/Qwen4-35B-A3B-NVFP4"), private: true };
+			expect(displayOnModelPage(model)).toBe(false);
+			expect(snippet(model)).toEqual([]);
+		});
+	});
+
 	it("llama.cpp conversational", async () => {
 		const { snippet: snippetFunc } = LOCAL_APPS["llama.cpp"];
 		const model: ModelData = {

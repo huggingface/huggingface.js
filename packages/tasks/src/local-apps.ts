@@ -148,6 +148,18 @@ function isEmbeddingModel(model: ModelData): boolean {
 	);
 }
 
+// Match the exact safetensors checkpoints documented for LoomInfer v0.1.0.
+const loomInferModels = new Map([
+	["RadixArk/Qwen4-35B-A3B-NVFP4", { diskGB: 44, macOS: true, cpuAssist: false }],
+	["Qwen/Qwen4-35B-A3B-FP8", { diskGB: 57, macOS: false, cpuAssist: false }],
+	["atakans/Hy4-flash-NVFP4", { diskGB: 145, macOS: false, cpuAssist: true }],
+	["deepseek-ai/DeepSeek-V4.1-Flash-1214", { diskGB: 510, macOS: false, cpuAssist: true }],
+]);
+
+function isLoomInferModel(model: ModelData): boolean {
+	return !model.private && loomInferModels.has(model.id);
+}
+
 function isToolCallingLocalAgentModel(model: ModelData): boolean {
 	return (
 		(isLlamaCppGgufModel(model) || isMlxModel(model)) &&
@@ -593,6 +605,60 @@ const snippetLemonade = (model: ModelData, filepath?: string): LocalAppSnippet[]
 	];
 };
 
+const snippetLoomInfer = (model: ModelData): LocalAppSnippet[] => {
+	const requirements = loomInferModels.get(model.id);
+	if (model.private || !requirements) {
+		return [];
+	}
+	const modelName = model.id.split("/")[1];
+	const modelDir = `"$HOME/models/${modelName}"`;
+	const prefix = "$HOME/.local/loominfer-v0.1.0";
+	const install = `curl -fsSL https://raw.githubusercontent.com/xiaomin-D/LoomInfer/v0.1.0/scripts/install.sh | bash -s -- --version v0.1.0 --prefix "${prefix}"`;
+	const disk = `# The checkpoint is about ${requirements.diskGB} GB; ensure you have additional free disk space before downloading.`;
+	const serve = [
+		"# Install the Hugging Face CLI first: https://huggingface.co/docs/huggingface_hub/guides/cli",
+		`hf download ${shellQuoteArg(model.id)} --local-dir ${modelDir}`,
+		"# Start the text-only server on loopback:",
+		`"${prefix}/bin/loom-server" ${modelDir} --host 127.0.0.1 --port 8080`,
+	].join("\n");
+	return [
+		...(requirements.macOS
+			? [
+					{
+						title: "Install and start on Apple Silicon (macOS 26+)",
+						setup: ["# Reference hardware: Apple M5 Pro with 48 GB unified memory (Metal 4).", disk, install].join(
+							"\n",
+						),
+						content: serve,
+					},
+				]
+			: []),
+		{
+			title: "Install and start on Linux / WSL2 (x86_64, NVIDIA CUDA)",
+			setup: [
+				"# Reference hardware: RTX 5090 (32 GB VRAM), 128 GB system RAM, CUDA 12.8+.",
+				"# In WSL2, check the memory visible to Linux with free -h.",
+				...(requirements.cpuAssist
+					? ["# Use NVMe storage and an AVX-512-BF16 CPU for the fast CPU-assisted MoE path."]
+					: []),
+				disk,
+				`${install} --cuda`,
+			].join("\n"),
+			content: serve,
+		},
+		{
+			title: "Send a text chat request (in another terminal)",
+			content: [
+				"# Wait until health reports status ok and dummy_weights:false.",
+				"curl --fail-with-body http://127.0.0.1:8080/health",
+				"curl --fail-with-body http://127.0.0.1:8080/v1/chat/completions \\",
+				"  -H 'Content-Type: application/json' \\",
+				`  -d '${JSON.stringify({ model: modelName, messages: [{ role: "user", content: "Say hello in one sentence." }], max_tokens: 64, stream: false })}'`,
+			].join("\n"),
+		},
+	];
+};
+
 /**
  * Add your new local app here.
  *
@@ -800,6 +866,13 @@ export const LOCAL_APPS = {
 		mainTask: "text-generation",
 		displayOnModelPage: (model) => isLlamaCppGgufModel(model) || isAmdRyzenModel(model),
 		snippet: snippetLemonade,
+	},
+	loominfer: {
+		prettyLabel: "LoomInfer",
+		docsUrl: "https://github.com/xiaomin-D/LoomInfer/tree/v0.1.0#supported-models",
+		mainTask: "text-generation",
+		displayOnModelPage: isLoomInferModel,
+		snippet: snippetLoomInfer,
 	},
 	pi: {
 		prettyLabel: "Pi",
