@@ -14,6 +14,7 @@
  *
  * Thanks!
  */
+import { HF_HUB_URL } from "../config.js";
 import { InferenceClientProviderOutputError } from "../errors.js";
 import { isUrl } from "../lib/isUrl.js";
 import type { BodyParams, HeaderParams, OutputType, RequestArgs, UrlParams } from "../types.js";
@@ -74,15 +75,23 @@ abstract class ReplicateTask extends TaskProviderHelper {
 
 export class ReplicateTextToImageTask extends ReplicateTask implements TextToImageTaskHelper {
 	override preparePayload(params: BodyParams): Record<string, unknown> {
+		const { mapping } = params;
+		let loraWeights: string | undefined;
+		if (mapping?.adapter === "lora" && mapping.adapterWeightsPath) {
+			const repositoryUrl = `${HF_HUB_URL}/${mapping.hfModelId}`;
+			if (mapping.providerId === "qwen/qwen-image") {
+				const filename = mapping.adapterWeightsPath.split("/").map(encodeURIComponent).join("/");
+				loraWeights = `${repositoryUrl}/resolve/main/${filename}`;
+			} else {
+				loraWeights = repositoryUrl;
+			}
+		}
 		return {
 			input: {
 				...omit(params.args, ["inputs", "parameters"]),
 				...(params.args.parameters as Record<string, unknown>),
 				prompt: params.args.inputs,
-				lora_weights:
-					params.mapping?.adapter === "lora" && params.mapping.adapterWeightsPath
-						? `https://huggingface.co/${params.mapping.hfModelId}`
-						: undefined,
+				lora_weights: loraWeights,
 			},
 			version: params.model.includes(":") ? params.model.split(":")[1] : undefined,
 		};
