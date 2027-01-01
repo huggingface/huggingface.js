@@ -1136,6 +1136,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"gguf" OR (path_filename:"config" AND path_extension:"json")`,
 	},
+	kanti: {
+		prettyLabel: "Kanti",
+		repoName: "Kanti",
+		repoUrl: "https://github.com/kantiai/kanti-tts",
+		docsUrl: "https://kantiai.com",
+		snippets: snippets.kanti,
+		filter: false,
+		countDownloads: `path:"model.safetensors"`,
+	},
 	keras: {
 		prettyLabel: "Keras",
 		repoName: "Keras",
