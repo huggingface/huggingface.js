@@ -452,7 +452,7 @@ print(result.text)`,
 from cuckoo_engine import CuckooModel
 
 model = CuckooModel.from_pretrained("${model.id}")
-print(model.generate("Explain spherical quantization concisely."))`,
+print(model.generate("What is the capital of France?"))`,
 	];
 };
 
