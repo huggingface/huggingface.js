@@ -9,11 +9,14 @@ import {
 	composeRepresentation,
 	computeComposedFileHash,
 	planRangeEditFromCache,
+	RANGE_EDIT_CACHE_MAX_BYTES,
 	snapAndCoalesceDirtyRanges,
 	windowSegments,
 } from "./rangeEdit";
 import type { OriginalTerm, RangeEditCache, RangeEditPlan, RepresentationEntry } from "./rangeEdit";
 import { SplicedBlob } from "./SplicedBlob";
+import { XetBlob } from "./XetBlob";
+import { uploadShards } from "./uploadShards";
 
 interface TestChunk {
 	hash: string;
@@ -173,6 +176,90 @@ function makeOriginal(chunkCounts: number[], chunkSize: (i: number) => number) {
 }
 
 describe("rangeEdit", () => {
+	describe("cached tail bytes", () => {
+		async function upload(content: Blob, rangeEditCache?: RangeEditCache) {
+			async function* files() {
+				yield { path: "file.bin", content };
+			}
+			let hash = "";
+			for await (const event of uploadShards(files(), {
+				rangeEditCache,
+				accessToken: undefined,
+				hubUrl: "https://hub.example",
+				repo: { type: "bucket", name: "user/bucket" },
+				rev: "main",
+				xetParams: {
+					casUrl: "https://cas.example",
+					accessToken: "test",
+					expiresAt: new Date(Date.now() + 600_000),
+					refreshWriteTokenUrl: "https://hub.example/refresh",
+				},
+				fetch: async (url, init) => {
+					if (String(url).includes("/v1/chunks/")) {
+						return new Response(null, { status: 404 });
+					}
+					expect(init?.method).toBe("POST");
+					return new Response(null);
+				},
+			})) {
+				if (event.event === "file") {
+					hash = event.xetHash;
+				}
+			}
+			return hash;
+		}
+
+		function contentOfSize(length: number) {
+			let state = 42;
+			return new Blob([
+				Uint8Array.from({ length }, () => {
+					state = (Math.imul(1664525, state) + 1013904223) >>> 0;
+					return state >>> 24;
+				}),
+			]);
+		}
+
+		it("keeps metadata when the last term is too large or its bytes are evicted", async () => {
+			const cache: RangeEditCache = new Map();
+			const content = contentOfSize(RANGE_EDIT_CACHE_MAX_BYTES + 1);
+			const oversized = await upload(content, cache);
+			expect(cache.get(oversized)?.terms).toHaveLength(1);
+			expect(cache.get(oversized)?.lastTermBytes).toBeUndefined();
+			const fits = await upload(content.slice(1), cache);
+			expect(cache.get(fits)?.lastTermBytes?.size).toBe(RANGE_EDIT_CACHE_MAX_BYTES);
+			const small = await upload(new Blob(["next"]), cache);
+			expect(cache.get(small)?.lastTermBytes?.size).toBe(4);
+			expect(cache.get(fits)?.lastTermBytes).toBeUndefined();
+			const edit = SplicedBlob.create(content.slice(1), { start: 10, end: 12, insert: new Blob(["X"]) });
+			const plan = planRangeEditFromCache(edit, fits, edit.originalBlob.size, cache);
+			expect(plan?.windows).toHaveLength(1);
+			expect(plan?.cachedTail).toBeUndefined();
+		});
+
+		it("appends repeatedly without reading the original and matches a full upload", async () => {
+			const cache: RangeEditCache = new Map();
+			let content = contentOfSize(256 * 1024);
+			let hash = await upload(content, cache);
+			const originalXorb = cache.get(hash)?.terms[0].hash;
+			expect(originalXorb).toBeDefined();
+			for (const text of ["one", "two", "three"]) {
+				const original = new XetBlob({
+					hash,
+					size: content.size,
+					refreshUrl: "https://hub.example/read",
+					fetch: async () => {
+						throw new Error("Unexpected original file read");
+					},
+				});
+				const insert = new Blob([text]);
+				hash = await upload(SplicedBlob.create(original, { start: content.size, end: content.size, insert }), cache);
+				content = new Blob([content, insert]);
+				expect(hash).toBe(await upload(content));
+				expect(cache.get(hash)?.terms[0].hash).toBe(originalXorb);
+			}
+		});
+	});
+
 	describe("snapAndCoalesceDirtyRanges", () => {
 		const segByteStarts = [0, 100, 250, 400, 500];
 

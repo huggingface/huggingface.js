@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { backtrackDedup, createXorbs, CurrentXorbInfo } from "./createXorbs";
 import type { ShardData } from "./shardParser";
 import { ChunkCache } from "./ChunkCache";
+import { RANGE_EDIT_CACHE_MAX_BYTES } from "./rangeEdit";
 
 vi.mock("./xetWriteToken", () => ({
 	xetWriteToken: async () => ({ casUrl: "https://cas.example", accessToken: "token" }),
@@ -36,6 +37,27 @@ async function collectXorbs(files: Uint8Array[]): Promise<Uint8Array[]> {
 }
 
 describe("createXorb", () => {
+	it("bounds the raw tails queued for files sharing an xorb", async () => {
+		const size = RANGE_EDIT_CACHE_MAX_BYTES / 2;
+		async function* files() {
+			for (const path of ["first", "second", "third"]) {
+				yield { path, content: new Blob([randomBytes(size)]) };
+			}
+		}
+		const tails = [];
+		for await (const event of createXorbs(files(), {
+			rangeEditCache: new Map(),
+			fetch: async () => new Response(null, { status: 404 }),
+			accessToken: undefined,
+			xetParams: { refreshWriteTokenUrl: "https://hub.example/refresh" },
+		})) {
+			if (event.event === "file") {
+				tails.push(event.rangeEditCachePayload?.lastTermBytes?.size);
+			}
+		}
+		expect(tails).toEqual([undefined, size, size]);
+	});
+
 	describe("backtrackDedup", () => {
 		it("should update cache info for chunks that go back due to previous chunks being erased", () => {
 			const xorb = new CurrentXorbInfo();

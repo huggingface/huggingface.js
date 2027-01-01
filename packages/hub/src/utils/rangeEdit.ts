@@ -15,21 +15,13 @@ import { xetWriteToken, type XetWriteTokenParams } from "./xetWriteToken";
  */
 export type RangeEditCache = Map<string, RangeEditCacheEntry>;
 
-export interface RangeEditCacheEntry {
-	/** Total file size in bytes */
-	size: number;
+export interface RangeEditCacheEntry extends RangeEditCachePayload {
 	/** The file's terms, in order, with their verification range hashes */
 	terms: Array<OriginalTerm & { rangeHash: string }>;
-	/**
-	 * Partial merkle state of all chunks except the last term's
-	 * (`at_start: true, at_end: false`); `null` when the file has a single term.
-	 */
-	openSubtree: MerkleHashSubtreeJson | null;
-	/** The last term's chunks (hash + length) */
-	lastTermChunks: Array<{ hash: string; length: number }>;
 }
 
 const RANGE_EDIT_CACHE_MAX_ENTRIES = 10;
+export const RANGE_EDIT_CACHE_MAX_BYTES = 4 * 1024 * 1024;
 
 export function addToRangeEditCache(cache: RangeEditCache, xetHash: string, entry: RangeEditCacheEntry): void {
 	cache.delete(xetHash);
@@ -40,6 +32,15 @@ export function addToRangeEditCache(cache: RangeEditCache, xetHash: string, entr
 			break;
 		}
 		cache.delete(oldest);
+	}
+	// Keep metadata for older files even when their raw tails no longer fit.
+	let remaining = RANGE_EDIT_CACHE_MAX_BYTES;
+	for (const [hash, cached] of [...cache].reverse()) {
+		if (cached.lastTermBytes && cached.lastTermBytes.size > remaining) {
+			cache.set(hash, { ...cached, lastTermBytes: undefined });
+		} else {
+			remaining -= cached.lastTermBytes?.size ?? 0;
+		}
 	}
 }
 
@@ -128,6 +129,8 @@ export interface RangeEditWindow {
 }
 
 export interface RangeEditPlan {
+	/** A complete last term, available only for a single cached tail window. */
+	cachedTail?: { bytes: Blob; chunks: RangeEditCacheEntry["lastTermChunks"] };
 	/** Xet hash of the original file */
 	originalHash: string;
 	originalSize: number;
@@ -293,6 +296,11 @@ export function planRangeEditFromCache(
 	);
 
 	return {
+		cachedTail:
+			entry.lastTermBytes?.size === lastTerm.unpackedLength &&
+			entry.lastTermChunks.length === lastTerm.range.end - lastTerm.range.start
+				? { bytes: entry.lastTermBytes, chunks: entry.lastTermChunks }
+				: undefined,
 		originalHash,
 		originalSize,
 		newSize: spliced.size,
@@ -446,12 +454,14 @@ export function assignEditsToWindows(
  * (`[start, effectiveEnd)` with the edits applied): original slices between edits, and the
  * edits' insert blobs.
  */
-export function windowSegments(window: RangeEditWindow, original: Blob): Blob[] {
+export function windowSegments(window: RangeEditWindow, original: Blob, cachedTail?: Blob): Blob[] {
+	const slice = (start: number, end: number) =>
+		cachedTail ? cachedTail.slice(start - window.start, end - window.start) : original.slice(start, end);
 	const segments: Blob[] = [];
 	let cursor = window.start;
 	for (const edit of window.edits) {
 		if (cursor < edit.start) {
-			segments.push(original.slice(cursor, edit.start));
+			segments.push(slice(cursor, edit.start));
 		}
 		if (edit.insert.size > 0) {
 			segments.push(edit.insert);
@@ -459,7 +469,7 @@ export function windowSegments(window: RangeEditWindow, original: Blob): Blob[] 
 		cursor = edit.end;
 	}
 	if (cursor < window.effectiveEnd) {
-		segments.push(original.slice(cursor, window.effectiveEnd));
+		segments.push(slice(cursor, window.effectiveEnd));
 	}
 	return segments;
 }
@@ -556,9 +566,13 @@ function chunkSplitIndex(chunks: Array<{ hash: string; length: number }>, size: 
  * ids are resolved to hashes (in `uploadShards`).
  */
 export interface RangeEditCachePayload {
+	/** Total file size in bytes */
 	size: number;
+	/** Partial merkle state before the last term, or null for a single term. */
 	openSubtree: MerkleHashSubtreeJson | null;
 	lastTermChunks: Array<{ hash: string; length: number }>;
+	/** Immutable copy of the complete last term when it fits the cache budget. */
+	lastTermBytes?: Blob;
 }
 
 /**

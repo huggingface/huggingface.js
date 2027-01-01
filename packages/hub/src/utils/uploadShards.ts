@@ -205,15 +205,13 @@ export async function* uploadShards(
 				if (params.rangeEditCache && output.rangeEditCachePayload) {
 					// Local xorb ids can only be resolved here, where the xorb hashes are known
 					addToRangeEditCache(params.rangeEditCache, output.hash, {
-						size: output.rangeEditCachePayload.size,
+						...output.rangeEditCachePayload,
 						terms: output.representation.map((rep) => ({
 							hash: typeof rep.xorbId === "number" ? xorbHashes[rep.xorbId] : rep.xorbId,
 							unpackedLength: rep.length,
 							range: { start: rep.indexStart, end: rep.indexEnd },
 							rangeHash: rep.rangeHash,
 						})),
-						openSubtree: output.rangeEditCachePayload.openSubtree,
-						lastTermChunks: output.rangeEditCachePayload.lastTermChunks,
 					});
 				}
 

@@ -11,6 +11,7 @@ import {
 	composeRepresentation,
 	computeComposedFileHash,
 	planRangeEdit,
+	RANGE_EDIT_CACHE_MAX_BYTES,
 	windowSegments,
 } from "./rangeEdit";
 import type { RangeEditCache, RangeEditCachePayload, RangeEditPlan } from "./rangeEdit";
@@ -199,9 +200,13 @@ export async function* createXorbs(
 	let xorbId = 0;
 	const chunkCache = new ChunkCache();
 	let xorb = new CurrentXorbInfo();
+	let pendingTailBytes = 0;
+	let oldestPendingTail = 0;
 
 	const nextXorb = (currentFile: { path: string; uploadedBytes: number; size: number }): XorbEvent => {
 		const event = xorb.event(computeXorbHashHex);
+		pendingTailBytes = 0;
+		oldestPendingTail = 0;
 
 		xorbId++;
 		xorb = new CurrentXorbInfo();
@@ -270,14 +275,16 @@ export async function* createXorbs(
 				rangeEditPlan = await planRangeEdit(fileSource.content, fileSource.content.originalBlob, params);
 			}
 
-			// Prime the chunk cache with the original file's dedup info (one query on its first
-			// chunk returns the whole shard, ie the chunk => xorb mapping of the original file),
-			// so unchanged window bytes dedup against the original xorbs instead of re-uploading.
-			//
-			// Only the first chunk's bytes are needed: for a XetBlob the slice is fetched with a
-			// range-scoped CAS reconstruction, so only that chunk's byte range is downloaded,
-			// not the whole xorb.
-			if (
+			// Prime dedup from the cached term when possible, otherwise look up the first chunk's shard.
+			if (rangeEditPlan?.cachedTail) {
+				// The cached window already identifies each original chunk and its position in the xorb.
+				const lastTerm = rangeEditPlan.terms[rangeEditPlan.terms.length - 1];
+				const remoteXorbId = -remoteXorbHashes.length;
+				remoteXorbHashes.push(lastTerm.hash);
+				for (const [i, chunk] of rangeEditPlan.cachedTail.chunks.entries()) {
+					chunkCache.addChunkToCache(chunk.hash, remoteXorbId, lastTerm.range.start + i, null);
+				}
+			} else if (
 				fileSource.content instanceof SplicedBlob &&
 				(rangeEditPlan !== undefined || fileSource.content.firstSpliceIndex < MAX_CHUNK_SIZE)
 			) {
@@ -295,6 +302,7 @@ export async function* createXorbs(
 					? sum(rangeEditPlan.windows.map((window) => window.newSize))
 					: fileSource.content.size;
 			let chunkedBytes = 0;
+			const tailChunks: Blob[] = [];
 			let dedupedBytes = 0; // Track bytes that were deduplicated
 			// Needed to compute the final file hash
 			// todo: have the wasm function to compute file hash be able to take data chunk by chunk instead of all at once
@@ -318,6 +326,11 @@ export async function* createXorbs(
 
 					// Remove chunks from source data
 					const chunkToCopy = removeChunkFromSourceData(sourceChunks, chunk.length);
+					// The last term is only known after deduplication. Copy just the chunks that can fit,
+					// without retaining the backing buffers of large input streams.
+					if (params.rangeEditCache && bytesToChunk - chunkedBytes <= RANGE_EDIT_CACHE_MAX_BYTES) {
+						tailChunks.push(new Blob([chunkToCopy]));
+					}
 
 					let cacheData = chunkCache.getChunk(chunk.hash, computeHmacHex);
 					if (cacheData === undefined && chunk.dedup && bytesSinceRemoteDedup >= INTERVAL_BETWEEN_REMOTE_DEDUP) {
@@ -469,7 +482,7 @@ export async function* createXorbs(
 					// The window's segments are XetBlob slices: the CAS reconstruction request is
 					// range-scoped, so only the window's chunk byte ranges are fetched, not the
 					// whole xorb.
-					for (const segment of windowSegments(window, originalBlob)) {
+					for (const segment of windowSegments(window, originalBlob, rangeEditPlan.cachedTail?.bytes)) {
 						yield* pumpBlob(chunker, segment);
 					}
 					yield* addChunks(finalizeChunker(chunker));
@@ -517,6 +530,19 @@ export async function* createXorbs(
 				dedupRatio = fileSource.content.size > 0 ? dedupedBytes / fileSource.content.size : 0;
 				if (params.rangeEditCache) {
 					rangeEditCachePayload = buildFreshFileCachePayload(fileChunks, fileRepresentation);
+				}
+			}
+
+			if (rangeEditCachePayload && rangeEditCachePayload.lastTermChunks.length <= tailChunks.length) {
+				rangeEditCachePayload.lastTermBytes = new Blob(tailChunks.slice(-rangeEditCachePayload.lastTermChunks.length));
+				// Files wait for their xorb to be uploaded before entering the cache. Bound that queue too.
+				pendingTailBytes += rangeEditCachePayload.lastTermBytes.size;
+				while (pendingTailBytes > RANGE_EDIT_CACHE_MAX_BYTES && oldestPendingTail < pendingFileEvents.length) {
+					const pending = pendingFileEvents[oldestPendingTail++].rangeEditCachePayload;
+					if (pending?.lastTermBytes) {
+						pendingTailBytes -= pending.lastTermBytes.size;
+						delete pending.lastTermBytes;
+					}
 				}
 			}
 
