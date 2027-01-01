@@ -7,7 +7,7 @@ import type {
 import { LIBRARY_TASK_MAPPING, REMOVED_IN_V5_TRANSFORMERS_PIPELINES } from "./library-to-tasks.js";
 import { getModelInputSnippet } from "./snippets/inputs.js";
 import type { ChatCompletionInputMessage } from "./tasks/index.js";
-import { stringifyMessages } from "./snippets/common.js";
+import { shellQuoteArg, stringifyMessages } from "./snippets/common.js";
 
 const TAG_CUSTOM_CODE = "custom_code";
 
@@ -16,7 +16,8 @@ function nameWithoutNamespace(modelId: string): string {
 	return splitted.length === 1 ? splitted[0] : splitted[1];
 }
 
-const escapeStringForJson = (str: string): string => JSON.stringify(str).slice(1, -1); // slice is needed to remove surrounding quotes added by JSON.stringify
+// slice removes the surrounding quotes added by JSON.stringify; String() because card metadata can hold arrays, whose brackets would be sliced instead
+const escapeStringForJson = (str: string): string => JSON.stringify(String(str)).slice(1, -1);
 
 const isValidIdentifier = (str: string): boolean => /^[A-Za-z_]\w*$/.test(str);
 
@@ -1123,6 +1124,36 @@ vector = model.sv[0]`,
 	];
 };
 
+export const funasr = (model: ModelData): string[] => {
+	// The offline AutoModel example needs a standalone PyTorch checkpoint.
+	const unsupported = [
+		"funasr/Paraformer-large", // ONNX only
+		"funasr/paraformer-zh-streaming", // needs chunked decoding
+		"felixmurraytang/wuxue-nano-lora", // adapter only
+		"lvmmai2/asrtools-models", // multiple models in subdirectories
+		"manateelazycat/paraformer-zh-trt-hf", // TensorRT engines
+	];
+	if (model.pipeline_tag !== "automatic-speech-recognition" || unsupported.includes(model.id)) {
+		return [];
+	}
+
+	const hasExample = [
+		"FunAudioLLM/SenseVoiceSmall",
+		"FunAudioLLM/Fun-ASR-Nano-2512",
+		"FunAudioLLM/Fun-ASR-MLT-Nano-2512",
+	].includes(model.id);
+	const audio = hasExample ? 'f"{model.model_path}/example/en.mp3"' : '"audio.wav"';
+	return [
+		`# pip install torch torchaudio funasr
+from funasr import AutoModel
+
+model = AutoModel(model="${model.id}", hub="hf", device="cpu")
+audio = ${audio}
+result = model.generate(input=audio)
+print(result[0]["text"])`,
+	];
+};
+
 export const gapiring = (model: ModelData): string[] => [
 	`# pip install "gapiring>=0.2.1"
 from gapiring import Gapiring
@@ -1960,6 +1991,41 @@ from matanyone import InferenceCore
 processor = InferenceCore("${model.id}")`,
 ];
 
+export const medmlx = (model: ModelData): string[] => {
+	// MedMLX resolves runtime IDs to specific Hub checkpoints, including the weight precision.
+	switch (model.id) {
+		case "MedMLX/mlx-reason-ct-bf16":
+			return [
+				`# Python 3.13 or 3.14 on a Mac with Apple silicon
+# pip install "medmlx[generate]>=0.17.0"
+import medmlx
+
+result = medmlx.run(
+    "mlx-reason-ct",
+    image_path="chest_ct.nii.gz",
+    output_dir="report",
+)
+print(result.outputs["report"])`,
+			];
+		case "MedMLX/totalsegmentator-mlx":
+			return [
+				`# Python 3.13 or 3.14 on a Mac with Apple silicon
+# pip install "medmlx[segment]>=0.17.0"
+import medmlx
+
+result = medmlx.run(
+    "totalsegmentator",
+    image_path="ct.nii.gz",
+    output_dir="segmentation",
+    mode="fast",
+)
+print(result.outputs["mask"])`,
+			];
+		default:
+			return [];
+	}
+};
+
 export const memra = (model: ModelData): string[] => [
 	`# memra serves NVIDIA Blackwell workstation and consumer cards (sm_120a), with a
 # compile-gated Hopper lane. Prebuilt binaries need Linux x86_64 and driver 580+,
@@ -1999,9 +2065,10 @@ export const microduck = (model: ModelData): string[] => {
 
 export const multimolecule = (model: ModelData): string[] => {
 	const widgetExample = model.widgetData?.[0] as WidgetExampleTextInput | undefined;
-	const exampleText = escapeStringForJson(widgetExample?.text ?? "");
-	const maskToken = model.mask_token ?? "<mask>";
-	const sequence = exampleText?.replace(maskToken, "A");
+	const rawText = String(widgetExample?.text ?? "");
+	const exampleText = escapeStringForJson(rawText);
+	// replace before escaping: a mask token of "\\" would strip the escaping
+	const sequence = escapeStringForJson(rawText.replace(model.mask_token ?? "<mask>", "A"));
 
 	const snippets = [`pip install multimolecule`];
 
@@ -3889,7 +3956,11 @@ export const neurobrix = (model: ModelData): string[] => {
 	const baseModel = Array.isArray(model.cardData?.base_model)
 		? model.cardData.base_model[0]
 		: model.cardData?.base_model;
-	const id = (typeof cardData?.neurobrix_id === "string" ? cardData.neurobrix_id : undefined) ?? baseModel ?? model.id;
+	// a leading "-" would be read as a CLI option, even quoted
+	const id =
+		[cardData?.neurobrix_id, baseModel].find((v): v is string => typeof v === "string" && !v.startsWith("-")) ??
+		model.id;
+	const quotedId = shellQuoteArg(id);
 	// One argument set per pipeline, as the CLI expects them (`neurobrix run --help`).
 	const args: Record<string, string> = {
 		"automatic-speech-recognition": `--audio recording.wav`,
@@ -3905,8 +3976,8 @@ export const neurobrix = (model: ModelData): string[] => {
 	const run = args[model.pipeline_tag ?? ""] ?? `--prompt "Hello"`;
 	return [
 		`# pip install neurobrix
-neurobrix import ${id} --accept-license
-neurobrix run --model ${id} ${run}`,
+neurobrix import ${quotedId} --accept-license
+neurobrix run --model ${quotedId} ${run}`,
 	];
 };
 

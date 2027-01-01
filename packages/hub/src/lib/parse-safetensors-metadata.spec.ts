@@ -668,6 +668,379 @@ describe("parseSafetensorsMetadata", () => {
 		});
 	});
 
+	describe("conservative parameter estimates", () => {
+		const tensor = (dtype: Dtype, ...shape: number[]): TensorInfo => ({ dtype, shape, data_offsets: [0, 0] });
+		const parse = (header: SafetensorsFileHeader, config: Record<string, unknown>) =>
+			parseSafetensorsMetadata({
+				repo: "user/test",
+				path: "model.safetensors",
+				computeParametersCount: true,
+				fetch: fetchForFile(header, 0, config),
+			});
+		const routing = { num_experts: 2, num_experts_per_tok: 1 };
+
+		it.each([
+			["weight", { quant_method: "quark", global_quant_config: { weight: { dtype: "fp4" } } }],
+			[
+				"weight",
+				{ quant_method: "modelopt_mixed", quantized_layers: { "model.mlp.experts": { quant_algo: "NVFP4" } } },
+			],
+			["weight_packed", { quant_method: "mxfp8", moe_quant_algo: "NVFP4" }],
+		] as const)("counts two FP4 values per byte for %s with %j", async (suffix, quantization_config) => {
+			const { parameterCount, moe } = await parse(
+				{
+					[`model.mlp.experts.0.w1.${suffix}`]: tensor("U8", 4, 2),
+					[`model.mlp.experts.1.w1.${suffix}`]: tensor("U8", 4, 2),
+					"model.mlp.experts.1.w1.weight_scale": tensor("F32", 1),
+					"model.engram_layer.lookup_table": tensor("I32", 3),
+					"model.mlp.shared_experts.w1.weight": tensor("BF16", 5),
+				},
+				{ ...routing, hidden_size: 4, moe_intermediate_size: 4, quantization_config },
+			);
+			assert.deepStrictEqual(parameterCount, { U8: 32, I32: 3, BF16: 5 });
+			assert.strictEqual(moe?.active, 24);
+		});
+
+		it.each([
+			["modelopt", "model.k_proj.k_scale", "F32", true],
+			["modelopt", "model.sk_proj.k_scale", "F32", false],
+			["modelopt_mixed", "model.v_proj.v_scale", "F32", true],
+			["modelopt_mixed", "model.w1_weight_amax", "BF16", false],
+			["modelopt_mixed", "model.w1_weight_scale", "BF16", true],
+			["fp8", "model.w1_weight_scale", "BF16", true],
+			["fp8", "model.w1_weight_amax", "F32", false],
+			["compressed-tensors", "model.experts.gate_up_proj_scale", "BF16", true],
+			["compressed-tensors", "model.experts.other_down_proj_scale", "BF16", false],
+			["compressed-tensors", "model.shared_experts.down_proj_scale", "BF16", false],
+			["nvfp4", "model.scales_swizzled", "U8", true],
+			["nvfp4", "model.scales_swizzled", "F32", false],
+			["nvfp4", "model.other_scales_swizzled", "U8", false],
+			["mxfp4", "model.down_proj_scale", "U8", true],
+			["mxfp4", "model.down_proj_scale", "BF16", false],
+		] as const)("checks %s auxiliary tensor boundaries for %s (%s)", (quant_method, name, dtype, skip) => {
+			const counts = computeNumOfParamsByDtypeSingleFile({ [name]: tensor(dtype, 1) }, { quant_method });
+			assert.strictEqual(counts[dtype] === undefined, skip);
+		});
+
+		it("keeps ModelOpt indices and excludes calibration state", async () => {
+			const { parameterCount } = await parse(
+				{
+					"model.mlp.experts.w13_weight": tensor("U8", 2, 4, 2),
+					"model.mlp.experts.w13_weight_amax": tensor("F32", 2),
+					"model.mlp.experts.w13_weight_outer_scale_denominator": tensor("F32", 1),
+					"model.k_proj.k_scale": tensor("F32", 1),
+					"model.engram_layer.lookup_table": tensor("I32", 7),
+				},
+				{ quantization_config: { quant_method: "modelopt", quant_algo: "NVFP4" } },
+			);
+			assert.deepStrictEqual(parameterCount, { U8: 32, I32: 7 });
+		});
+
+		it("uses an unambiguous packed group for fused Hy experts and DFly projections", async () => {
+			const quantization_config = {
+				quant_method: "compressed-tensors",
+				format: "mixed-precision",
+				config_groups: {
+					linear: { format: "float-quantized", weights: { num_bits: 8 } },
+					experts: {
+						format: "pack-quantized",
+						weights: { num_bits: 4 },
+						targets: ["re:.*experts\\.\\d+\\.down_proj$"],
+					},
+				},
+			};
+			const result = await parse(
+				{
+					"model.mlp.experts.down_proj_packed": tensor("I32", 2, 4, 1),
+					"model.mlp.experts.down_proj_scale": tensor("BF16", 2, 4, 1),
+					"model.dfly_layers.0.proj.weight_packed": tensor("I32", 4, 1),
+					"model.mlp.gate.weight": tensor("BF16", 4),
+				},
+				{ ...routing, dfly_num_hidden_layers: 1, quantization_config },
+			);
+			assert.deepStrictEqual(result.parameterCount, { I32: 96, BF16: 4 });
+			assert.deepStrictEqual(result.parameterCountByComponent, { dfly: 32 });
+			assert.strictEqual(result.moe?.active, 36);
+			const mixed = {
+				...quantization_config,
+				config_groups: {
+					...quantization_config.config_groups,
+					other: { format: "pack-quantized", weights: { num_bits: 2 } },
+				},
+			};
+			for (const format of ["mixed-precision", "pack-quantized"]) {
+				const ambiguous = await parse(
+					{ "unknown.weight_packed": tensor("I32", 4, 1) },
+					{ quantization_config: { ...mixed, format } },
+				);
+				assert.strictEqual(ambiguous.parameterCountUnreliable, true);
+			}
+		});
+
+		it("resolves MLX relative overrides and switch_mlp routing under llm_config", async () => {
+			const name = "language_model.model.layers.0.mlp.switch_mlp.down_proj";
+			const result = await parse(
+				{
+					[name + ".weight"]: tensor("U32", 2, 4, 10),
+					[name + ".scales"]: tensor("BF16", 2, 4, 1),
+					[name + ".biases"]: tensor("BF16", 2, 4, 1),
+				},
+				{
+					llm_config: routing,
+					quantization: {
+						bits: 4,
+						group_size: 64,
+						"model.layers.0.mlp.switch_mlp.down_proj": { bits: 5, group_size: 64 },
+					},
+				},
+			);
+			assert.deepStrictEqual(result.parameterCount, { U32: 512 });
+			assert.strictEqual(result.moe?.active, 256);
+		});
+
+		const int8 = { format: "int-quantized", weights: { num_bits: 8 } };
+		const pack4 = { format: "pack-quantized", weights: { num_bits: 4 } };
+		const mixed = {
+			quant_method: "compressed-tensors",
+			format: "mixed-precision",
+			config_groups: {
+				dense: { ...int8, targets: ["model.dense"] },
+				other: { format: "pack-quantized", targets: ["model.other"] },
+			},
+		};
+
+		it.each([
+			{
+				quant_method: "compressed-tensors",
+				format: int8.format,
+				config_groups: { linear: { ...int8, targets: ["Linear"] } },
+			},
+			{
+				quant_method: "compressed-tensors",
+				format: int8.format,
+				config_groups: { linear: { format: null, weights: { num_bits: 8 }, targets: ["Linear"] } },
+			},
+			{ quant_method: "compressed-tensors", format: "naive-quantized" },
+			mixed,
+			{ quant_method: "quark", global_quant_config: { weight: { dtype: "int8" } } },
+			{ quant_method: "quark", global_quant_config: { weight: { dtype: "uint8" } } },
+			{ quant_method: "modelopt", quant_algo: "INT8_SQ" },
+			{ quant_method: "modelopt_mixed", quantized_layers: { "model.dense": { quant_algo: "INT8" } } },
+			{ quant_method: "bitsandbytes", load_in_8bit: true },
+		])("keeps INT8 counts and derived estimates for %j", async (quantization_config) => {
+			const result = await parse(
+				{
+					"model.dense.weight": tensor("I8", 4, 4),
+					"model.mlp.experts.down_proj.weight": tensor("BF16", 2, 4, 4),
+					"mtp.head.weight": tensor("BF16", 4),
+				},
+				{ ...routing, mtp_num_hidden_layers: 1, quantization_config },
+			);
+			assert.deepStrictEqual(result.parameterCount, { I8: 16, BF16: 36 });
+			assert.strictEqual(result.parameterCountUnreliable, undefined);
+			assert.deepStrictEqual(result.parameterCountByComponent, { mtp: 4 });
+			assert.strictEqual(result.moe?.active, 32);
+		});
+
+		it.each([
+			["unknown.weight", "I8", mixed],
+			["unknown.weight", "I8", { ...mixed, config_groups: { dense: mixed.config_groups.dense } }],
+			["other.weight", "I8", mixed],
+			["dense.weight_packed", "I8", mixed],
+			["dense.weight", "I32", mixed],
+			[
+				"dense.weight",
+				"I8",
+				{
+					quant_method: "compressed-tensors",
+					format: "int-quantized",
+					config_groups: { linear: { weights: { num_bits: 4 }, targets: ["Linear"] } },
+				},
+			],
+			[
+				"dense.weight",
+				"I8",
+				{
+					quant_method: "compressed-tensors",
+					format: "mixed-precision",
+					config_groups: { all: { ...pack4, targets: ["re:.*"] }, dense: { ...int8, targets: ["model.dense"] } },
+				},
+			],
+			[
+				"dense.weight",
+				"I8",
+				{
+					quant_method: "compressed-tensors",
+					format: "mixed-precision",
+					config_groups: { dense: { ...int8, targets: ["model.dense"] }, all: { ...pack4, targets: ["re:.*"] } },
+				},
+			],
+			[
+				"dense.weight_packed",
+				"I32",
+				{
+					quant_method: "compressed-tensors",
+					format: "mixed-precision",
+					config_groups: {
+						all: { ...pack4, targets: ["re:.*"] },
+						dense: { format: "pack-quantized", weights: { num_bits: 2 }, targets: ["model.dense"] },
+					},
+				},
+			],
+			[
+				"unknown.weight",
+				"I8",
+				{
+					quant_method: "compressed-tensors",
+					format: "pack-quantized",
+					config_groups: { a: { ...pack4, targets: ["Linear"] }, b: { ...int8, targets: ["model.other"] } },
+				},
+			],
+		] as const)("keeps ambiguous %s (%s) flagged for %j", async (name, dtype, quantization_config) => {
+			const result = await parse({ [`model.${name}`]: tensor(dtype, 4, 4) }, { quantization_config });
+			assert.strictEqual(result.parameterCountUnreliable, true);
+		});
+
+		it("allows Quark float overrides and flags other overrides", async () => {
+			const fp4WithFp8Attn = {
+				quant_method: "quark",
+				global_quant_config: { weight: { dtype: "fp4" } },
+				layer_quant_config: { "*self_attn*": { weight: { dtype: "fp8_e4m3" } } },
+				layer_type_quant_config: { Embedding: { weight: { dtype: "fp8_e4m3" } } },
+			};
+			const resolved = await parse(
+				{
+					"model.self_attn.q_proj.weight": tensor("F8_E4M3", 4, 4),
+					"model.mlp.experts.0.w1.weight": tensor("U8", 4, 2),
+					"model.mlp.experts.1.w1.weight": tensor("U8", 4, 2),
+				},
+				{ ...routing, hidden_size: 4, moe_intermediate_size: 4, quantization_config: fp4WithFp8Attn },
+			);
+			assert.deepStrictEqual(resolved.parameterCount, { F8_E4M3: 16, U8: 32 });
+			assert.strictEqual(resolved.parameterCountUnreliable, undefined);
+			assert.strictEqual(resolved.moe?.active, 32);
+
+			for (const quantization_config of [
+				{
+					quant_method: "quark",
+					global_quant_config: { weight: { dtype: "int8" } },
+					layer_quant_config: { "*experts*": { weight: { dtype: "fp4" } } },
+				},
+				{
+					quant_method: "quark",
+					global_quant_config: { weight: { dtype: "fp4" } },
+					layer_quant_config: { "model.dense": { weight: { dtype: "int8" } } },
+				},
+				{
+					quant_method: "quark",
+					global_quant_config: { weight: { dtype: "int8" } },
+					layer_type_quant_config: { Linear: { weight: { dtype: "fp4" } } },
+				},
+			]) {
+				const flagged = await parse({ "model.dense.weight": tensor("I8", 4, 4) }, { quantization_config });
+				assert.strictEqual(flagged.parameterCountUnreliable, true);
+				assert.strictEqual(flagged.moe, undefined);
+			}
+		});
+
+		it.each(["streams", "trellis", "tq_words", "weight_packed", "qweight", "weight"])(
+			"flags unresolved %s packing and withholds derived estimates",
+			async (suffix) => {
+				const result = await parse(
+					{
+						[`model.proj.${suffix}`]: tensor("U8", 8),
+						"model.mlp.experts.down_proj.weight": tensor("BF16", 2, 4, 4),
+						"mtp.head.weight": tensor("BF16", 4),
+					},
+					{ ...routing, mtp_num_hidden_layers: 1, quantization_config: { quant_method: "unknown", bits: 4 } },
+				);
+				assert.deepStrictEqual(result.parameterCount, { U8: 8, BF16: 36 });
+				assert.strictEqual(result.parameterCountUnreliable, true);
+				assert.strictEqual(result.parameterCountByComponent, undefined);
+				assert.strictEqual(result.moe, undefined);
+			},
+		);
+
+		it("counts EETQ int8 weights as one value per byte", async () => {
+			const result = await parse(
+				{ "model.q_proj.weight": tensor("I8", 4, 2) },
+				{ quantization_config: { quant_method: "eetq", weights: "int8" } },
+			);
+			assert.deepStrictEqual(result.parameterCount, { I8: 8 });
+			assert.strictEqual(result.parameterCountUnreliable, undefined);
+		});
+
+		it.each(["mtp.layers.0", "mtp_module.heads.0", "model.mtp.layers.0"])(
+			"leaves an undeclared MTP module (%s) out of the MoE split",
+			async (part) => {
+				const result = await parse(
+					{
+						"model.mlp.experts.down_proj.weight": tensor("BF16", 2, 4, 4),
+						"model.norm.weight": tensor("BF16", 4),
+						[`${part}.mlp.experts.0.down_proj.weight`]: tensor("BF16", 4, 4),
+						[`${part}.mlp.experts.1.down_proj.weight`]: tensor("BF16", 4, 4),
+					},
+					routing,
+				);
+				assert.deepStrictEqual(result.parameterCount, { BF16: 68 });
+				assert.strictEqual(result.moe?.perExpert, 16);
+				assert.strictEqual(result.moe?.active, 20);
+			},
+		);
+
+		it.each(["layers.2.enorm", "layers.0.engram.embed", "ngram_embedding"])(
+			"omits the MoE estimate when %s cannot be separated from the main model",
+			async (part) => {
+				const result = await parse(
+					{
+						"model.mlp.experts.down_proj.weight": tensor("BF16", 2, 4, 4),
+						[`model.${part}.weight`]: tensor("BF16", 4),
+					},
+					routing,
+				);
+				assert.deepStrictEqual(result.parameterCount, { BF16: 36 });
+				assert.strictEqual(result.parameterCountUnreliable, undefined);
+				assert.strictEqual(result.moe, undefined);
+			},
+		);
+
+		it("keeps an audio decoder's normalization in the always-active count", async () => {
+			const result = await parse(
+				{
+					"model.mlp.experts.down_proj.weight": tensor("BF16", 2, 4, 4),
+					"audio_decoder_mtp.layers.0.enorm.weight": tensor("BF16", 4),
+				},
+				routing,
+			);
+			assert.strictEqual(result.moe?.active, 20);
+		});
+
+		it("validates the logical sizes and expert axis of stacked projections", async () => {
+			const analyze = (gate: TensorInfo) =>
+				parse(
+					{
+						"model.mlp.experts.gate_up_proj": gate,
+						"model.mlp.experts.down_proj": tensor("BF16", 2, 4, 3),
+					},
+					{ ...routing, hidden_size: 4, moe_intermediate_size: 3 },
+				);
+			assert.strictEqual((await analyze(tensor("BF16", 2, 6, 4))).moe?.active, 36);
+			assert.strictEqual((await analyze(tensor("BF16", 2, 3, 4))).moe, undefined);
+			assert.strictEqual((await analyze(tensor("BF16", 1, 6, 4))).moe, undefined);
+		});
+
+		it("omits a per-expert average for uneven experts even without configured dimensions", async () => {
+			const result = await parse(
+				{
+					"model.mlp.experts.0.w1.weight": tensor("F32", 2, 4),
+					"model.mlp.experts.1.w1.weight": tensor("F32", 2, 3),
+				},
+				routing,
+			);
+			assert.strictEqual(result.moe, undefined);
+		});
+	});
+
 	describe("MoE active parameter counts", () => {
 		it("uses logical counts for packed stacked experts and excludes quantization metadata", async () => {
 			const fetch = fetchForFile(

@@ -9,7 +9,7 @@ export type ApiCreateRepoPayload = {
 	resourceGroupId?: string;
 	template?: string;
 	organization?: string;
-	visibility?: "public" | "private" | "protected";
+	visibility?: "public" | "private" | "protected" | "protected-listed";
 	lfsmultipartthresh?: number;
 	files?: SetRequired<ApiCommitFile, "content">[];
 } & (
