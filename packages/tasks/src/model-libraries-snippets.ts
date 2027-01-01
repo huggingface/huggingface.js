@@ -1254,6 +1254,14 @@ print(out["answers"]["team"]["choice"])`,
 	];
 };
 
+export const kanti = (): string[] => [
+	`# pip install kanti-tts
+# The package includes the voice and runs offline on the CPU
+from kanti_tts import write_wav
+
+write_wav("output.wav", "Hello, I am Kanti.")`,
+];
+
 export const keras = (model: ModelData): string[] => [
 	`# !pip install -U keras tensorflow huggingface_hub
 # Keras needs TensorFlow installed to read "hf://" paths, so the tensorflow backend is selected here;
