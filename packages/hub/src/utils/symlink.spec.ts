@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, expect, it, vi } from "vitest";
 import { createSymlink } from "./symlink";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { lstat, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -85,5 +85,39 @@ describe("utils/symlink", () => {
 		// Cleanup
 		await rm(join(tmpdir(), "test-symlink.txt"));
 		await rm(join(tmpdir(), "test.txt"));
+	});
+
+	it("should move a new blob when symlink doesn't work (windows)", async () => {
+		writeFileSync(join(tmpdir(), "test.txt"), "hello world");
+
+		failSymlink = true;
+		await createSymlink({
+			sourcePath: join(tmpdir(), "test.txt"),
+			finalPath: join(tmpdir(), "test-symlink.txt"),
+			newBlob: true,
+		});
+
+		const stats = await lstat(join(tmpdir(), "test-symlink.txt"));
+		expect(stats.isSymbolicLink()).toBe(false);
+
+		// Test file content
+		const content = readFileSync(join(tmpdir(), "test-symlink.txt"), "utf8");
+		expect(content).toBe("hello world");
+
+		// A concurrent call that still expects the blob must not remove the moved file
+		failSymlink = true;
+		await expect(
+			createSymlink({
+				sourcePath: join(tmpdir(), "test.txt"),
+				finalPath: join(tmpdir(), "test-symlink.txt"),
+			}),
+		).rejects.toThrow("ENOENT");
+		expect(readFileSync(join(tmpdir(), "test-symlink.txt"), "utf8")).toBe("hello world");
+
+		// The blob was moved, not duplicated
+		expect(existsSync(join(tmpdir(), "test.txt"))).toBe(false);
+
+		// Cleanup
+		await rm(join(tmpdir(), "test-symlink.txt"));
 	});
 });

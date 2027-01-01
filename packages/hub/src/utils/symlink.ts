@@ -5,6 +5,7 @@
 import * as fs from "node:fs/promises";
 import * as path from "node:path";
 import * as os from "node:os";
+import { randomUUID } from "node:crypto";
 
 function expandUser(path: string): string {
 	if (path.startsWith("~")) {
@@ -46,20 +47,67 @@ export async function createSymlink(params: {
 	 * The path the symlink should point to.
 	 */
 	sourcePath: string;
+	/**
+	 * Whether `sourcePath` was just downloaded. If symlinks are not supported, a new blob is moved to `finalPath`
+	 * instead of copied, so the file is not stored twice.
+	 */
+	newBlob?: boolean;
 }): Promise<void> {
 	const abs_src = path.resolve(expandUser(params.sourcePath));
 	const abs_dst = path.resolve(expandUser(params.finalPath));
 
-	try {
-		await fs.rm(abs_dst);
-	} catch {
-		// ignore
+	for (let attempt = 0; attempt < 3; attempt++) {
+		try {
+			await fs.symlink(path.relative(path.dirname(abs_dst), abs_src), abs_dst);
+			return;
+		} catch (error) {
+			if (await isSameFile(abs_src, abs_dst)) {
+				// already linked, for example by a concurrent call
+				return;
+			}
+			if ((error as NodeJS.ErrnoException).code !== "EEXIST") {
+				break;
+			}
+			const stats = await fs.lstat(abs_dst).catch(() => undefined);
+			if (stats?.isSymbolicLink()) {
+				// replace the symlink to another file
+				await fs.rm(abs_dst, { force: true });
+			} else if (stats) {
+				break;
+			}
+			// otherwise a concurrent call just removed it: try again
+		}
 	}
 
+	// `abs_dst` is only ever replaced by a complete file, as a concurrent call may be using it
+	if (params.newBlob) {
+		console.info(`Symlink not supported. Moving file from ${abs_src} to ${abs_dst}`);
+		try {
+			await fs.rename(abs_src, abs_dst);
+			return;
+		} catch (error) {
+			// a file can't be moved to another file system
+			if ((error as NodeJS.ErrnoException).code !== "EXDEV") {
+				throw error;
+			}
+		}
+	}
+
+	console.info(`Symlink not supported. Copying file from ${abs_src} to ${abs_dst}`);
+	const tmp = path.join(path.dirname(abs_dst), `${randomUUID()}.tmp`);
 	try {
-		await fs.symlink(path.relative(path.dirname(abs_dst), abs_src), abs_dst);
+		await fs.copyFile(abs_src, tmp);
+		await fs.rename(tmp, abs_dst);
+	} catch (error) {
+		await fs.rm(tmp, { force: true });
+		throw error;
+	}
+}
+
+async function isSameFile(a: string, b: string): Promise<boolean> {
+	try {
+		return (await fs.realpath(a)) === (await fs.realpath(b));
 	} catch {
-		console.info(`Symlink not supported. Copying file from ${abs_src} to ${abs_dst}`);
-		await fs.copyFile(abs_src, abs_dst);
+		return false;
 	}
 }
