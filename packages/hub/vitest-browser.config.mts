@@ -9,6 +9,7 @@ export default defineConfig({
 			"src/utils/symlink.spec.ts",
 			"src/utils/sub-paths.spec.ts",
 			"src/lib/cache-management.spec.ts",
+			"src/lib/cache-management.fs.spec.ts",
 			"src/lib/download-file-to-cache-dir.spec.ts",
 			"src/lib/snapshot-download.spec.ts",
 			"src/lib/upload-files.fs.spec.ts",
