@@ -2459,6 +2459,21 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		countDownloads: `path_extension:"pt" OR path_extension:"ckpt"`,
 		snippets: snippets.terratorch,
 	},
+	thx02: {
+		prettyLabel: "thx02",
+		repoName: "THX-02",
+		repoUrl: "https://huggingface.co/HAL-X-AI/THX-02",
+		docsUrl: "https://api.hal-x.ai/docs/thx-02/",
+		snippets: snippets.thx02,
+		filter: false,
+	},
+	thx03: {
+		prettyLabel: "thx03",
+		repoName: "THX-03-Lite",
+		repoUrl: "https://huggingface.co/HAL-X-AI/THX-03-Lite",
+		snippets: snippets.thx03,
+		filter: false,
+	},
 	"tic-clip": {
 		prettyLabel: "TiC-CLIP",
 		repoName: "TiC-CLIP",
