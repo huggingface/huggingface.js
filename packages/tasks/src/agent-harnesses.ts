@@ -103,6 +103,12 @@ export const AGENT_HARNESSES = {
 		description: "Charm's open-source AI coding agent for the terminal.",
 		envVars: { CRUSH: "*" },
 	},
+	ezcode: {
+		prettyLabel: "ezCODE",
+		repoUrl: "https://github.com/0xJ1nn/ezcode",
+		docsUrl: "https://ezcodeoss.dev/docs/",
+		description: "Open-source AI coding CLI in Rust with multi-tab sessions, diff review, rewind, and a local background server.",
+	},
 	"gemini-cli": {
 		prettyLabel: "Gemini CLI",
 		repoUrl: "https://github.com/google-gemini/gemini-cli",
