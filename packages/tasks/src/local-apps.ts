@@ -672,6 +672,23 @@ export const LOCAL_APPS = {
 		deeplink: (model, filepath) =>
 			new URL(`lmstudio://open_from_hf?model=${model.id}${filepath ? `&file=${encodeURIComponent(filepath)}` : ""}`),
 	},
+	llamatik: {
+		prettyLabel: "Llamatik",
+		docsUrl: "https://llamatik.com",
+		mainTask: "text-generation",
+		displayOnModelPage: (model) => isLlamaCppGgufModel(model) && model.pipeline_tag !== "text-to-image",
+		deeplink: (model, filepath) =>
+			new URL(`llamatik://open_from_hf?model=${model.id}${filepath ? `&file=${filepath}` : ""}`),
+	},
+	"llamatik-image": {
+		prettyLabel: "Llamatik",
+		docsUrl: "https://llamatik.com",
+		mainTask: "text-to-image",
+		displayOnModelPage: (model) =>
+			model.pipeline_tag === "text-to-image" && (model.tags.includes("gguf") || !!model.gguf),
+		deeplink: (model, filepath) =>
+			new URL(`llamatik://open_from_hf?model=${model.id}${filepath ? `&file=${filepath}` : ""}`),
+	},
 	localai: {
 		prettyLabel: "LocalAI",
 		docsUrl: "https://github.com/mudler/LocalAI",
