@@ -359,11 +359,35 @@ export const SKUS = {
 				power: 51,
 				releaseYear: 2017,
 			},
+			"Intel Core i5-9400F": {
+				tflops: 0.557,
+				msrp: 182,
+				power: 81,
+				releaseYear: 2019,
+			},
+			"Intel Core i7-7700": {
+				tflops: 0.461,
+				msrp: 303,
+				power: 81,
+				releaseYear: 2017,
+			},
+			"Intel Core i5-7500": {
+				tflops: 0.435,
+				msrp: 192,
+				power: 81,
+				releaseYear: 2017,
+			},
 			"Intel Core i5-3230M": {
 				tflops: 0.083,
 				msrp: 225,
 				power: 35,
 				releaseYear: 2013,
+			},
+			"Intel Core i7-2670QM": {
+				tflops: 0.141,
+				msrp: 378,
+				power: 56,
+				releaseYear: 2011,
 			},
 		},
 		AMD: {
