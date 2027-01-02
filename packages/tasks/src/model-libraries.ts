@@ -67,6 +67,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"model.safetensors" OR path:"pytorch_model.bin"`,
 	},
+	"ace-music": {
+		prettyLabel: "ACE Music",
+		repoName: "ace-music-v1-flash",
+		repoUrl: "https://github.com/BeatMagic/ace-music-v1-flash",
+		filter: false,
+		countDownloads: `path:"dit/config.json"`,
+	},
 	acestep: {
 		prettyLabel: "ACE-Step",
 		repoName: "ACE-Step",
