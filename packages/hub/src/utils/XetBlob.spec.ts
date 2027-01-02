@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { HubApiError } from "../error";
 import type { ReconstructionInfo } from "./XetBlob";
 import { bg4_regroup_bytes, bg4_split_bytes, hasH2Fetch, withHttp1, XetBlob, type Dispatcher } from "./XetBlob";
 import { combineUint8Arrays } from "./combineUint8Arrays";
@@ -1520,6 +1521,43 @@ describe("XetBlob", () => {
 				}
 			});
 		});
+	});
+
+	it("should error the stream with the original error when the read token request fails", async () => {
+		const blob = new XetBlob({
+			hash: "test",
+			size: 10,
+			refreshUrl: "https://huggingface.co/token-error",
+			fetch: async () => Response.json({ error: "We had to rate limit your IP" }, { status: 429 }),
+		});
+
+		const error = await blob
+			.stream()
+			.getReader()
+			.read()
+			.catch((err) => err);
+
+		expect(error).toBeInstanceOf(Error);
+		expect(error.message).toContain("We had to rate limit your IP");
+	});
+
+	it("should error the stream with the original error when the reconstruction request fails", async () => {
+		const blob = new XetBlob({
+			hash: "test",
+			size: 10,
+			refreshUrl: "https://huggingface.co/reconstruction-error",
+			readToken: { accessToken: "token", casUrl: "https://cas.co", exp: Date.now() / 1000 + 3600 },
+			fetch: async () => Response.json({ error: "We had to rate limit your IP" }, { status: 429 }),
+		});
+
+		const error = await blob
+			.stream()
+			.getReader()
+			.read()
+			.catch((err) => err);
+
+		expect(error).toBeInstanceOf(HubApiError);
+		expect(error.statusCode).toBe(429);
 	});
 
 	it("should throw a TypeError on negative start/end", () => {

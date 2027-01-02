@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeAll } from "vitest";
+import { HubApiError } from "../error";
 import { WebBlob } from "./WebBlob";
 
 describe("WebBlob", () => {
@@ -95,6 +96,27 @@ describe("WebBlob", () => {
 
 		const streamText = await new Response(slice.stream()).text();
 		expect(streamText).toBe(expectedText);
+	});
+
+	it("should error the stream with the original error when the request fails", async () => {
+		const webBlob = new WebBlob(
+			resourceUrl,
+			0,
+			100,
+			"text/plain",
+			true,
+			async () => Response.json({ error: "We had to rate limit your IP" }, { status: 429 }),
+			undefined,
+		);
+
+		const error = await webBlob
+			.stream()
+			.getReader()
+			.read()
+			.catch((err) => err);
+
+		expect(error).toBeInstanceOf(HubApiError);
+		expect(error.statusCode).toBe(429);
 	});
 
 	it("should throw a TypeError on negative start/end", () => {
