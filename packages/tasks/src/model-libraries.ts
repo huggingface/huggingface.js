@@ -992,6 +992,13 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path:"ckpt/hermes_final.pth"`,
 	},
+	"hmh-vision": {
+		prettyLabel: "HMH Vision",
+		repoName: "HMH-Vision",
+		repoUrl: "https://huggingface.co/fengraoyaoshi/HMH-Vision",
+		filter: false,
+		countDownloads: `path_extension:"hmv"`,
+	},
 	holobrain: {
 		prettyLabel: "HoloBrain",
 		repoName: "HoloBrain",
