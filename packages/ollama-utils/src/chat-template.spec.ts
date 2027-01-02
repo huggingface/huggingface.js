@@ -46,6 +46,27 @@ describe("chat-template", () => {
 		);
 	});
 
+	it("should not force thinking for Mellum 2.1 Thinking", async () => {
+		// shortened from JetBrains/Mellum2.1-12B-A2.5B-Thinking, with the same special tokens
+		const ollamaTmpl = convertGGUFTemplateToOllama({
+			chat_template:
+				"{%- macro normalize_content(content) -%}{%- if part.type == 'tool-result' -%}<|im_start|><tools><tool_call><|im_end|><tool_response><think>{%- if enable_thinking is false -%}",
+		});
+		expect(ollamaTmpl?.ollama.template).toMatch(
+			/<\|im_start\|>assistant\n{{ if and \$\.IsThinkSet \(not \$\.Think\) -}}/,
+		);
+		expect(ollamaTmpl?.ollama.template).not.toMatch(/<think>\n{{ end }}\n{{- end }}$/);
+		expect(ollamaTmpl?.ollama.params?.stop).toEqual(["<|im_start|>", "<|im_end|>"]);
+	});
+
+	it("should not use the thinking template for Mellum 2.1 Instruct", async () => {
+		const ollamaTmpl = convertGGUFTemplateToOllama({
+			chat_template:
+				"{%- macro normalize_content(content) -%}{%- if part.type == 'tool-result' -%}<|im_start|><tools><tool_call><|im_end|><tool_response>",
+		});
+		expect(ollamaTmpl?.ollama.template).not.toContain("<think>");
+	});
+
 	it("should format using @huggingface/jinja", async () => {
 		const ollamaTmpl = convertGGUFTemplateToOllama({
 			chat_template:
