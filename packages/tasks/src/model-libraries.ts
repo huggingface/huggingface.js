@@ -1694,6 +1694,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		repoUrl: "https://github.com/istupakov/onnx-asr",
 		docsUrl: "https://istupakov.github.io/onnx-asr/",
 		filter: false,
+		countDownloads: `path_filename:"config" AND path_extension:"json"`,
 	},
 	"onnxruntime-genai": {
 		prettyLabel: "ONNX Runtime GenAI",
