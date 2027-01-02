@@ -1,6 +1,9 @@
 import type { PipelineType } from "@huggingface/tasks";
+import type { BUCKET_REPO_TYPES, GIT_REPO_TYPES, REPO_TYPES } from "../consts";
 
-export type RepoType = "space" | "dataset" | "model" | "bucket" | "kernel";
+export type GitRepoType = (typeof GIT_REPO_TYPES)[number];
+export type BucketRepoType = (typeof BUCKET_REPO_TYPES)[number];
+export type RepoType = (typeof REPO_TYPES)[number];
 
 export interface RepoId {
 	name: string;
@@ -12,17 +15,18 @@ export type RepoFullName =
 	| `spaces/${string}`
 	| `datasets/${string}`
 	| `buckets/${string}`
-	| `kernels/${string}`;
+	| `kernels/${string}`
+	| `containers/${string}`;
 
 export type RepoDesignation = RepoId | RepoFullName;
 
 /**
- * A {@link RepoDesignation} narrowed to bucket repos.
+ * A {@link RepoDesignation} narrowed to bucket-backed repos (`bucket` or `container`).
  *
- * Used by APIs that only operate on buckets (e.g. {@link copyFile}, {@link copyFiles},
+ * Used by APIs that only operate on bucket-backed repos (e.g. {@link copyFile}, {@link copyFiles},
  * {@link copyFolder}).
  */
-export type BucketDesignation = { type: "bucket"; name: string } | `buckets/${string}`;
+export type BucketDesignation = { type: BucketRepoType; name: string } | `${BucketRepoType}s/${string}`;
 
 /** Actually `hf_${string}`, but for convenience, using the string type */
 export type AccessToken = string;

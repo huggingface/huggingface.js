@@ -4,7 +4,9 @@ import type { ApiCommitData } from "../types/api/api-commit";
 import type { CredentialsParams, RepoDesignation } from "../types/public";
 import { checkCredentials } from "../utils/checkCredentials";
 import { parseLinkHeader } from "../utils/parseLinkHeader";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
+import { fetchWithServerWarnings } from "../utils/serverWarnings";
 
 export interface CommitData {
 	oid: string;
@@ -34,6 +36,9 @@ export async function* listCommits(
 ): AsyncGenerator<CommitData> {
 	const accessToken = checkCredentials(params);
 	const repoId = toRepoId(params.repo);
+	if (isBucketRepoType(repoId.type)) {
+		throw new TypeError(`listCommits is not supported for ${repoId.type} repos.`);
+	}
 
 	// Could upgrade to 1000 commits per page
 	let url: string | undefined =
@@ -42,7 +47,7 @@ export async function* listCommits(
 		)}?limit=${params.batchSize ?? 100}`;
 
 	while (url) {
-		const res: Response = await (params.fetch ?? fetch)(url, {
+		const res: Response = await fetchWithServerWarnings(params.fetch)(url, {
 			headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
 		});
 

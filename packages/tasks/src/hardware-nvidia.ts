@@ -111,12 +111,30 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 	},
 	GB10: {
 		tflops: 29.71,
-		memory: [128],
+		memory: [64, 128],
 		computeCapability: 12.1,
 		msrp: 3_999,
 		power: 140,
 		releaseYear: 2025,
 		aliases: ["DGX Spark"],
+	},
+	"RTX Spark N1X Laptop": {
+		tflops: 29.71,
+		memory: [24, 32, 48, 64, 128],
+		computeCapability: 12.1,
+		msrp: 5_900,
+		power: 80,
+		releaseYear: 2026,
+		aliases: ["N1X", "RTX Spark", "RTX Spark Laptop", "Surface Laptop Ultra"],
+	},
+	"RTX Spark N1X Desktop": {
+		tflops: 29.71,
+		memory: [128],
+		computeCapability: 12.1,
+		msrp: 6_000,
+		power: 140,
+		releaseYear: 2026, // Announced for 2026; Surface RTX Spark Dev Box is available for pre-order.
+		aliases: ["N1X", "RTX Spark", "Surface RTX Spark Dev Box"],
 	},
 	"RTX PRO 6000 WS": {
 		tflops: 126,
@@ -432,7 +450,7 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 	},
 	"RTX 5070 Mobile": {
 		tflops: 13.13,
-		memory: [8],
+		memory: [8, 12],
 		computeCapability: 12.0,
 		msrp: 500,
 		power: 100,
@@ -886,6 +904,38 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		power: 165,
 		releaseYear: 2014,
 	},
+	"GTX 970": {
+		tflops: 3.92, // float32 (GPU does not support native float16)
+		memory: [4],
+		computeCapability: 5.2,
+		msrp: 329,
+		power: 145,
+		releaseYear: 2014,
+	},
+	"GT 730 (Kepler)": {
+		tflops: 0.69, // float32 (GPU does not support native float16)
+		memory: [1, 2, 4],
+		computeCapability: 3.5,
+		msrp: 70,
+		power: 38,
+		releaseYear: 2014,
+	},
+	"GT 710": {
+		tflops: 0.37, // float32 (GPU does not support native float16)
+		memory: [1, 2],
+		computeCapability: 3.5,
+		msrp: 40,
+		power: 19,
+		releaseYear: 2014,
+	},
+	"GT 430": {
+		tflops: 0.27, // float32 (GPU does not support native float16)
+		memory: [1, 2, 4],
+		computeCapability: 2.1,
+		msrp: 79,
+		power: 49,
+		releaseYear: 2010,
+	},
 	"RTX Titan": {
 		tflops: 32.62,
 		memory: [24],
@@ -893,6 +943,14 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		msrp: 2_500,
 		power: 280,
 		releaseYear: 2018,
+	},
+	"Titan V": {
+		tflops: 29.8,
+		memory: [12],
+		computeCapability: 7.0,
+		msrp: 3_000,
+		power: 250,
+		releaseYear: 2017,
 	},
 	"GTX 1660 Ti": {
 		tflops: 10.87,
@@ -1021,6 +1079,22 @@ export const NVIDIA_SKUS: Record<string, NvidiaHardwareSpec> = {
 		msrp: 2_300,
 		power: 265,
 		releaseYear: 2018,
+	},
+	"Quadro P1000": {
+		tflops: 1.894, // float32 (limited float16 support on Pascal cards)
+		memory: [4],
+		computeCapability: 6.1,
+		msrp: 469,
+		power: 47,
+		releaseYear: 2017,
+	},
+	"Quadro P2000": {
+		tflops: 3.0, // float32 (limited float16 support on Pascal cards)
+		memory: [5],
+		computeCapability: 6.1,
+		msrp: 600,
+		power: 75,
+		releaseYear: 2017,
 	},
 	"Quadro P6000": {
 		tflops: 12.63, // float32 (GPU does not support native float16)

@@ -37,6 +37,10 @@ export interface ApiSpaceInfo {
 	models?: string[];
 	datasets?: string[];
 	originSpace?: { _id: string; authorId: string };
+	/**
+	 * URL of the Space's agents.md (Gradio Spaces only). Only returned when no `expand` param is passed.
+	 */
+	agentInstructions?: string;
 }
 
 export interface ApiSpaceMetadata {

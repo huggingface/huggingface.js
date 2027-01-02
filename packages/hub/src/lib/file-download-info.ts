@@ -3,7 +3,9 @@ import { createApiError, InvalidApiResponseFormatError } from "../error";
 import type { CredentialsParams, RepoDesignation } from "../types/public";
 import { checkCredentials } from "../utils/checkCredentials";
 import { parseLinkHeader } from "../utils/parseLinkHeader";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
+import { fetchWithServerWarnings } from "../utils/serverWarnings";
 
 export interface XetFileInfo {
 	hash: string;
@@ -50,14 +52,14 @@ export async function fileDownloadInfo(
 	const repoId = toRepoId(params.repo);
 
 	const hubUrl = params.hubUrl ?? HUB_URL;
-	const revision = repoId.type === "bucket" ? undefined : (params.revision ?? "main");
+	const revision = isBucketRepoType(repoId.type) ? undefined : (params.revision ?? "main");
 	const url =
 		`${hubUrl}/${repoId.type === "model" ? "" : `${repoId.type}s/`}${repoId.name}/${
 			params.raw ? "raw" : "resolve"
 		}${revision ? `/${encodeURIComponent(revision)}` : ""}/${params.path.split("/").map(encodeURIComponent).join("/")}` +
 		(params.noContentDisposition ? "?noContentDisposition=1" : "");
 
-	const resp = await (params.fetch ?? fetch)(url, {
+	const resp = await fetchWithServerWarnings(params.fetch)(url, {
 		method: "GET",
 		headers: {
 			...(accessToken && {

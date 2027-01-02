@@ -24,6 +24,7 @@ import {
 	pruna,
 	sam2,
 	sam_3d_body,
+	sam_3d_objects,
 	sentenceTransformers,
 	sklearn,
 	speechbrain,
@@ -354,6 +355,15 @@ print(output)`);
 			expect(snippet).toContain("logits.sigmoid()");
 		});
 
+		it("transformers.js: keypoint detection models are run directly since there is no keypoint-detection pipeline", () => {
+			// pipeline('keypoint-detection') throws "Unsupported pipeline" in transformers.js
+			const [snippet] = transformersJS({ ...base, pipeline_tag: "keypoint-detection" } as ModelData);
+			expect(snippet).not.toContain("pipeline(");
+			expect(snippet).toContain("AutoModel.from_pretrained('user/model')");
+			expect(snippet).toContain("AutoImageProcessor.from_pretrained('user/model')");
+			expect(snippet).toContain("processor.post_process_pose_estimation(heatmaps, boxes)");
+		});
+
 		it("peft: every PEFT task type has a loader", () => {
 			const adapter = (task_type: string) =>
 				({ ...base, config: { peft: { base_model_name_or_path: "org/base", task_type } } }) as ModelData;
@@ -562,6 +572,11 @@ print(output)`);
 			const [sam3dBody] = sam_3d_body(base as ModelData);
 			expect(sam3dBody).toContain("from tools.vis_utils import visualize_sample_together");
 			expect(sam3dBody).toContain('img_bgr = cv2.imread("path/to/image.jpg")');
+			// pipeline.yaml lives in checkpoints/ and references the checkpoints next to it
+			const [sam3dObjects] = sam_3d_objects(base as ModelData);
+			expect(sam3dObjects).toContain(`snapshot_download("user/model", allow_patterns=["checkpoints/*"])`);
+			expect(sam3dObjects).toContain('Inference(f"{local_dir}/checkpoints/pipeline.yaml", compile=False)');
+			expect(sam3dObjects).not.toContain('hf_hub_download("user/model", "pipeline.yaml")');
 			expect(kimi_audio(base as ModelData)[0]).toContain(`"transformers<5"`);
 			const [cartesia] = cartesia_pytorch(base as ModelData);
 			expect(cartesia).toContain("from cartesia_pytorch.Rene import ReneLMHeadModel");

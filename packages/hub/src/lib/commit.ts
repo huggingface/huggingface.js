@@ -17,6 +17,7 @@ import { chunk } from "../utils/chunk";
 import { promisesQueue } from "../utils/promisesQueue";
 import { promisesQueueStreaming } from "../utils/promisesQueueStreaming";
 import { sha256 } from "../utils/sha256";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
 import { WebBlob } from "../utils/WebBlob";
 import { eventToGenerator } from "../utils/eventToGenerator";
@@ -29,6 +30,7 @@ import { splitAsyncGenerator } from "../utils/splitAsyncGenerator";
 import { randomUUID } from "../utils/randomUUID";
 import { SplicedBlob } from "../utils/SplicedBlob";
 import type { RangeEditCache } from "../utils/rangeEdit";
+import { fetchWithServerWarnings } from "../utils/serverWarnings";
 
 export type { RangeEditCache, RangeEditCacheEntry } from "../utils/rangeEdit";
 
@@ -47,6 +49,13 @@ export interface CommitFile {
 	operation: "addOrUpdate";
 	path: string;
 	content: ContentSource;
+	/**
+	 * POSIX file mode (st_mode), e.g. `0o755`, optionally with file type bits `0o100000` (regular file)
+	 * or `0o120000` (symlink, content is the link target).
+	 *
+	 * Only supported for buckets, ignored otherwise. When omitted, the file has no mode on the Hub.
+	 */
+	mode?: number;
 	// forceLfs?: boolean
 }
 
@@ -91,6 +100,13 @@ export interface CommitEditFile {
 		 */
 		end: number;
 	}>;
+	/**
+	 * POSIX file mode (st_mode), e.g. `0o755`, optionally with file type bits `0o100000` (regular file)
+	 * or `0o120000` (symlink, content is the link target).
+	 *
+	 * Only supported for buckets, ignored otherwise. When omitted, the file has no mode on the Hub.
+	 */
+	mode?: number;
 }
 
 type CommitBlob = Omit<CommitFile, "content"> & { content: Blob };
@@ -118,6 +134,13 @@ export interface CommitCopyFile {
 	path: string;
 	sourceXetHash: string;
 	sourceRepo: RepoDesignation;
+	/**
+	 * POSIX file mode (st_mode), e.g. `0o755`, optionally with file type bits `0o100000` (regular file)
+	 * or `0o120000` (symlink, content is the link target).
+	 *
+	 * Only supported for buckets, ignored otherwise. When omitted, the file has no mode on the Hub.
+	 */
+	mode?: number;
 }
 
 export type CommitOperation =
@@ -220,12 +243,12 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 	const accessToken = checkCredentials(params);
 	const repoId = toRepoId(params.repo);
 
-	if (repoId.type === "bucket") {
+	if (isBucketRepoType(repoId.type)) {
 		return yield* commitIterBucket(params);
 	}
 
 	if (params.operations.some((op) => op.operation === "copy")) {
-		throw new Error("'copy' operations are only supported when the destination repo is a bucket");
+		throw new Error("'copy' operations are only supported when the destination repo is a bucket or container");
 	}
 
 	yield { event: "phase", phase: "preuploading" };
@@ -308,7 +331,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 
 			abortSignal?.throwIfAborted();
 
-			const res = await (params.fetch ?? fetch)(
+			const res = await fetchWithServerWarnings(params.fetch)(
 				`${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${repoId.name}/preupload/${encodeURIComponent(
 					params.branch ?? "main",
 				)}` + (params.isPullRequest ? "?create_pr=1" : ""),
@@ -382,7 +405,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 				})),
 			};
 
-			const res = await (params.fetch ?? fetch)(
+			const res = await fetchWithServerWarnings(params.fetch)(
 				`${params.hubUrl ?? HUB_URL}/${repoId.type === "model" ? "" : repoId.type + "s/"}${
 					repoId.name
 				}.git/info/lfs/objects/batch`,
@@ -569,7 +592,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 										const index = parseInt(part) - 1;
 										const slice = content.slice(index * chunkSize, (index + 1) * chunkSize);
 
-										const res = await (params.fetch ?? fetch)(header[part], {
+										const res = await fetchWithServerWarnings(params.fetch)(header[part], {
 											method: "PUT",
 											/** Unfortunately, browsers don't support our inherited version of Blob in fetch calls */
 											body: slice instanceof WebBlob && isFrontend ? await slice.arrayBuffer() : slice,
@@ -607,7 +630,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 
 								abortSignal?.throwIfAborted();
 
-								const res = await (params.fetch ?? fetch)(completionUrl, {
+								const res = await fetchWithServerWarnings(params.fetch)(completionUrl, {
 									method: "POST",
 									body: JSON.stringify(completeReq),
 									headers: {
@@ -633,7 +656,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 									state: "uploading",
 								});
 							} else {
-								const res = await (params.fetch ?? fetch)(obj.actions.upload.href, {
+								const res = await fetchWithServerWarnings(params.fetch)(obj.actions.upload.href, {
 									method: "PUT",
 									headers: {
 										...(batchRequestId ? { "X-Request-Id": batchRequestId } : undefined),
@@ -683,7 +706,7 @@ export async function* commitIter(params: CommitParams): AsyncGenerator<CommitPr
 
 		return yield* eventToGenerator<CommitProgressEvent, CommitOutput>(
 			async (yieldCallback, returnCallback, rejectCallback) =>
-				(params.fetch ?? fetch)(
+				fetchWithServerWarnings(params.fetch)(
 					`${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${repoId.name}/commit/${encodeURIComponent(
 						params.branch ?? "main",
 					)}` + (params.isPullRequest ? "?create_pr=1" : ""),
@@ -777,7 +800,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 	const repoId = toRepoId(params.repo);
 
 	if (params.useXet === false) {
-		throw new Error("useXet must be true or undefined for buckets");
+		throw new Error(`useXet must be true or undefined for ${repoId.type} repos`);
 	}
 
 	const abortController = new AbortController();
@@ -810,6 +833,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 							operation: "addOrUpdate" as const,
 							path: operation.path,
 							content: splicedBlob,
+							mode: operation.mode,
 						};
 					}
 
@@ -842,6 +866,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 
 		for (const operations of chunk(allOperations.filter(isFileOperation), 100)) {
 			const xetHashes = new Map<string, string>();
+			const modes = new Map(operations.map((op) => [op.path, op.mode]));
 			abortSignal?.throwIfAborted();
 
 			// First get all the files that are already uploaded out of the way
@@ -892,7 +917,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 				).then(() => returnCallback(undefined), rejectCallback),
 			);
 
-			const resp = await (params.fetch ?? fetch)(
+			const resp = await fetchWithServerWarnings(params.fetch)(
 				`${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${repoId.name}/batch`,
 				{
 					method: "POST",
@@ -906,6 +931,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 								type: "addFile",
 								path,
 								xetHash,
+								mode: modes.get(path),
 							}),
 						)
 						.join("\n"),
@@ -938,7 +964,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 		for (const copyChunk of chunk(copyOperations, 100)) {
 			abortSignal?.throwIfAborted();
 
-			const resp = await (params.fetch ?? fetch)(
+			const resp = await fetchWithServerWarnings(params.fetch)(
 				`${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${repoId.name}/batch`,
 				{
 					method: "POST",
@@ -955,6 +981,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 								xetHash: op.sourceXetHash,
 								sourceRepoType: sourceRepoId.type,
 								sourceRepoId: sourceRepoId.name,
+								mode: op.mode,
 							});
 						})
 						.join("\n"),
@@ -983,7 +1010,7 @@ export async function* commitIterBucket(params: CommitParams): AsyncGenerator<Co
 		const deletedOperations = allOperations.filter((operation) => operation.operation === "delete");
 
 		if (deletedOperations.length > 0) {
-			const resp = await (params.fetch ?? fetch)(
+			const resp = await fetchWithServerWarnings(params.fetch)(
 				`${params.hubUrl ?? HUB_URL}/api/${repoId.type}s/${repoId.name}/batch`,
 				{
 					method: "POST",

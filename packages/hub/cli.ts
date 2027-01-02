@@ -18,6 +18,8 @@ import {
 	streamJobLogs,
 	uploadFilesWithProgress,
 	whoAmI,
+	type GitRepoType,
+	type RepoType,
 	type SpaceHardwareFlavor,
 } from "./src";
 import { pathToFileURL } from "node:url";
@@ -29,7 +31,7 @@ import { pipeline } from "node:stream/promises";
 import { basename, dirname, join } from "node:path";
 import { globMatch } from "./src/lib/parse-safetensors-metadata";
 import { validateRelativeFilename } from "./src/utils/validateRelativeFilename";
-import { HUB_URL } from "./src/consts";
+import { GIT_REPO_TYPES, HUB_URL, REPO_TYPES } from "./src/consts";
 import { version } from "./package.json";
 import type { CommitProgressEvent } from "./src/lib/commit";
 import type { MultiBar, SingleBar } from "cli-progress";
@@ -253,7 +255,7 @@ const commands = {
 			},
 			{
 				name: "repo-type" as const,
-				enum: ["dataset", "model", "space", "bucket"],
+				enum: [...REPO_TYPES],
 				description:
 					"The type of repo to upload to. Defaults to model. You can also prefix the repo name with the type, e.g. datasets/username/repo-name or buckets/username/repo-name",
 			},
@@ -298,9 +300,9 @@ const commands = {
 			},
 			{
 				name: "repo-type" as const,
-				enum: ["dataset", "model", "space", "kernel"],
+				enum: [...REPO_TYPES],
 				description:
-					"The type of repo to download from. Defaults to model. You can also prefix the repo name with the type, e.g. datasets/username/repo-name",
+					"The type of repo to download from. Defaults to model. You can also prefix the repo name with the type, e.g. datasets/username/repo-name, buckets/username/repo-name, or kernels/username/repo-name",
 			},
 			{
 				name: "revision" as const,
@@ -356,7 +358,7 @@ const commands = {
 					},
 					{
 						name: "repo-type" as const,
-						enum: ["dataset", "model", "space"],
+						enum: [...GIT_REPO_TYPES],
 						description:
 							"The type of the repo to create the branch into. Defaults to model. You can also prefix the repo name with the type, e.g. datasets/username/repo-name",
 					},
@@ -402,7 +404,7 @@ const commands = {
 					},
 					{
 						name: "repo-type" as const,
-						enum: ["dataset", "model", "space"],
+						enum: [...GIT_REPO_TYPES],
 						description:
 							"The type of repo to delete the branch from. Defaults to model. You can also prefix the repo name with the type, e.g. datasets/username/repo-name",
 					},
@@ -431,7 +433,7 @@ const commands = {
 					},
 					{
 						name: "repo-type" as const,
-						enum: ["dataset", "model", "space"],
+						enum: [...REPO_TYPES],
 						description:
 							"The type of the repo to delete. Defaults to model. You can also prefix the repo name with the type, e.g. datasets/username/repo-name",
 					},
@@ -710,9 +712,7 @@ async function run() {
 				private: isPrivate,
 			} = parsedArgs;
 
-			const repoId = repoType
-				? { type: repoType as "model" | "dataset" | "space" | "bucket", name: repoName }
-				: repoName;
+			const repoId = repoType ? { type: repoType as RepoType, name: repoName } : repoName;
 
 			if (
 				!(await repoExists({ repo: repoId, revision, accessToken: token, hubUrl: process.env.HF_ENDPOINT ?? HUB_URL }))
@@ -775,7 +775,7 @@ async function run() {
 			const parsedArgs = advParseArgs(cliArgs, cmdDef.args, "download");
 			const { repoName, filenames, repoType, revision, include, exclude, localDir, token, quiet } = parsedArgs;
 
-			const repo = repoType ? { type: repoType as "model" | "dataset" | "space" | "kernel", name: repoName } : repoName;
+			const repo = repoType ? { type: repoType as RepoType, name: repoName } : repoName;
 			const hubUrl = process.env.HF_ENDPOINT ?? HUB_URL;
 
 			const paths: string[] = filenames ?? [];
@@ -871,7 +871,7 @@ async function run() {
 					const { repoName, branch, revision, empty, repoType, token, force } = parsedArgs;
 
 					await createBranch({
-						repo: repoType ? { type: repoType as "model" | "dataset" | "space", name: repoName } : repoName,
+						repo: repoType ? { type: repoType as GitRepoType, name: repoName } : repoName,
 						branch,
 						accessToken: token,
 						revision,
@@ -887,7 +887,7 @@ async function run() {
 					const { repoName, branch, repoType, token } = parsedArgs;
 
 					await deleteBranch({
-						repo: repoType ? { type: repoType as "model" | "dataset" | "space", name: repoName } : repoName,
+						repo: repoType ? { type: repoType as GitRepoType, name: repoName } : repoName,
 						branch,
 						accessToken: token,
 						hubUrl: process.env.HF_ENDPOINT ?? HUB_URL,
@@ -939,7 +939,7 @@ async function run() {
 					const { repoName, repoType, token } = parsedArgs;
 
 					const repoDesignation: Parameters<typeof deleteRepo>[0]["repo"] = repoType
-						? { type: repoType as "model" | "dataset" | "space", name: repoName }
+						? { type: repoType as RepoType, name: repoName }
 						: repoName;
 
 					await deleteRepo({

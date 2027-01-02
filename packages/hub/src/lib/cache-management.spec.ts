@@ -1,5 +1,6 @@
 import { describe, test, expect, vi, beforeEach } from "vitest";
 import {
+	getRepoFolderName,
 	scanCacheDir,
 	scanCachedRepo,
 	scanSnapshotDir,
@@ -7,6 +8,7 @@ import {
 	getBlobStat,
 	type CachedFileInfo,
 } from "./cache-management";
+import type { RepoType } from "../types/public";
 import { stat, readdir, realpath, lstat } from "node:fs/promises";
 import type { Stats } from "node:fs";
 import { join } from "node:path";
@@ -133,7 +135,49 @@ describe("parseRepoType", () => {
 		expect(parseRepoType("spaces")).toBe("space");
 	});
 
+	test("should parse container repo type", () => {
+		expect(parseRepoType("containers")).toBe("container");
+	});
+
 	test("should throw an error for invalid repo type", () => {
 		expect(() => parseRepoType("invalid")).toThrowError("Invalid repo type: invalid");
+	});
+});
+
+describe("getRepoFolderName", () => {
+	test("should build folder names for valid repo ids", () => {
+		expect(getRepoFolderName({ type: "model", name: "gpt2" })).toBe("models--gpt2");
+		expect(getRepoFolderName({ type: "model", name: "openai-community/gpt2" })).toBe("models--openai-community--gpt2");
+		expect(getRepoFolderName({ type: "dataset", name: "org_1/data.v1-rc" })).toBe("datasets--org_1--data.v1-rc");
+		expect(getRepoFolderName({ type: "space", name: "user/my-space" })).toBe("spaces--user--my-space");
+		expect(getRepoFolderName({ type: "bucket", name: "user/my-bucket" })).toBe("buckets--user--my-bucket");
+		expect(getRepoFolderName({ type: "kernel", name: "user/my-kernel" })).toBe("kernels--user--my-kernel");
+		expect(getRepoFolderName({ type: "container", name: "user/my-container" })).toBe("containers--user--my-container");
+	});
+
+	test("should reject traversal, Windows separators, drive letters, and malformed names", () => {
+		for (const name of [
+			"",
+			".",
+			"..",
+			"../evil",
+			"org/..",
+			"a..b/repo",
+			"org/a\\..\\..\\evil",
+			"a\\..\\..\\evil",
+			"C:\\Windows\\evil",
+			"org/D:evil",
+			"\\\\attacker\\share",
+			"/leading",
+			"trailing/",
+			"a/b/c",
+			"org/bad\0name",
+		]) {
+			expect(() => getRepoFolderName({ type: "model", name })).toThrow(TypeError);
+		}
+	});
+
+	test("should reject invalid repo types", () => {
+		expect(() => getRepoFolderName({ type: "../evil" as RepoType, name: "org/repo" })).toThrow(TypeError);
 	});
 });

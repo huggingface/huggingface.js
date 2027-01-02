@@ -31,3 +31,7 @@
 # Ownership for the usd-web-viewer Package
 
 /packages/usd-web-viewer/ @cfahlgren1
+
+# Ownership for the lerobot Package
+
+/packages/lerobot/ @mishig25

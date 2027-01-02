@@ -2,7 +2,9 @@ import { HUB_URL } from "../consts";
 import { createApiError } from "../error";
 import type { CredentialsParams, RepoDesignation } from "../types/public";
 import { checkCredentials } from "../utils/checkCredentials";
+import { isBucketRepoType } from "../utils/isBucketRepoType";
 import { toRepoId } from "../utils/toRepoId";
+import { fetchWithServerWarnings } from "../utils/serverWarnings";
 
 export async function countCommits(
 	params: {
@@ -17,6 +19,9 @@ export async function countCommits(
 ): Promise<number> {
 	const accessToken = checkCredentials(params);
 	const repoId = toRepoId(params.repo);
+	if (isBucketRepoType(repoId.type)) {
+		throw new TypeError(`countCommits is not supported for ${repoId.type} repos.`);
+	}
 
 	// Could upgrade to 1000 commits per page
 	const url: string | undefined =
@@ -24,7 +29,7 @@ export async function countCommits(
 			params.revision ?? "main",
 		)}?limit=1`;
 
-	const res: Response = await (params.fetch ?? fetch)(url, {
+	const res: Response = await fetchWithServerWarnings(params.fetch)(url, {
 		headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : {},
 	});
 
