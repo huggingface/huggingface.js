@@ -1508,4 +1508,273 @@ describe("gguf", () => {
 			expect(emptyRangeResult).toBeInstanceOf(Blob);
 		}, 15_000);
 	});
+
+	describe("validate option", () => {
+		const encoder = new TextEncoder();
+
+		function ggufStr(text: string): Uint8Array {
+			const strBytes = encoder.encode(text);
+			const out = new Uint8Array(8 + strBytes.length);
+			new DataView(out.buffer).setBigUint64(0, BigInt(strBytes.length), true);
+			out.set(strBytes, 8);
+			return out;
+		}
+
+		function kvStr(key: string, value: string): Uint8Array {
+			const k = ggufStr(key);
+			const v = ggufStr(value);
+			const out = new Uint8Array(k.length + 4 + v.length);
+			out.set(k, 0);
+			new DataView(out.buffer).setUint32(k.length, GGUFValueType.STRING, true);
+			out.set(v, k.length + 4);
+			return out;
+		}
+
+		function kvU32(key: string, value: number, type: GGUFValueType = GGUFValueType.UINT32): Uint8Array {
+			const k = ggufStr(key);
+			const out = new Uint8Array(k.length + 4 + 4);
+			const view = new DataView(out.buffer);
+			out.set(k, 0);
+			view.setUint32(k.length, type, true);
+			if (type === GGUFValueType.INT32) {
+				view.setInt32(k.length + 4, value, true);
+			} else {
+				view.setUint32(k.length + 4, value, true);
+			}
+			return out;
+		}
+
+		function tensorEntry(name: string, dims: bigint[], dtype: number, offset: bigint): Uint8Array {
+			const n = ggufStr(name);
+			const out = new Uint8Array(n.length + 4 + dims.length * 8 + 4 + 8);
+			const view = new DataView(out.buffer);
+			out.set(n, 0);
+			let pos = n.length;
+			view.setUint32(pos, dims.length, true);
+			pos += 4;
+			for (const dim of dims) {
+				view.setBigUint64(pos, dim, true);
+				pos += 8;
+			}
+			view.setUint32(pos, dtype, true);
+			pos += 4;
+			view.setBigUint64(pos, offset, true);
+			return out;
+		}
+
+		function concatBytes(chunks: Uint8Array[]): Uint8Array {
+			const total = chunks.reduce((sum, c) => sum + c.length, 0);
+			const out = new Uint8Array(total);
+			let off = 0;
+			for (const chunk of chunks) {
+				out.set(chunk, off);
+				off += chunk.length;
+			}
+			return out;
+		}
+
+		function buildSyntheticGguf(opts: {
+			kvs?: Uint8Array[];
+			tensors?: Uint8Array[];
+			declaredTensorCount?: bigint;
+			declaredKvCount?: bigint;
+			alignment?: number;
+			dataBytes?: number;
+		}): Uint8Array {
+			const kvs = opts.kvs ?? [kvStr("general.architecture", "llama")];
+			const tensors = opts.tensors ?? [
+				tensorEntry("a.weight", [4n], GGMLQuantizationType.F32, 0n),
+				tensorEntry("b.weight", [4n], GGMLQuantizationType.F32, 32n),
+			];
+			const align = opts.alignment ?? 32;
+			const head = new Uint8Array(24);
+			head.set(encoder.encode("GGUF"), 0);
+			const headView = new DataView(head.buffer);
+			headView.setUint32(4, 3, true);
+			headView.setBigUint64(8, opts.declaredTensorCount ?? BigInt(tensors.length), true);
+			headView.setBigUint64(16, opts.declaredKvCount ?? BigInt(kvs.length), true);
+
+			const prePad = concatBytes([head, ...kvs, ...tensors]);
+			const padLen = (align - (prePad.length % align)) % align;
+			const dataLen = opts.dataBytes ?? 64;
+			return concatBytes([prePad, new Uint8Array(padLen + dataLen)]);
+		}
+
+		async function parseLocalBytes(bytes: Uint8Array, validate?: boolean) {
+			const filePath = join(tmpdir(), `gguf-validate-${Date.now()}-${Math.random().toString(36).slice(2)}.gguf`);
+			fs.writeFileSync(filePath, bytes);
+			try {
+				return await gguf(filePath, { allowLocalFile: true, validate });
+			} finally {
+				fs.unlinkSync(filePath);
+			}
+		}
+
+		it("accepts a well-formed GGUF file when validate is enabled", async () => {
+			const { metadata, tensorInfos } = await parseLocalBytes(buildSyntheticGguf({}), true);
+			expect(metadata["general.architecture"]).toBe("llama");
+			expect(tensorInfos).toHaveLength(2);
+		});
+
+		it("accepts custom power-of-two general.alignment when tensors follow that alignment", async () => {
+			const bytes = buildSyntheticGguf({
+				kvs: [kvStr("general.architecture", "llama"), kvU32("general.alignment", 64)],
+				tensors: [
+					tensorEntry("a.weight", [4n], GGMLQuantizationType.F32, 0n),
+					tensorEntry("b.weight", [4n], GGMLQuantizationType.F32, 64n),
+				],
+				alignment: 64,
+				dataBytes: 128,
+			});
+			const { tensorInfos } = await parseLocalBytes(bytes, true);
+			expect(tensorInfos[1].offset).toBe(64n);
+		});
+
+		it("keeps permissive default behavior when validate is omitted", async () => {
+			const bytes = buildSyntheticGguf({
+				kvs: [
+					kvStr("general.architecture", "llama"),
+					kvStr("tokenizer.chat_template", "{{ 'one' }}"),
+					kvStr("tokenizer.chat_template", "{{ 'two' }}"),
+				],
+			});
+			const { metadata } = (await parseLocalBytes(bytes)) as GGUFParseOutput<{ strict: false }>;
+			expect(metadata["tokenizer.chat_template"]).toBe("{{ 'two' }}");
+		});
+
+		it("rejects duplicate metadata keys (including general.alignment)", async () => {
+			const dupKey = buildSyntheticGguf({
+				kvs: [
+					kvStr("general.architecture", "llama"),
+					kvStr("tokenizer.chat_template", "{{ 'one' }}"),
+					kvStr("tokenizer.chat_template", "{{ 'two' }}"),
+				],
+			});
+			await expect(parseLocalBytes(dupKey, true)).rejects.toThrow(/Duplicate metadata key "tokenizer\.chat_template"/);
+
+			const dupAlign = buildSyntheticGguf({
+				kvs: [kvStr("general.architecture", "llama"), kvU32("general.alignment", 32), kvU32("general.alignment", 32)],
+			});
+			await expect(parseLocalBytes(dupAlign, true)).rejects.toThrow(/Duplicate metadata key "general\.alignment"/);
+		});
+
+		it("rejects empty keys and NUL bytes in metadata keys or tensor names", async () => {
+			const emptyKey = buildSyntheticGguf({
+				kvs: [kvStr("", "val")],
+			});
+			await expect(parseLocalBytes(emptyKey, true)).rejects.toThrow(/Metadata key at index 0 is empty/);
+
+			const nulKey = buildSyntheticGguf({
+				kvs: [kvStr("general.architecture", "llama"), kvU32("general.alignment\0x", 64)],
+			});
+			await expect(parseLocalBytes(nulKey, true)).rejects.toThrow(/Metadata key at index 1 contains a NUL byte/);
+
+			const nulTensor = buildSyntheticGguf({
+				tensors: [tensorEntry("a\0weight", [4n], GGMLQuantizationType.F32, 0n)],
+			});
+			await expect(parseLocalBytes(nulTensor, true)).rejects.toThrow(/Tensor name at index 0 contains a NUL byte/);
+		});
+
+		it("rejects duplicate tensor names", async () => {
+			const bytes = buildSyntheticGguf({
+				tensors: [
+					tensorEntry("a.weight", [4n], GGMLQuantizationType.F32, 0n),
+					tensorEntry("a.weight", [4n], GGMLQuantizationType.F32, 32n),
+				],
+			});
+			await expect(parseLocalBytes(bytes, true)).rejects.toThrow(/Duplicate tensor name "a\.weight"/);
+		});
+
+		it("rejects non-power-of-two and non-UINT32 general.alignment", async () => {
+			const nonPow2 = buildSyntheticGguf({
+				kvs: [kvStr("general.architecture", "llama"), kvU32("general.alignment", 3)],
+			});
+			await expect(parseLocalBytes(nonPow2, true)).rejects.toThrow(/general\.alignment 3 is not a power of 2/);
+
+			const wrongType = buildSyntheticGguf({
+				kvs: [kvStr("general.architecture", "llama"), kvU32("general.alignment", 32, GGUFValueType.INT32)],
+			});
+			await expect(parseLocalBytes(wrongType, true)).rejects.toThrow(/general\.alignment must be of type UINT32/);
+		});
+
+		it("rejects unknown GGML tensor types and unaligned block row sizes", async () => {
+			const unknownType = buildSyntheticGguf({
+				tensors: [tensorEntry("a.weight", [4n], GGMLQuantizationType.F32, 0n), tensorEntry("b.weight", [4n], 99, 32n)],
+			});
+			await expect(parseLocalBytes(unknownType, true)).rejects.toThrow(/Tensor "b\.weight" has invalid ggml type 99/);
+
+			const badRowLength = buildSyntheticGguf({
+				tensors: [tensorEntry("q.weight", [16n], GGMLQuantizationType.Q4_0, 0n)],
+			});
+			await expect(parseLocalBytes(badRowLength, true)).rejects.toThrow(
+				/Tensor "q\.weight" row length 16 is not a multiple of block size 32/,
+			);
+		});
+
+		it("rejects out-of-order, overlapping, out-of-bounds, and zero-dimension mismatched tensor offsets", async () => {
+			const outOfOrder = buildSyntheticGguf({
+				tensors: [
+					tensorEntry("a.weight", [4n], GGMLQuantizationType.F32, 32n),
+					tensorEntry("b.weight", [4n], GGMLQuantizationType.F32, 0n),
+				],
+			});
+			await expect(parseLocalBytes(outOfOrder, true)).rejects.toThrow(/Tensor "a\.weight" has offset 32, expected 0/);
+
+			const overlapping = buildSyntheticGguf({
+				tensors: [
+					tensorEntry("a.weight", [4n], GGMLQuantizationType.F32, 0n),
+					tensorEntry("b.weight", [4n], GGMLQuantizationType.F32, 0n),
+				],
+			});
+			await expect(parseLocalBytes(overlapping, true)).rejects.toThrow(/Tensor "b\.weight" has offset 0, expected 32/);
+
+			const offsetPastEnd = buildSyntheticGguf({
+				tensors: [
+					tensorEntry("a.weight", [4n], GGMLQuantizationType.F32, 0n),
+					tensorEntry("b.weight", [4n], GGMLQuantizationType.F32, 2n ** 40n),
+				],
+			});
+			await expect(parseLocalBytes(offsetPastEnd, true)).rejects.toThrow(
+				/Tensor "b\.weight" has offset 1099511627776, expected 32/,
+			);
+
+			const tensorCountTooHigh = buildSyntheticGguf({
+				declaredTensorCount: 3n,
+			});
+			await expect(parseLocalBytes(tensorCountTooHigh, true)).rejects.toThrow(/Tensor "" has offset 0, expected 64/);
+
+			const zeroDimMismatch = buildSyntheticGguf({
+				tensors: [
+					tensorEntry("a.weight", [0n], GGMLQuantizationType.F32, 0n),
+					tensorEntry("b.weight", [4n], GGMLQuantizationType.F32, 32n),
+				],
+			});
+			await expect(parseLocalBytes(zeroDimMismatch, true)).rejects.toThrow(
+				/Tensor "b\.weight" has offset 32, expected 0/,
+			);
+
+			const truncatedData = buildSyntheticGguf({
+				tensors: [
+					tensorEntry("a.weight", [4n], GGMLQuantizationType.F32, 0n),
+					tensorEntry("b.weight", [4n], GGMLQuantizationType.F32, 32n),
+				],
+				dataBytes: 32,
+			});
+			await expect(parseLocalBytes(truncatedData, true)).rejects.toThrow(
+				/Tensor "b\.weight" data extends past end of file/,
+			);
+		});
+
+		it("accepts real v1, big-endian, and v3 GGUF models from the Hub with validate enabled", async () => {
+			await expect(gguf(URL_V1, { validate: true })).resolves.toMatchObject({
+				metadata: { version: 1 },
+			});
+			await expect(gguf(URL_BIG_ENDIAN, { validate: true })).resolves.toMatchObject({
+				littleEndian: false,
+			});
+			await expect(gguf(URL_GEMMA_2B, { validate: true })).resolves.toMatchObject({
+				metadata: { version: 3 },
+			});
+		}, 30_000);
+	});
 });

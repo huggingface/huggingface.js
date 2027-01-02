@@ -154,48 +154,60 @@ export const GGUF_QUANT_DESCRIPTIONS: Record<GGMLQuantizationType, { txt: string
 	},
 };
 
+export interface GGMLQuantTypeSize {
+	blockSize: number;
+	typeSize: number;
+}
+
 const QK_K = 256;
 const calcBPW = (blockSize: number, typeSize: number) => {
 	return (typeSize * 8) / blockSize;
 };
 
 // copied from https://github.com/ggml-org/llama.cpp/tree/master/gguf-py/gguf/constants.py
-// map quantization type to element size in bits per weight (example: Q4_K -> 4.5 bpw)
-export const GGML_QUANT_SIZES = {
-	[GGMLQuantizationType.F32]: calcBPW(1, 4),
-	[GGMLQuantizationType.F16]: calcBPW(1, 2),
-	[GGMLQuantizationType.Q4_0]: calcBPW(32, 2 + 16),
-	[GGMLQuantizationType.Q4_1]: calcBPW(32, 2 + 2 + 16),
-	[GGMLQuantizationType.Q5_0]: calcBPW(32, 2 + 4 + 16),
-	[GGMLQuantizationType.Q5_1]: calcBPW(32, 2 + 2 + 4 + 16),
-	[GGMLQuantizationType.Q8_0]: calcBPW(32, 2 + 32),
-	[GGMLQuantizationType.Q8_1]: calcBPW(32, 2 + 2 + 32),
-	[GGMLQuantizationType.Q2_K]: calcBPW(256, 2 + 2 + QK_K / 16 + QK_K / 4),
-	[GGMLQuantizationType.Q3_K]: calcBPW(256, 2 + QK_K / 4 + QK_K / 8 + 12),
-	[GGMLQuantizationType.Q4_K]: calcBPW(256, 2 + 2 + QK_K / 2 + 12),
-	[GGMLQuantizationType.Q5_K]: calcBPW(256, 2 + 2 + QK_K / 2 + QK_K / 8 + 12),
-	[GGMLQuantizationType.Q6_K]: calcBPW(256, 2 + QK_K / 2 + QK_K / 4 + QK_K / 16),
-	[GGMLQuantizationType.Q8_K]: calcBPW(256, 4 + QK_K + QK_K / 8),
-	[GGMLQuantizationType.IQ2_XXS]: calcBPW(256, 2 + QK_K / 4),
-	[GGMLQuantizationType.IQ2_XS]: calcBPW(256, 2 + QK_K / 4 + QK_K / 32),
-	[GGMLQuantizationType.IQ3_XXS]: calcBPW(256, 2 + QK_K / 4 + QK_K / 8),
-	[GGMLQuantizationType.IQ1_S]: calcBPW(256, 2 + QK_K / 8 + QK_K / 16),
-	[GGMLQuantizationType.IQ4_NL]: calcBPW(32, 2 + 16),
-	[GGMLQuantizationType.IQ3_S]: calcBPW(256, 2 + QK_K / 4 + QK_K / 8 + QK_K / 32 + 4),
-	[GGMLQuantizationType.IQ2_S]: calcBPW(256, 2 + QK_K / 4 + QK_K / 16),
-	[GGMLQuantizationType.IQ4_XS]: calcBPW(256, 2 + 2 + QK_K / 2 + QK_K / 64),
-	[GGMLQuantizationType.I8]: calcBPW(1, 1),
-	[GGMLQuantizationType.I16]: calcBPW(1, 2),
-	[GGMLQuantizationType.I32]: calcBPW(1, 4),
-	[GGMLQuantizationType.I64]: calcBPW(1, 8),
-	[GGMLQuantizationType.F64]: calcBPW(1, 8),
-	[GGMLQuantizationType.IQ1_M]: calcBPW(256, QK_K / 8 + QK_K / 16 + QK_K / 32),
-	[GGMLQuantizationType.BF16]: calcBPW(1, 2),
-	[GGMLQuantizationType.TQ1_0]: calcBPW(256, 2 + 4 * 13),
-	[GGMLQuantizationType.TQ2_0]: calcBPW(256, 2 + 64),
-	[GGMLQuantizationType.MXFP4]: calcBPW(32, 1 + 16),
-	[GGMLQuantizationType.NVFP4]: calcBPW(64, 4 + 32),
-	[GGMLQuantizationType.Q1_0]: calcBPW(128, 2 + 16),
-	[GGMLQuantizationType.Q2_0]: calcBPW(64, 2 + 16),
-	[GGMLQuantizationType.F8_E4M3]: calcBPW(1, 1),
+export const GGML_QUANT_TYPE_SIZES: Record<GGMLQuantizationType, GGMLQuantTypeSize> = {
+	[GGMLQuantizationType.F32]: { blockSize: 1, typeSize: 4 },
+	[GGMLQuantizationType.F16]: { blockSize: 1, typeSize: 2 },
+	[GGMLQuantizationType.Q4_0]: { blockSize: 32, typeSize: 2 + 16 },
+	[GGMLQuantizationType.Q4_1]: { blockSize: 32, typeSize: 2 + 2 + 16 },
+	[GGMLQuantizationType.Q5_0]: { blockSize: 32, typeSize: 2 + 4 + 16 },
+	[GGMLQuantizationType.Q5_1]: { blockSize: 32, typeSize: 2 + 2 + 4 + 16 },
+	[GGMLQuantizationType.Q8_0]: { blockSize: 32, typeSize: 2 + 32 },
+	[GGMLQuantizationType.Q8_1]: { blockSize: 32, typeSize: 2 + 2 + 32 },
+	[GGMLQuantizationType.Q2_K]: { blockSize: 256, typeSize: 2 + 2 + QK_K / 16 + QK_K / 4 },
+	[GGMLQuantizationType.Q3_K]: { blockSize: 256, typeSize: 2 + QK_K / 4 + QK_K / 8 + 12 },
+	[GGMLQuantizationType.Q4_K]: { blockSize: 256, typeSize: 2 + 2 + QK_K / 2 + 12 },
+	[GGMLQuantizationType.Q5_K]: { blockSize: 256, typeSize: 2 + 2 + QK_K / 2 + QK_K / 8 + 12 },
+	[GGMLQuantizationType.Q6_K]: { blockSize: 256, typeSize: 2 + QK_K / 2 + QK_K / 4 + QK_K / 16 },
+	[GGMLQuantizationType.Q8_K]: { blockSize: 256, typeSize: 4 + QK_K + QK_K / 8 },
+	[GGMLQuantizationType.IQ2_XXS]: { blockSize: 256, typeSize: 2 + QK_K / 4 },
+	[GGMLQuantizationType.IQ2_XS]: { blockSize: 256, typeSize: 2 + QK_K / 4 + QK_K / 32 },
+	[GGMLQuantizationType.IQ3_XXS]: { blockSize: 256, typeSize: 2 + QK_K / 4 + QK_K / 8 },
+	[GGMLQuantizationType.IQ1_S]: { blockSize: 256, typeSize: 2 + QK_K / 8 + QK_K / 16 },
+	[GGMLQuantizationType.IQ4_NL]: { blockSize: 32, typeSize: 2 + 16 },
+	[GGMLQuantizationType.IQ3_S]: { blockSize: 256, typeSize: 2 + QK_K / 4 + QK_K / 8 + QK_K / 32 + 4 },
+	[GGMLQuantizationType.IQ2_S]: { blockSize: 256, typeSize: 2 + QK_K / 4 + QK_K / 16 },
+	[GGMLQuantizationType.IQ4_XS]: { blockSize: 256, typeSize: 2 + 2 + QK_K / 2 + QK_K / 64 },
+	[GGMLQuantizationType.I8]: { blockSize: 1, typeSize: 1 },
+	[GGMLQuantizationType.I16]: { blockSize: 1, typeSize: 2 },
+	[GGMLQuantizationType.I32]: { blockSize: 1, typeSize: 4 },
+	[GGMLQuantizationType.I64]: { blockSize: 1, typeSize: 8 },
+	[GGMLQuantizationType.F64]: { blockSize: 1, typeSize: 8 },
+	[GGMLQuantizationType.IQ1_M]: { blockSize: 256, typeSize: QK_K / 8 + QK_K / 16 + QK_K / 32 },
+	[GGMLQuantizationType.BF16]: { blockSize: 1, typeSize: 2 },
+	[GGMLQuantizationType.TQ1_0]: { blockSize: 256, typeSize: 2 + 4 * 13 },
+	[GGMLQuantizationType.TQ2_0]: { blockSize: 256, typeSize: 2 + 64 },
+	[GGMLQuantizationType.MXFP4]: { blockSize: 32, typeSize: 1 + 16 },
+	[GGMLQuantizationType.NVFP4]: { blockSize: 64, typeSize: 4 + 32 },
+	[GGMLQuantizationType.Q1_0]: { blockSize: 128, typeSize: 2 + 16 },
+	[GGMLQuantizationType.Q2_0]: { blockSize: 64, typeSize: 2 + 16 },
+	[GGMLQuantizationType.F8_E4M3]: { blockSize: 1, typeSize: 1 },
 };
+
+// map quantization type to element size in bits per weight (example: Q4_K -> 4.5 bpw)
+export const GGML_QUANT_SIZES: Record<GGMLQuantizationType, number> = Object.fromEntries(
+	Object.entries(GGML_QUANT_TYPE_SIZES).map(([key, { blockSize, typeSize }]) => [
+		Number(key),
+		calcBPW(blockSize, typeSize),
+	]),
+) as Record<GGMLQuantizationType, number>;
