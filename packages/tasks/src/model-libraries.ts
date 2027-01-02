@@ -2574,6 +2574,15 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		countDownloads: `path_extension:"pt"`,
 	},
 
+	tysirai: {
+		prettyLabel: "TysirAI",
+		repoName: "tysirai",
+		repoUrl: "https://github.com/tysirai/tysirai",
+		docsUrl: "https://tysirai.com/docs/",
+		snippets: snippets.tysirai,
+		filter: false,
+		countDownloads: `path:"tysirai_card.yaml"`,
+	},
 	ultralytics: {
 		prettyLabel: "ultralytics",
 		repoName: "ultralytics",
