@@ -349,6 +349,14 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		power: 295,
 		releaseYear: 2017,
 	},
+	"RX 550": {
+		tflops: 1.2,
+		memory: [2, 4],
+		gfxVersion: "gfx803",
+		msrp: 100,
+		power: 50,
+		releaseYear: 2017,
+	},
 	"Radeon Pro V620": {
 		tflops: 40.55,
 		memory: [32],
