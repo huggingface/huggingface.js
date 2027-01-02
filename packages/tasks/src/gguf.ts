@@ -46,7 +46,7 @@ export enum GGMLFileQuantizationType {
 	Q2_0 = 41,
 	F8_E4M3 = 42,
 
-	// custom quants used by unsloth
+	// custom quants used by unsloth and bartowski
 	// they are not officially a scheme enum value in GGUF, but only here for naming
 	Q2_K_XL = 1000,
 	Q3_K_XL = 1001,
@@ -54,6 +54,8 @@ export enum GGMLFileQuantizationType {
 	Q5_K_XL = 1003,
 	Q6_K_XL = 1004,
 	Q8_K_XL = 1005,
+	Q4_K_L = 1006,
+	Q5_K_L = 1007,
 }
 
 const ggufQuants = Object.values(GGMLFileQuantizationType).filter((v): v is string => typeof v === "string");
@@ -98,6 +100,7 @@ export const GGUF_QUANT_ORDER: GGMLFileQuantizationType[] = [
 
 	// 5-bit quantizations
 	GGMLFileQuantizationType.Q5_K_XL,
+	GGMLFileQuantizationType.Q5_K_L,
 	GGMLFileQuantizationType.Q5_K_M,
 	GGMLFileQuantizationType.Q5_K_S,
 	GGMLFileQuantizationType.Q5_0,
@@ -105,6 +108,7 @@ export const GGUF_QUANT_ORDER: GGMLFileQuantizationType[] = [
 
 	// 4-bit quantizations
 	GGMLFileQuantizationType.Q4_K_XL,
+	GGMLFileQuantizationType.Q4_K_L,
 	GGMLFileQuantizationType.Q4_K_M,
 	GGMLFileQuantizationType.Q4_K_S,
 	GGMLFileQuantizationType.IQ4_NL,
