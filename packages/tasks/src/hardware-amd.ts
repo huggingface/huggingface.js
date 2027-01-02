@@ -341,6 +341,22 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		power: 130,
 		releaseYear: 2019,
 	},
+		"RX 470": {
+		tflops: 4.94,
+		memory: [4, 8],
+		gfxVersion: "gfx803",
+		msrp: 179,
+		power: 120,
+		releaseYear: 2016,
+	},
+	"RX 460": {
+		tflops: 2.15,
+		memory: [2, 4],
+		gfxVersion: "gfx803",
+		msrp: 139,
+		power: 75,
+		releaseYear: 2016,
+  },
 	"RX Vega 64": {
 		tflops: 25.33,
 		memory: [8],
@@ -397,6 +413,14 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		power: 300,
 		releaseYear: 2018,
 		aliases: ["Radeon Pro V340L"],
+	},
+	"Radeon Pro WX 3100": {
+		tflops: 1.25,
+		memory: [4],
+		gfxVersion: "gfx803",
+		msrp: 199,
+		power: 50,
+		releaseYear: 2017,
 	},
 	"Radeon Pro WX 2100": {
 		tflops: 1.25,
