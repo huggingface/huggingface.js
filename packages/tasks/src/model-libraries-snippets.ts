@@ -3555,7 +3555,7 @@ torchaudio.save("output1.wav", torch.from_numpy(wavs[0]), 24000)`,
 ];
 
 export const tysirai = (model: ModelData): string[] => [
-	`# pip install "tysirai[vision]"
+	`# pip install "tysirai[vision,face,vlm]"
 import tysirai
 
 model = tysirai.load("hf://${model.id}")`,

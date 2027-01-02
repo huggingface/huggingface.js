@@ -2576,7 +2576,7 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 
 	tysirai: {
 		prettyLabel: "TysirAI",
-		repoName: "tysirai",
+		repoName: "TysirAI",
 		repoUrl: "https://github.com/tysirai/tysirai",
 		docsUrl: "https://tysirai.com/docs/",
 		snippets: snippets.tysirai,
