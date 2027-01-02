@@ -349,6 +349,14 @@ export const AMD_GPU_SKUS: Record<string, AmdGpuHardwareSpec> = {
 		power: 295,
 		releaseYear: 2017,
 	},
+	"RX Vega 56": {
+		tflops: 21.09,
+		memory: [8],
+		gfxVersion: "gfx900",
+		msrp: 399,
+		power: 210,
+		releaseYear: 2017,
+	},
 	"Radeon Pro V620": {
 		tflops: 40.55,
 		memory: [32],
