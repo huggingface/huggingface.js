@@ -451,6 +451,18 @@ export const SKUS = {
 				power: 88,
 				releaseYear: 2024,
 			},
+			"Ryzen 7 8700G": {
+				tflops: 1.31,
+				msrp: 329,
+				power: 88,
+				releaseYear: 2024,
+			},
+			"Ryzen 5 8600G": {
+				tflops: 0.96,
+				msrp: 229,
+				power: 88,
+				releaseYear: 2024,
+			},
 			"Ryzen Zen 4 7000 (Ryzen 9)": {
 				tflops: 0.56,
 				msrp: 700,
