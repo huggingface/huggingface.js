@@ -1425,7 +1425,7 @@ export class XetBlob extends Blob {
 
 		this.#fetch()
 			.then((response) => response.pipeThrough(stream))
-			.catch((error) => stream.writable.abort(error.message));
+			.catch((error) => stream.writable.abort(error));
 
 		return stream.readable;
 	}
