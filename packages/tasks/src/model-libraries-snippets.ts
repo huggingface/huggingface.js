@@ -3554,6 +3554,13 @@ wavs = chat.infer(texts, )
 torchaudio.save("output1.wav", torch.from_numpy(wavs[0]), 24000)`,
 ];
 
+export const tysirai = (model: ModelData): string[] => [
+	`# pip install "tysirai[vision,face,vlm]"
+import tysirai
+
+model = tysirai.load("hf://${model.id}")`,
+];
+
 export const ultralytics = (model: ModelData): string[] => {
 	// the YOLOv10 fork (library "yolov10") ships its own `YOLOv10` class with a `from_pretrained` helper that reads the
 	// model.safetensors it pushes. Mainline ultralytics repos often list "yolov10" among their version tags
