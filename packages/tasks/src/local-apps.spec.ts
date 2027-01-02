@@ -12,9 +12,9 @@ describe("local-apps", () => {
 			inference: "",
 		});
 		it.each([
-			["RadixArk/Qwen4-35B-A3B-NVFP4", 44],
-			["Qwen/Qwen4-35B-A3B-FP8", 57],
-			["atakans/Hy4-flash-NVFP4", 145],
+			["RadixArk/Qwen4-35B-A3B-NVFP4", 47],
+			["Qwen/Qwen4-35B-A3B-FP8", 61],
+			["atakans/Hy4-flash-NVFP4", 165],
 			["deepseek-ai/DeepSeek-V4.1-Flash-1214", 510],
 		])("supports the exact v0.1.0 checkpoint %s", (id, diskGB) => {
 			const model = modelData(id);
@@ -24,7 +24,8 @@ describe("local-apps", () => {
 			const linux = snippets.find((s) => s.title.includes("Linux"));
 			expect(linux?.setup).toContain("RTX 5090 (32 GB VRAM)");
 			expect(linux?.setup).toContain("128 GB system RAM, CUDA 12.8+");
-			expect(linux?.setup).toContain(`about ${diskGB} GB`);
+			const disk = `# The full model repository download is about ${diskGB} GB; leave additional free disk space.`;
+			expect(linux?.setup).toContain(disk);
 			expect(linux?.setup).toContain(
 				'curl -fsSL https://raw.githubusercontent.com/xiaomin-D/LoomInfer/v0.1.0/scripts/install.sh | bash -s -- --version v0.1.0 --prefix "$HOME/.local/loominfer-v0.1.0" --cuda',
 			);
@@ -44,12 +45,13 @@ describe("local-apps", () => {
 			if (id === "RadixArk/Qwen4-35B-A3B-NVFP4") {
 				expect(macOS?.title).toContain("macOS 26+");
 				expect(macOS?.setup).toContain("48 GB unified memory");
+				expect(macOS?.setup).toContain(disk);
 				expect(macOS?.setup).not.toContain("--cuda");
 				expect(macOS?.content).toBe(linux?.content);
 			} else {
 				expect(macOS).toBeUndefined();
 			}
-			if (diskGB >= 145) {
+			if (id === "atakans/Hy4-flash-NVFP4" || id === "deepseek-ai/DeepSeek-V4.1-Flash-1214") {
 				expect(linux?.setup).toContain("NVMe storage and an AVX-512-BF16 CPU");
 			}
 		});

@@ -150,9 +150,9 @@ function isEmbeddingModel(model: ModelData): boolean {
 
 // Match the exact safetensors checkpoints documented for LoomInfer v0.1.0.
 const loomInferModels = new Map([
-	["RadixArk/Qwen4-35B-A3B-NVFP4", { diskGB: 44, macOS: true, cpuAssist: false }],
-	["Qwen/Qwen4-35B-A3B-FP8", { diskGB: 57, macOS: false, cpuAssist: false }],
-	["atakans/Hy4-flash-NVFP4", { diskGB: 145, macOS: false, cpuAssist: true }],
+	["RadixArk/Qwen4-35B-A3B-NVFP4", { diskGB: 47, macOS: true, cpuAssist: false }],
+	["Qwen/Qwen4-35B-A3B-FP8", { diskGB: 61, macOS: false, cpuAssist: false }],
+	["atakans/Hy4-flash-NVFP4", { diskGB: 165, macOS: false, cpuAssist: true }],
 	["deepseek-ai/DeepSeek-V4.1-Flash-1214", { diskGB: 510, macOS: false, cpuAssist: true }],
 ]);
 
@@ -614,7 +614,7 @@ const snippetLoomInfer = (model: ModelData): LocalAppSnippet[] => {
 	const modelDir = `"$HOME/models/${modelName}"`;
 	const prefix = "$HOME/.local/loominfer-v0.1.0";
 	const install = `curl -fsSL https://raw.githubusercontent.com/xiaomin-D/LoomInfer/v0.1.0/scripts/install.sh | bash -s -- --version v0.1.0 --prefix "${prefix}"`;
-	const disk = `# The checkpoint is about ${requirements.diskGB} GB; ensure you have additional free disk space before downloading.`;
+	const disk = `# The full model repository download is about ${requirements.diskGB} GB; leave additional free disk space.`;
 	const serve = [
 		"# Install the Hugging Face CLI first: https://huggingface.co/docs/huggingface_hub/guides/cli",
 		`hf download ${shellQuoteArg(model.id)} --local-dir ${modelDir}`,
