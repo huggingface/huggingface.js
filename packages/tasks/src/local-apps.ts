@@ -139,6 +139,16 @@ function isUnslothModel(model: ModelData) {
 	return model.tags.includes("unsloth") || isLlamaCppGgufModel(model);
 }
 
+function isFramesUIModel(model: ModelData): boolean {
+	return (
+		!model.gguf &&
+		(model.library_name === "diffusion-single-file" ||
+			(model.library_name === "diffusers" &&
+				model.tags.includes("lora") &&
+				["text-to-image", "image-to-image", "text-to-video", "image-to-video"].includes(model.pipeline_tag ?? "")))
+	);
+}
+
 function isEmbeddingModel(model: ModelData): boolean {
 	return (
 		!model.tags.includes("decision-model") &&
@@ -765,6 +775,19 @@ export const LOCAL_APPS = {
 		displayOnModelPage: (model) =>
 			model.tags.includes("coreml") && model.tags.includes("joyfusion") && model.pipeline_tag === "text-to-image",
 		deeplink: (model) => new URL(`https://joyfusion.app/import_from_hf?repo_id=${model.id}`),
+	},
+	framesui: {
+		prettyLabel: "FramesUI",
+		docsUrl: "https://joshsegatt.github.io/FramesUI/",
+		mainTask: "text-to-image",
+		displayOnModelPage: isFramesUIModel,
+		deeplink: (model, filepath?: string) => {
+			const url = new URL(`framesui://model?hf=${model.id}`);
+			if (filepath) {
+				url.searchParams.set("file", filepath);
+			}
+			return url;
+		},
 	},
 	ollama: {
 		prettyLabel: "Ollama",
