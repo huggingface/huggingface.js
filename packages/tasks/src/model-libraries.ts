@@ -98,6 +98,14 @@ export const MODEL_LIBRARIES_UI_ELEMENTS = {
 		filter: false,
 		countDownloads: `path_extension:"aether"`,
 	},
+	"aic-sdk": {
+		prettyLabel: "aic-sdk",
+		repoName: "aic-sdk",
+		repoUrl: "https://github.com/ai-coustics/aic-sdk-py",
+		docsUrl: "https://docs.ai-coustics.com",
+		filter: false,
+		countDownloads: `path:"config.json"`,
+	},
 	akeratos: {
 		prettyLabel: "Akeratos",
 		repoName: "Akeratos",
