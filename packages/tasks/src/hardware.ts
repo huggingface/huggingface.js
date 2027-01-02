@@ -134,6 +134,13 @@ export const SKUS = {
 				power: 230,
 				releaseYear: 2026,
 			},
+			"Arc 140T": {
+				tflops: 9.63,
+				memory: [16, 24, 32, 48, 64, 96, 128],
+				msrp: 514,
+				power: 35,
+				releaseYear: 2025,
+			},
 		},
 		QUALCOMM: {
 			"Snapdragon X Elite X1E-00-1DE": {
